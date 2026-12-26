@@ -61,7 +61,7 @@
 .list-row-line { flex: 1; min-width: 0; font: var(--t-secondary); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-row-line[data-working], .list-row-line[data-waiting], .list-row-line[data-queued]:not([data-working]) { color: var(--text); font-weight: 500; }
 .list-row-text mark { background: none; color: inherit; font-weight: 700; }
-.list-row-star { flex: none; margin-left: -4px; color: var(--warn); fill: currentColor; }
+.list-row-star { flex: none; margin-left: -4px; color: var(--accent-text); fill: currentColor; }
 .list-row-time { flex: none; margin-left: auto; font: var(--t-caption); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .list-row-time:empty { display: none; }
 .list-badge { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--badge); color: var(--on-accent); font: var(--t-micro); line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }

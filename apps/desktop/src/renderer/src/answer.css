@@ -41,7 +41,7 @@
 .answer-table th { color: var(--text-2); font: var(--t-caption); font-weight: 600; }
 .answer-table tbody tr:last-child td { border-bottom: 0; }
 .answer-table :is(th, td):first-child { position: sticky; left: 0; background: var(--bg-window); }
-.answer-table a { white-space: nowrap; }
+.answer-table a { display: inline-block; max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 
 .answer-actions { position: fixed; position-anchor: var(--copy-anchor); bottom: calc(anchor(bottom) + 2px); left: calc(anchor(right) + 4px); display: flex; align-items: center; gap: 6px; color: var(--text-3); font: var(--t-caption); opacity: 0; transition: opacity var(--motion) var(--ease); }
 .bubble-msg.assistant:hover .answer-actions, .answer-actions:focus-within { opacity: 1; }

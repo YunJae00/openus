@@ -110,7 +110,7 @@ test('messenger tokens and chrome on key screens', async () => {
     for (const token of TOKENS) expect(root[token], `${token} is defined`).not.toBe('')
     const tokens = await tone(list)
     expect(new Set([tokens['--bg-window'], tokens['--text'], tokens['--accent']]).size, 'ground, text and accent are three colours').toBe(3)
-    expect(isBlue(tokens['--accent']), `accent ${tokens['--accent']}`).toBe(false)
+    expect(isBlue(tokens['--accent']), `accent ${tokens['--accent']}`).toBe(true)
     const bubbleRadius = (await styleOf(list, 'html', ['--radius-bubble']))['--radius-bubble']!.trim()
     expect(bubbleRadius).toMatch(/^\d+px$/)
     await windowPng(app, list.getByTestId('list-window'), join(SHOTS, 'list-light.png'))
@@ -156,7 +156,6 @@ test('messenger tokens and chrome on key screens', async () => {
     for (let step = 0; step < 12; step++) {
       await page.keyboard.press('Tab')
       const ring = await focusedRing(page)
-      expect(isBlue(ring.outline), `focus ${ring.tag} ${ring.outline}`).toBe(false)
       rings.push(ring.outline)
     }
     expect(rings).toContain(tokens['--ring'])

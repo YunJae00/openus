@@ -36,15 +36,23 @@ describe('design tokens', () => {
   it('every text colour reaches 4.5:1 on every surface it may sit on, tinted or not, in both themes', () => {
     for (const theme of ['light', 'dark'] as const) {
       for (const [text, surfaces] of Object.entries(TEXT_ON)) for (const surface of surfaces) for (const stack of stacks(theme, surface)) expect(contrastRatio(colour(theme, text), stack), `${theme} ${text} on ${surface}`).toBeGreaterThanOrEqual(4.5)
-      expect(raw(theme, '--on-accent'), `${theme} charcoal, never white, on yellow`).toBe(raw('light', '--text'))
-      expect(raw(theme, '--accent'), `${theme} one accent, the icon's yellow`).toBe(raw('root', '--control-glow'))
+      expect(raw(theme, '--on-accent'), `${theme} white on the blue`).toBe(raw('root', '--paper'))
+      expect(raw(theme, '--accent'), `${theme} one accent in both themes`).toBe(raw('light', '--accent'))
     }
+  })
+
+  it('keeps every accent colour blue, in both themes and on the screen-control overlay, so no yellow comes back', () => {
+    const blue = (hex: string) => { const [r, g, b] = rgba(hex); return b > r + 40 && b > g + 20 }
+    for (const theme of ['light', 'dark'] as const) for (const name of ['--accent', '--accent-strong', '--accent-text', '--accent-line', '--badge', '--ring']) expect(blue(raw(theme, name)), `${theme} ${name} ${raw(theme, name)}`).toBe(true)
+    for (const name of ['--control-tint', '--control-glow', '--control-pill-mark', '--control-pill-resume']) expect(blue(raw('root', name)), `${name} ${raw('root', name)}`).toBe(true)
+    expect(blue('#FFE7A7')).toBe(false)
+    expect(blue('#F0C95C')).toBe(false)
   })
 
   it('holds the planned palette for both themes in one file', () => {
     const plan: Record<Theme, Record<string, string>> = {
-      light: { '--bg-window': '#FFFFFF', '--bg-sidebar': '#F7F7F8', '--bg-raised': '#FFFFFF', '--fill-card': '#F1F1F3', '--text': '#202124', '--text-2': '#4A4B50', '--text-3': '#626369', '--accent': '#FFE7A7', '--accent-strong': '#F0C95C', '--accent-text': '#855600', '--on-accent': '#202124', '--badge': '#F0C95C', '--ok': '#1F6F44', '--danger-text': '#AF3428', '--line': 'rgba(32, 33, 36, 0.10)', '--fill-selected': 'rgba(32, 33, 36, 0.08)', '--avatar-bg': '#EEEEF0' },
-      dark: { '--bg-window': '#1B1B1D', '--bg-sidebar': '#222224', '--bg-raised': '#2A2A2D', '--fill-card': '#2A2A2D', '--text': '#F1F1F2', '--text-2': '#C9C9CD', '--text-3': '#AEAEB4', '--accent': '#FFE7A7', '--accent-strong': '#F0C95C', '--accent-text': '#FFD772', '--on-accent': '#202124', '--badge': '#FFE7A7', '--ok': '#5FCB8E', '--danger-text': '#FF9388', '--line': 'rgba(241, 241, 242, 0.10)', '--fill-selected': 'rgba(241, 241, 242, 0.11)', '--avatar-bg': '#D9D9DD' },
+      light: { '--bg-window': '#FFFFFF', '--bg-sidebar': '#F7F7F8', '--bg-raised': '#FFFFFF', '--fill-card': '#F1F1F3', '--text': '#202124', '--text-2': '#4A4B50', '--text-3': '#626369', '--accent': '#2563EB', '--accent-strong': '#1D4ED8', '--accent-text': '#1D4ED8', '--on-accent': '#FFFFFF', '--badge': '#2563EB', '--ok': '#1F6F44', '--danger-text': '#AF3428', '--line': 'rgba(32, 33, 36, 0.10)', '--fill-selected': 'rgba(32, 33, 36, 0.08)', '--avatar-bg': '#EEEEF0' },
+      dark: { '--bg-window': '#1B1B1D', '--bg-sidebar': '#222224', '--bg-raised': '#2A2A2D', '--fill-card': '#2A2A2D', '--text': '#F1F1F2', '--text-2': '#C9C9CD', '--text-3': '#AEAEB4', '--accent': '#2563EB', '--accent-strong': '#1D4ED8', '--accent-text': '#8AB8FF', '--on-accent': '#FFFFFF', '--badge': '#2563EB', '--ok': '#5FCB8E', '--danger-text': '#FF9388', '--line': 'rgba(241, 241, 242, 0.10)', '--fill-selected': 'rgba(241, 241, 242, 0.11)', '--avatar-bg': '#D9D9DD' },
     }
     for (const theme of ['light', 'dark'] as const) for (const [name, value] of Object.entries(plan[theme])) expect(raw(theme, name), `${theme} ${name}`).toBe(value)
     const { oneSided } = themeTokens(tokens)
@@ -247,15 +255,14 @@ describe('thread layout', () => {
     for (const rule of focus) for (const [, value] of rule.body.matchAll(/(?:^|[;\s])box-shadow: ([^;]+);/g)) expect(value, `${rule.sheet} ${rule.selector}`).toMatch(/^none$|var\(--ring\)\s*$/)
   })
 
-  it('gives every accent-filled control an edge that reads at 3:1 on the surfaces it sits on, while the brand yellow stays', () => {
+  it('gives every accent-filled control an edge that reads at 3:1 on the surfaces it sits on', () => {
     for (const theme of ['light', 'dark'] as const) {
-      expect(raw(theme, '--accent'), `${theme} brand yellow`).toBe('#FFE7A7')
       for (const surface of NEUTRAL) {
         const edge = Math.max(contrastRatio(colour(theme, '--accent'), [colour(theme, surface)])!, contrastRatio(colour(theme, '--accent-line'), [colour(theme, surface)])!)
         expect(edge, `${theme} primary edge on ${surface}`).toBeGreaterThanOrEqual(3)
       }
     }
-    expect(contrastRatio(colour('light', '--accent'), [colour('light', '--bg-window')])!, 'the yellow alone does not carry the edge in light').toBeLessThan(3)
+    expect(contrastRatio(colour('dark', '--accent'), [colour('dark', '--bg-raised')])!, 'the blue alone does not carry the edge on a raised dark surface').toBeLessThan(3)
     for (const selector of ['button.primary', '.chat-send-btn:not(:disabled):not(.bubble-stop)', '.list-pill.tint']) expect(rules.find(rule => rule.selector === selector)?.body, selector).toContain('box-shadow: inset 0 0 0 1px var(--accent-line);')
     expect(rules.find(rule => rule.selector === '.errand-wall-done')!.body).toContain('border-color: var(--accent-line);')
   })
@@ -288,5 +295,9 @@ describe('thread layout', () => {
     expect(4 * (floor * 14 + pad)).toBeLessThanOrEqual(bubble)
     expect(sheet).toMatch(/\.answer-table :is\(th, td\)\[data-cell='short'\] \{ min-width: 0; max-width: none; white-space: nowrap; \}/)
     expect(readFileSync(join(SRC, 'answer.css'), 'utf8')).toMatch(/\.answer-table \{ max-width: 100%;[^}]*overflow-x: auto;/)
+    const link = /\.answer-table a \{([^}]*)\}/.exec(sheet)![1]!
+    expect(link).toContain('white-space: nowrap;')
+    expect(link).toContain('text-overflow: ellipsis;')
+    expect(Number(/max-width: (\d+)em;/.exec(link)![1]) * 14 + pad + 2 * (floor * 14 + pad), 'a link column and two prose columns fit the widest bubble').toBeLessThanOrEqual(bubble)
   })
 })

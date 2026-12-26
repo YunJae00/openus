@@ -26,7 +26,7 @@ export const ACCENT_HOSTS = ['::selection', 'button.primary', '.chat-send-btn', 
 export const SURFACES = [...NEUTRAL, ...TINTS, '--line', '--line-strong', '--scrim', '--avatar-bg', '--swatch-light', '--swatch-light-bar', '--swatch-light-line', '--swatch-dark', '--swatch-dark-bar', '--swatch-mid', '--control-pill']
 const MAX_CHROMA = 8
 export const TEXT_ON = {
-  ...Object.fromEntries(['--text', '--text-2', '--text-3', '--accent-text', '--danger-text', '--warn'].map(text => [text, [...NEUTRAL, ...TINTS]])),
+  ...Object.fromEntries(['--text', '--text-2', '--text-3', '--accent-text', '--danger-text'].map(text => [text, [...NEUTRAL, ...TINTS]])),
   '--ok': [...NEUTRAL, ...TINTS, '--ok-fill'],
   '--on-accent': ACCENT_FILLS,
   '--accent': ['--on-accent'],
