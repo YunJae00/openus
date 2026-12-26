@@ -585,6 +585,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
       const fits = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs, job = (fits.length || add.length || replacing ? fits : jobs)[0]
       if (!job) return jobs.length ? nothing('no-such-part', { named: name, parts: nameable(jobs.flatMap(one => one.parts)) }) : nothing('no-open-job')
       const card = String(args['ask'] ?? '').trim().slice(0, 1500)
+      if (tell && !add.length && !replacing && jobs.length === 1 && job.parts.some(m => named(m, given)) && job.parts.some(m => !m.friend && memberOpen(m) && !named(m, given))) return nothing('tell-reaches-every-part', { named: given, forThatPartAlone: 'replace: a row with a brief changes it, a row with none takes it off' })
       if (replacing && !replace.length && !name) return nothing('name-a-part-in-job', { parts: nameable(job.parts) })
       const plan = add.length || replacing ? await assignPlan(paths, host, changed, card, [...replace, ...add], undefined, job, replacing ? m => !name || named(m, name) : undefined, replace) : '{}'
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)

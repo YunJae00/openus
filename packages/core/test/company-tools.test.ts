@@ -372,6 +372,17 @@ test('a line for everyone needs no part name: with one job open, tell reaches ev
   expect(o.task.team!.members.map(m => m.state)).toEqual(['working', 'working'])
 })
 
+test('a line for everyone that names one part of several reaches nobody: the lead is told the line would go to every part and how that one part is changed or taken off, and with a single part or a name for the whole job the line still goes out', async () => {
+  const o = await office()
+  await o.assign({ ask: '집들이 선물 고르기', parts: [{ who: '지민', covers: '디퓨저', brief: '디퓨저 찾아줘' }, { who: '서연', covers: '수건 세트', brief: '수건 세트 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  for (const job of ['서연', '수건 세트']) expect(JSON.parse(await o.steer({ ask: '집들이 선물 고르기', job, tell: '수건은 이제 안 사도 돼요' }))).toEqual({ started: [], refused: [{ reason: 'tell-reaches-every-part', named: job, forThatPartAlone: 'replace: a row with a brief changes it, a row with none takes it off' }] })
+  expect([o.told, o.task.team!.told, o.task.team!.members.map(m => m.brief)]).toEqual([[], undefined, ['디퓨저 찾아줘', '수건 세트 찾아줘']])
+  expect(facts(await o.steer({ ask: '집들이 선물 고르기', job: '서연', replace: [{ who: '서연' }] })).takenOff).toHaveLength(1)
+  expect(JSON.parse(await o.steer({ ask: '집들이 선물 고르기', job: '지민', tell: '삼만 원 아래로' })).told).toEqual(['m1'])
+})
+
 test('a row with no brief names its own part: it is taken off also when job holds the job\'s words and no part\'s name', async () => {
   const o = await office()
   await o.assign({ ask: '옥상 텃밭 모종 고르기', parts: [{ who: '지민', covers: '상추 모종', brief: '상추 모종 파는 곳 찾아줘' }, { who: '서연', covers: '고추 모종', brief: '고추 모종 파는 곳 찾아줘' }] })
