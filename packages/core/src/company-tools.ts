@@ -288,6 +288,8 @@ const wantOf = (value: unknown): { want: number } | Record<string, never> => Num
 type Part = { who: string; brief: string; covers: string; make: boolean; note: boolean; want?: number; period?: { from: string; to: string } }
 type Then = { who: string; brief: string; after: string }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
+const unnamed = (m: TeamMember): boolean => !m.botId && !m.friend && !m.own
+const isPart = (m: TeamMember, part: Part): boolean => part.who ? !!m.botId && m.role === part.who : unnamed(m) && !!part.covers && fold(m.title ?? '') === fold(part.covers)
 const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part.covers }
 const helperless = (who: string): string => fold(who) === UNNAMED ? '' : who
 const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
@@ -311,10 +313,10 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const [open] = await host.running(), separate = args['separate'] === true, theirs = ownedBy(open?.owner ?? (separate ? open?.group : undefined))
       if (theirs) return theirs
       const job = separate ? undefined : open
-      const retried = await sentAgain(host, parts), fresh = parts.filter(part => !retried.has(part))
+      const retried = await sentAgain(host, parts), fresh = parts.filter(part => !retried.has(part)).map(part => { const m = part.who && job?.parts.find(m => unnamed(m) && jobPart(m) && memberOpen(m) && fold(m.title ?? '') === fold(part.who)); return m ? { ...part, who: '', covers: m.title! } : part })
       const again = { started: [...retried].flatMap(([part, out]) => out.ok ? [{ who: part.who, part: partWords(part), again: true }] : []), refused: [...retried].flatMap(([part, out]) => out.ok ? [] : [{ who: part.who, reason: out.reason }]) }
       if (!fresh.length && !then) return JSON.stringify({ started: again.started, ...(again.refused.length ? { refused: again.refused } : {}) })
-      const theirOpen = (part: Part): TeamMember | undefined => part.who ? job?.parts.find(m => !!m.botId && m.role === part.who && jobPart(m) && memberOpen(m)) : undefined
+      const theirOpen = (part: Part): TeamMember | undefined => job?.parts.find(m => jobPart(m) && memberOpen(m) && isPart(m, part))
       const rebriefs = fresh.filter(part => { const m = theirOpen(part); return !!m && !!part.covers && fold(m.title ?? '') === fold(part.covers) && fold(m.brief) !== fold(part.brief) })
       const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), fresh, then, job, rebriefs.length ? m => rebriefs.some(part => theirOpen(part)!.id === m.id) : undefined, rebriefs)
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
@@ -432,7 +434,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     if (from && !held && !last) return { who: source!, why: NOTHING_TO_HAND }
     const matched = off ? (task.team?.members ?? []).filter(m => jobPart(m) && m.state !== 'released' && off(m)) : []
     const inPlace = matched.filter(m => !m.friend && (m.state === 'hired' || m.state === 'working' && !!job?.steerable(m.id)))
-    const pairs = parts.filter(part => swap.includes(part)).flatMap(part => { const at = inPlace.findIndex(m => part.who ? !!m.botId && m.role === part.who : true); return at < 0 ? [] : [{ m: inPlace.splice(at, 1)[0]!, part }] })
+    const pairs = parts.filter(part => swap.includes(part)).flatMap(part => { const at = Math.max(inPlace.findIndex(m => isPart(m, part)), part.who || !inPlace.length ? -1 : 0); return at < 0 ? [] : [{ m: inPlace.splice(at, 1)[0]!, part }] })
     const taken = matched.filter(m => !pairs.some(pair => pair.m === m))
     for (const m of task.team?.members ?? []) if (m.state !== 'released' && m.givenBy?.task === task.id && !taken.includes(m) && taken.some(one => one.id === m.givenBy!.part)) taken.push(m)
     const lead = active.find(bot => bot.id === task.botId)?.name.trim() || task.botId, owner = (m: TeamMember): string => m.botId || m.friend ? m.role : lead

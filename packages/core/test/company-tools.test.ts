@@ -383,6 +383,20 @@ test('a line for everyone that names one part of several reaches nobody: the lea
   expect(JSON.parse(await o.steer({ ask: '집들이 선물 고르기', job: '지민', tell: '삼만 원 아래로' })).told).toEqual(['m1'])
 })
 
+test('helpers handed their own parts again with other words are told the new words where they are, each by its label in whatever order the rows come, also when a row gives the label as the name; no part is doubled and no teammate is made', async () => {
+  const o = await office()
+  await o.assign({ ask: '분갈이 준비물 값', parts: [{ covers: '마사토', brief: '마사토 값 찾아줘' }, { covers: '토분', brief: '토분 값 찾아줘' }, { covers: '배양토', brief: '배양토 값 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  const bots = (await loadBots(o.paths)).length
+  const out = facts(await o.assign({ ask: '분갈이 준비물 값, 오천 원 아래로', parts: [{ covers: ' 배양토 ', brief: '배양토 값, 오천 원 아래로' }, { who: '토분', covers: '값 조건', brief: '토분 값, 오천 원 아래로' }, { covers: '마사토', brief: '마사토 값, 오천 원 아래로' }] }))
+  expect(out.refused).toBeUndefined()
+  expect(o.task.team!.members.map(m => [m.state, m.title, m.brief])).toEqual([['working', '마사토', '마사토 값, 오천 원 아래로'], ['working', '토분', '토분 값, 오천 원 아래로'], ['working', '배양토', '배양토 값, 오천 원 아래로']])
+  expect(o.rebriefed.flat().sort()).toEqual(['m1:마사토 값, 오천 원 아래로', 'm2:토분 값, 오천 원 아래로', 'm3:배양토 값, 오천 원 아래로'])
+  expect((await loadBots(o.paths)).length).toBe(bots)
+  expect(facts(await o.assign({ ask: '분갈이 준비물 값', parts: [{ covers: '마사토', brief: '마사토 값, 오천 원 아래로' }] }))).toMatchObject({ started: [], refused: [{ reason: 'same-part' }] })
+})
+
 test('off takes the part it names off, by teammate or by label, whatever job holds and with nothing else in the call; the others work on, a line for everyone in the same call reaches only them, and a name that fits no part is refused with the parts that can be named', async () => {
   const o = await office()
   await o.assign({ ask: '김장 재료 값 알아보기', parts: [{ who: '지민', covers: '절임 배추', brief: '절임 배추 값 찾아줘' }, { who: '서연', covers: '고춧가루', brief: '고춧가루 값 찾아줘' }, { who: '도윤', covers: '새우젓', brief: '새우젓 값 찾아줘' }] })

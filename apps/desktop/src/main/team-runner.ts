@@ -251,7 +251,7 @@ export function teamRunner(deps: {
       } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota' || error.kind === 'rate'); if (error instanceof EngineCallError) cause = causeOfKind(error.kind); failing = error instanceof Error ? error.message : String(error); flog('team', error) }
       closeFollowUps(lane)
       finish.stop()
-      const given = handed ?? candidate ?? (finish.now.aborted ? wordsBack(answer || words, sources, titles) : undefined)
+      const given = handed ?? candidate ?? (finish.now.aborted || sources.size ? wordsBack(answer || words, sources, titles) : undefined)
       if (finish.now.aborted && !given) timedOut = true
       watch.release()
       const back = !halting.has(leadChannel) && !signal?.aborted ? given : undefined

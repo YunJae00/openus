@@ -210,6 +210,19 @@ it('a helper that writes prose and no hand-back after the line is home once with
   expect(one).not.toHaveProperty('unfinished')
 })
 
+it('a helper that read a page and ends its turn on prose with no hand-back before the line is home with those words as a partial result; one that read nothing is not', async () => {
+  const words = '모판 c는 닷새에 한 번이면 충분해요.'
+  for (const reads of [true, false]) {
+    const { engine } = vendor(async turn => { if (reads) await turn.call('open_page', { url: bed('c') }); return words })
+    const w = await room(reads ? 'early' : 'unread', engine, [reader()])
+    await w.assign(['모판 c 물 주는 간격'])
+    await vi.waitFor(() => expect(w.reported.length).toBeGreaterThan(0))
+    const [one] = await w.members()
+    if (reads) { expect(one).toMatchObject({ state: 'done', handBack: { status: 'partial', items: [{ text: words, sources: [bed('c')] }] } }); expect(one).not.toHaveProperty('unfinished') }
+    else expect(one).not.toHaveProperty('handBack')
+  }
+})
+
 it('a line for the whole job reaches a working helper with its next tool result as data, and its ask_person makes no row wait for an answer', async () => {
   let next = '', asked = '', state = ''
   const hold: { w?: Awaited<ReturnType<typeof room>> } = {}
