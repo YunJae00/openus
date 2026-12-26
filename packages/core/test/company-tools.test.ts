@@ -496,6 +496,7 @@ test('a part that has already handed back can still be taken off: a refusal name
   expect(JSON.parse(await o.steer({ ask: '조명은 됐어', job: 'led  조명 값', replace: [] }))).toMatchObject({ started: [], takenOff: ['LED 조명 값'] })
   expect(o.task.team!.members.map(m => [m.title, m.state, m.result])).toEqual([['LED 조명 값', 'released', undefined], ['떡집 예약', 'working', undefined]])
   expect(cardParts(o.task).map(m => m.title)).toEqual(['떡집 예약'])
+  expect(o.task.team!.members.map(partView)).toEqual(['stopped', 'running'])
 })
 
 test('steer never starts work of its own: with nothing handed off still running, or a stop that matches no running part, it changes nothing and says why', async () => {

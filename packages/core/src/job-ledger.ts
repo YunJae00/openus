@@ -107,6 +107,7 @@ export function partFact(m: TeamMember): PartFact {
   const fact = (as: PartFate['as'], reason?: PartReason): PartFact => ({ as, ...(reason ? { reason } : {}), count, missing, partial: as === 'found' && (m.handBack?.status === 'partial' || missing > 0), by: m.helper ? 'a helper' : partName(m) })
   if (atWork(m) || m.state === 'reviewing') return fact('running')
   if (m.state === 'waiting') return fact('asking')
+  if (m.review?.note === TAKEN_OFF) return fact('ended', 'stopped')
   if (m.state === 'failed' || m.review?.ok === false) return fact('ended', m.ended ?? 'error')
   if (m.unfinished || (!m.handBack && !delivered(m))) return fact('ended', m.ended ?? 'no-result')
   return fact(m.handBack && (m.handBack.status === 'nothing' || !count) ? 'nothing' : 'found')

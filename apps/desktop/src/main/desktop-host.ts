@@ -135,7 +135,7 @@ export class DesktopHost {
         if (pending.generation !== this.generation) { pending.reject(new Error('Computer action was cancelled.')); return }
         if ('error' in message && message.error !== undefined) {
           const error = new Error(typeof message.error === 'string' && message.error.trim() ? message.error.slice(0, 500) : 'The desktop request failed.')
-          flog('desktop-native-error', JSON.stringify({ method: pending.method, code: desktopFailure(error).error }))
+          flog('desktop-native-error', JSON.stringify({ method: pending.method, code: desktopFailure(error).error, message: error.message.slice(0, 160) }))
           pending.reject(error)
           if ((pending.method === 'bind' || pending.method === 'prepare') && !recoverableDesktopFailure(error.message)) this.close(error)
           return

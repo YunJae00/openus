@@ -42,6 +42,17 @@ test('one call adds two plain teammates side by side and returns the change as f
   expect(changed).toHaveBeenCalledTimes(1)
 })
 
+test('a rename row that would change nothing is refused with what each field holds, and the team stays as it was', async () => {
+  const { run, named } = await team()
+  await run({ add: [{ name: '보리', role: '화분 물주기 담당' }] })
+  const refused = { changed: false, refused: [{ who: '보리', reason: 'Nothing would change: name holds the new name, role, how or voice the new value.' }], onTeam: ['보리'] }
+  expect(await run({ rename: [{ who: '보리' }] })).toEqual(refused)
+  expect(await run({ rename: [{ who: '보리', to: '새싹' }] })).toEqual(refused)
+  expect(await run({ rename: [{ who: '보리', name: '보리', role: '화분 물주기 담당' }] })).toEqual(refused)
+  expect((await named('보리'))!.label).toBe('화분 물주기 담당')
+  expect(await run({ rename: [{ who: '보리', name: '새싹' }] })).toEqual({ changed: true, changedTeammates: [{ was: '보리', name: '새싹' }] })
+})
+
 test('a rename keeps the teammate, their memory and their way of speaking; a removed teammate is kept and comes back whole', async () => {
   const { paths, run, named } = await team()
   await run({ add: [{ name: '하늘', role: '배편 시간표 담당' }] })

@@ -165,7 +165,9 @@ export function teamTool(paths: VaultPaths, changed: (created: string[], removed
           if (clashes(name, bot)) { taken(name); continue }
           held.delete(from); held.set(name, bot)
         }
-        renaming.push({ bot, ...(name && name !== from ? { name } : {}), ...(role && role !== bot.label ? { role } : {}), ...(how ? { how } : {}), ...(spoken ? { voice: spoken } : {}) })
+        const change = { ...(name && name !== from ? { name } : {}), ...(role && role !== bot.label ? { role } : {}), ...(how ? { how } : {}), ...(spoken ? { voice: spoken } : {}) }
+        if (!Object.keys(change).length) { refused.push({ who: from, reason: 'Nothing would change: name holds the new name, role, how or voice the new value.' }); continue }
+        renaming.push({ bot, ...change })
       }
       const face = Array.isArray(args['avatar']) ? args['avatar'].map(one => said(one, 200)) : undefined, faceWho = face?.[0] ?? '', faceTo = face?.[1] ?? '', faceBot = face && held.get(faceWho)
       const tint = TINTS.indexOf(faceTo as typeof TINTS[number])
