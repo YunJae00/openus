@@ -573,19 +573,20 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
   return {
     name: 'steer', effect: 'act', acts: false,
     facts: true,
-    description: 'Change a running job: add joins parts; job names one part or teammate, replace swaps that, an empty replace takes it off; tell is one line to all.',
-    argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes, tell: who } },
+    description: 'Change a running job: add joins parts; off: part or teammate to take off; job: the one replace swaps; tell: a line to all.',
+    argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes, off: who, tell: who } },
     async run(args) {
-      const add = rows(args['add']).map(partOf).map(briefed), replacing = Array.isArray(args['replace']), swaps = rows(args['replace']).map(partOf), replace = swaps.filter(part => part.brief), off = swaps.find(part => !part.brief)
+      const drop = said(args['off'], 60)
+      const add = rows(args['add']).map(partOf).map(briefed), replacing = Array.isArray(args['replace']) || !!drop, swaps = rows(args['replace']).map(partOf), replace = swaps.filter(part => part.brief), bare = swaps.find(part => !part.brief)
       const tell = said(args['tell'], 300)
       if (!add.length && !replacing && !tell) return nothing('nothing-to-change')
       if (add.length + replace.length > ASSIGN_MAX) return nothing('parts-count', { min: 1, max: ASSIGN_MAX })
-      const jobs = await host.running(), given = said(args['job'], 60), row = off?.who || off?.covers || ''
-      const name = given && (!row || jobs.some(one => one.parts.some(m => named(m, given)))) ? given : row
+      const jobs = await host.running(), given = said(args['job'], 60), row = bare?.who || bare?.covers || ''
+      const name = drop || (given && (!row || jobs.some(one => one.parts.some(m => named(m, given)))) ? given : row)
       const fits = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs, job = (fits.length || add.length || replacing ? fits : jobs)[0]
       if (!job) return jobs.length ? nothing('no-such-part', { named: name, parts: nameable(jobs.flatMap(one => one.parts)) }) : nothing('no-open-job')
       const card = String(args['ask'] ?? '').trim().slice(0, 1500)
-      if (tell && !add.length && !replacing && jobs.length === 1 && job.parts.some(m => named(m, given)) && job.parts.some(m => !m.friend && memberOpen(m) && !named(m, given))) return nothing('tell-reaches-every-part', { named: given, forThatPartAlone: 'replace: a row with a brief changes it, a row with none takes it off' })
+      if (tell && !add.length && !replacing && jobs.length === 1 && job.parts.some(m => named(m, given)) && job.parts.some(m => !m.friend && memberOpen(m) && !named(m, given))) return nothing('tell-reaches-every-part', { named: given, forThatPartAlone: 'off takes it off; replace with a brief changes it' })
       if (replacing && !replace.length && !name) return nothing('name-a-part-in-job', { parts: nameable(job.parts) })
       const plan = add.length || replacing ? await assignPlan(paths, host, changed, card, [...replace, ...add], undefined, job, replacing ? m => !name || named(m, name) : undefined, replace) : '{}'
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)

@@ -377,10 +377,24 @@ test('a line for everyone that names one part of several reaches nobody: the lea
   await o.assign({ ask: '집들이 선물 고르기', parts: [{ who: '지민', covers: '디퓨저', brief: '디퓨저 찾아줘' }, { who: '서연', covers: '수건 세트', brief: '수건 세트 찾아줘' }] })
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
-  for (const job of ['서연', '수건 세트']) expect(JSON.parse(await o.steer({ ask: '집들이 선물 고르기', job, tell: '수건은 이제 안 사도 돼요' }))).toEqual({ started: [], refused: [{ reason: 'tell-reaches-every-part', named: job, forThatPartAlone: 'replace: a row with a brief changes it, a row with none takes it off' }] })
+  for (const job of ['서연', '수건 세트']) expect(JSON.parse(await o.steer({ ask: '집들이 선물 고르기', job, tell: '수건은 이제 안 사도 돼요' }))).toEqual({ started: [], refused: [{ reason: 'tell-reaches-every-part', named: job, forThatPartAlone: 'off takes it off; replace with a brief changes it' }] })
   expect([o.told, o.task.team!.told, o.task.team!.members.map(m => m.brief)]).toEqual([[], undefined, ['디퓨저 찾아줘', '수건 세트 찾아줘']])
   expect(facts(await o.steer({ ask: '집들이 선물 고르기', job: '서연', replace: [{ who: '서연' }] })).takenOff).toHaveLength(1)
   expect(JSON.parse(await o.steer({ ask: '집들이 선물 고르기', job: '지민', tell: '삼만 원 아래로' })).told).toEqual(['m1'])
+})
+
+test('off takes the part it names off, by teammate or by label, whatever job holds and with nothing else in the call; the others work on, a line for everyone in the same call reaches only them, and a name that fits no part is refused with the parts that can be named', async () => {
+  const o = await office()
+  await o.assign({ ask: '김장 재료 값 알아보기', parts: [{ who: '지민', covers: '절임 배추', brief: '절임 배추 값 찾아줘' }, { who: '서연', covers: '고춧가루', brief: '고춧가루 값 찾아줘' }, { who: '도윤', covers: '새우젓', brief: '새우젓 값 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  expect(facts(await o.steer({ ask: '김장 재료 값, 새우젓은 빼고', off: '도윤' })).takenOff).toEqual(['새우젓'])
+  expect(o.task.team!.members.map(m => m.state)).toEqual(['working', 'working', 'released'])
+  const both = JSON.parse(await o.steer({ ask: '김장 재료 값', job: '절임 배추', off: ' 고춧가루 ', tell: '국산만' })) as { takenOff: string[]; told: string[] }
+  expect([both.takenOff, both.told]).toEqual([['고춧가루'], ['m1']])
+  expect(o.task.team!.members.map(m => [m.state, m.brief.includes('국산만')])).toEqual([['working', true], ['released', false], ['released', false]])
+  expect(JSON.parse(await o.steer({ ask: '김장 재료 값', off: '무채' }))).toMatchObject({ started: [], refused: [{ reason: 'no-such-part', named: '무채' }] })
+  expect(o.task.team!.members[0]!.state).toBe('working')
 })
 
 test('a row with no brief names its own part: it is taken off also when job holds the job\'s words and no part\'s name', async () => {

@@ -244,6 +244,8 @@ describe('the facts handed to the result step', () => {
     expect(resultFacts(again)).toContain('This replaces your earlier result message where it stands: write the whole result again, every part, told or new.')
     expect(readCard(continuationPrompt(again, 'report')).parts.map(one => one.told)).toEqual([true, undefined])
     expect(resultFacts(job([found('a'), found('b')]))).not.toContain('This replaces')
+    expect(resultFacts(again)).toContain('No button that tries a part again is on the screen now.')
+    expect(resultFacts(job([found('a'), found('b')]))).not.toContain('button')
   })
 
   it('no fact text holds Hangul, and the instruction promises a later result nowhere by itself', () => {
