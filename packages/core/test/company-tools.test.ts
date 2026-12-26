@@ -85,8 +85,8 @@ test('removing archives (memory and transcript kept, restorable) and a rename ke
   expect((await named('지민'))!.id).not.toBe(kim.id)
   expect(await named('지우')).toMatchObject({ id: kim.id })
   expect(await loadArchivedBots(paths)).toEqual([])
-  expect(await run({ rename: [{ who: '지우', role: '뉴스 담당' }] })).toEqual({ changed: true, changedTeammates: [{ was: '지우', role: '뉴스 담당' }] })
-  expect(await run({ rename: [{ who: '지우', how: '매일 아침 뉴스를 찾는다' }] })).toEqual({ changed: true, changedTeammates: [{ was: '지우', how: true }] })
+  expect(await run({ rename: [{ who: '지우', role: '뉴스 담당' }] })).toEqual({ changed: true, changedTeammates: [{ name: '지우', role: '뉴스 담당' }] })
+  expect(await run({ rename: [{ who: '지우', how: '매일 아침 뉴스를 찾는다' }] })).toEqual({ changed: true, changedTeammates: [{ name: '지우', how: true }] })
   expect(await named('지우')).toMatchObject({ id: kim.id, label: '뉴스 담당', purpose: '매일 아침 뉴스를 찾는다' })
 })
 
@@ -587,6 +587,14 @@ test('assign runs each agent as a member of their own, adds an unknown name on t
   expect(step).toContain('its source link')
   expect(MEMBER_BLOCKED.test('assign')).toBe(true)
   noLane()
+})
+
+test('a teammate the hand-over names starts on the hand-over and not on a part of its own in the same call', async () => {
+  const o = await office()
+  expect(facts(await o.assign({ ask: '장마철 제습기 세 대 비교해서 한 장으로', parts: [{ who: '지민', brief: '제습기 세 대 값과 소음 찾기' }, { who: '서연', brief: '한 장으로 묶기' }], then: { who: '서연', brief: '지민이 찾은 걸 한 장으로 묶어줘' } }))).toEqual({ started: [{ who: '지민', part: '제습기 세 대 값과 소음 찾기', thenTo: '서연' }], ...RUNS })
+  expect(o.task.team!.members.map(m => m.role)).toEqual(['지민'])
+  expect(o.task.team!.members[0]!.then).toMatchObject({ who: '서연', brief: '한 장으로 묶기\n지민이 찾은 걸 한 장으로 묶어줘' })
+  expect(o.later).toEqual([['m1']])
 })
 
 test('assign answers with what started as facts, never closes the turn, and leaves the work running in the background', async () => {
@@ -1495,7 +1503,7 @@ test('c7: a way of speaking is the person\'s to give: none is picked when a team
   const replies = [await run({ add: [{ name: '지민', role: '리서치 담당', voice: '느긋하고 다정하게' }] }), await run({ add: [{ name: '서연', role: '카피 담당' }] }), await run({ add: [{ name: '도윤', role: '리니어 담당', how: '변경 기록을 먼저 본다' }] })]
   expect(await Promise.all(['지민', '서연', '도윤'].map(async name => voiceOf((await named(name))!)))).toEqual(['느긋하고 다정하게', undefined, undefined])
   replies.push(await run({ rename: [{ who: '지민', name: '지우' }] }), await run({ rename: [{ who: '지우', how: '출처를 꼭 붙인다' }] }))
-  expect(replies.at(-1)).toEqual({ changed: true, changedTeammates: [{ was: '지우', how: true }] })
+  expect(replies.at(-1)).toEqual({ changed: true, changedTeammates: [{ name: '지우', how: true }] })
   expect((await named('지우'))!.purpose).toBe('출처를 꼭 붙인다\n말투: 느긋하고 다정하게')
   expect((await named('도윤'))!.purpose).toBe('변경 기록을 먼저 본다')
   const jiu = (await named('지우'))!, seoyeon = (await named('서연'))!

@@ -108,7 +108,8 @@ function assertThisTurn(snapshot: string): void {
 }
 
 export async function quietScan(lane: string, app: string, find: string | undefined, signal?: AbortSignal, options: DesktopReadOptions = {}): Promise<QuietObservationDto> {
-  const binding = await refreshHiddenApp(await windowFor(lane, app, signal))
+  const held = await windowFor(lane, app, signal)
+  const binding = await refreshHiddenApp(held).catch(async () => { assertDesktopTurnNotStopped(lane); signal?.throwIfAborted(); return refreshHiddenApp(await bindDesktopForLane(lane, { app })) })
   const result = await request<QuietObservationDto>(binding, 'quietScan', { ...options, ...(find ? { find } : {}) }, signal)
   signal?.throwIfAborted()
   const chrome = /^(close|minimi[sz]e|maximi[sz]e|restore|닫기|최소화|최대화|복원)$/i

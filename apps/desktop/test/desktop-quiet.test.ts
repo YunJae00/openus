@@ -51,6 +51,25 @@ describe('quiet app access', () => {
     expect(quietVerdict('bot-one', 'Claude').verdict).toBe('unknown')
   })
 
+  it('a read of an app whose kept window is gone binds the open window of the app and reads that; a window that still cannot be read stays refused', async () => {
+    const { held } = binding({ foreground: false, idleMs: 9000 })
+    const scan = vi.fn(async (method: DesktopMethod) => method === 'quietScan' ? { snapshot: 'n'.repeat(32), controls: [{ id: 'c1', name: 'Page', can: { set: true } }], texts: [] } : {})
+    const opened = { ...held, source: 'window:9:0', window: '9', pid: 90, name: 'Claude', host: { request: scan, closed: false, close: vi.fn() } }
+    deps.bind.mockImplementation(async () => { deps.current.mockReturnValue(opened); return opened })
+    deps.refresh.mockImplementation(async (one: DesktopBinding) => { if (one.window === '7') throw new Error('This window is unavailable or requires manual control'); return one })
+    const read = await quietScan('bot-one', 'Claude', undefined)
+    expect(read.snapshot).toBe('n'.repeat(32))
+    expect(deps.bind).toHaveBeenCalledWith('bot-one', { app: 'Claude' })
+    expect(held.host.request).not.toHaveBeenCalledWith('quietScan', expect.anything(), undefined)
+    deps.refresh.mockRejectedValue(new Error('This application surface requires manual control'))
+    await expect(quietScan('bot-one', 'Claude', undefined)).rejects.toThrow('requires manual control')
+    deps.stopped.mockImplementation(() => { if (deps.refresh.mock.calls.length) throw new Error('stopped') })
+    deps.refresh.mockClear()
+    deps.bind.mockClear()
+    await expect(quietScan('bot-one', 'Claude', undefined)).rejects.toThrow('stopped')
+    expect(deps.bind).not.toHaveBeenCalled()
+  })
+
   it('a notes app snapshot from an earlier turn is refused before any input, and a fresh read of this turn is accepted', async () => {
     const { request } = binding({ foreground: false, idleMs: 9000 })
     request.mockImplementation(async (method: DesktopMethod) => method === 'quietState' ? { foreground: false, idleMs: 9000, minimized: false }

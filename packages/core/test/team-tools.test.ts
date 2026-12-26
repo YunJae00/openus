@@ -49,6 +49,7 @@ test('a rename row that would change nothing is refused with what each field hol
   expect(await run({ rename: [{ who: '보리' }] })).toEqual(refused)
   expect(await run({ rename: [{ who: '보리', to: '새싹' }] })).toEqual(refused)
   expect(await run({ rename: [{ who: '보리', name: '보리', role: '화분 물주기 담당' }] })).toEqual(refused)
+  expect(await run({ rename: [{ who: '보리', how: '아침마다 흙을 만져 보고 준다', newName: '새싹' }] })).toEqual({ changed: true, changedTeammates: [{ name: '보리', how: true }] })
   expect((await named('보리'))!.label).toBe('화분 물주기 담당')
   expect(await run({ rename: [{ who: '보리', name: '새싹' }] })).toEqual({ changed: true, changedTeammates: [{ was: '보리', name: '새싹' }] })
 })
@@ -102,7 +103,7 @@ test('the text-step fallback menu keeps no roster tool always on, so its extra t
 test('how a teammate speaks is its own argument: changing it keeps their work, and changing their work keeps their voice', async () => {
   const { run, named } = await team()
   await run({ add: [{ name: '등대', role: '야간 운항 담당', how: '결항 공지를 먼저 확인한다' }] })
-  expect(await run({ rename: [{ who: '등대', voice: '느긋하고 다정하게' }] })).toEqual({ changed: true, changedTeammates: [{ was: '등대', voice: true }] })
+  expect(await run({ rename: [{ who: '등대', voice: '느긋하고 다정하게' }] })).toEqual({ changed: true, changedTeammates: [{ name: '등대', voice: true }] })
   const calm = (await named('등대'))!
   expect(voiceOf(calm)).toBe('느긋하고 다정하게')
   expect(workOf(calm.purpose)).toBe('결항 공지를 먼저 확인한다')

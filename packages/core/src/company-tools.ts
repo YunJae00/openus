@@ -374,6 +374,9 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   if (job && off && !job.parts.some(m => jobPart(m) && m.state !== 'released' && off(m))) return nothing('no-such-part', { parts: nameable(job.parts) })
   const on = job ?? host
   if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) return nothing('no-brief')
+  const giver = then && (then.after || parts.find(part => part.who)?.who), receiver = then?.who, handed = then?.brief ?? ''
+  const theirs = giver && giver !== receiver ? parts.filter(part => part.who === receiver && !part.note && !swap.includes(part)) : []
+  if (then && theirs.length) { then.brief = [...theirs.map(part => part.brief).filter(brief => !handed.includes(brief)), handed].join('\n').slice(0, 1500); parts = parts.filter(part => !theirs.includes(part)) }
   if (then && !then.after && !parts.some(part => part.who)) return nothing('then-needs-after')
   const active = await loadBots(paths), gone = await loadArchivedBots(paths)
   const staff = new Map(teammates(active, host.self).map(bot => [bot.name.trim(), bot]))

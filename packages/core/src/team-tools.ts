@@ -241,7 +241,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[], removed
         ...(linking.length ? { linked: linking.map(({ from, to, rule }) => ({ ...rule, from: shape(from), to: shape(to) })) } : {}),
         ...(unlinking.length ? { unlinked: unlinking.map(one => ({ from: shape(one.from), to: shape(one.to) })) } : {}),
         ...(adding.length ? { added: adding.map(({ name, role, back }) => ({ name, role, ...(back ? { cameBack: true } : {}) })) } : {}),
-        ...(renaming.length ? { changedTeammates: renaming.map(({ bot, name, role, how, voice }) => ({ was: bot.name.trim(), ...(name ? { name } : {}), ...(role ? { role } : {}), ...(how ? { how: true } : {}), ...(voice ? { voice: true } : {}) })) } : {}),
+        ...(renaming.length ? { changedTeammates: renaming.map(({ bot, name, role, how, voice }) => ({ ...(name ? { was: bot.name.trim(), name } : { name: bot.name.trim() }), ...(role ? { role } : {}), ...(how ? { how: true } : {}), ...(voice ? { voice: true } : {}) })) } : {}),
         ...(faceBot && avatar ? { avatar: { who: faceWho, now: 'image' in avatar ? 'picture' : 'tint' in avatar ? TINTS[avatar.tint] : 'default' } } : {}),
         ...(removing.length ? { removed: removing.map(bot => bot.name.trim()) } : {}),
         ...(returning.length ? { restored: returning.map(bot => bot.name.trim()) } : {}),
