@@ -9,7 +9,7 @@ import { recordSent, type SentWho } from './sent-record.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { settleMember, TAKEN_OFF, type Teammate } from './team-hire-tools.js'
-import { partView, backToWork, jobParts, markTold, oneOfEach, PART_RETRIES, partLabel, partRetry, transitionJob, type PartCause } from './job-ledger.js'
+import { partView, backToWork, jobParts, markTold, oneOfEach, PART_RETRIES, partRetry, transitionJob, type PartCause } from './job-ledger.js'
 import { BUILD_TOOL } from './prompt.js'
 import { sayFirst } from './team-tools.js'
 import { fold } from './desk-skills.js'
@@ -157,8 +157,8 @@ const brought = (d: MemberData): string => {
 const ADDRESS = /https?:\/\/[^\s)\]>"'|]+/g
 export const CUT_SHORT = /\n\((?:[^()\n]*한도에서 멈춤[^()\n]*|stopped at [^()\n]*)\)$/
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
-const named = (m: TeamMember, name: string): boolean => jobPart(m) && (name === m.id || name === m.title || name === m.role)
-const runningNow = (members: readonly TeamMember[]): string => members.filter(m => jobPart(m) && atWork(m)).map(m => partLabel({ team: { members: [...members] } }, m)).join('; ')
+const named = (m: TeamMember, name: string): boolean => jobPart(m) && [m.id, m.title, m.role].some(one => !!one && fold(one) === fold(name))
+const nameable = (members: readonly TeamMember[]): string[] => members.filter(m => jobPart(m) && m.state !== 'released').map(m => m.title || m.role)
 export type PartOutcome = 'found' | 'nothing-in-period' | 'working' | 'unfinished'
 export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working' : m.data?.nothing ? 'nothing-in-period' : m.data?.facts.length || m.data?.items?.length || (!m.unfinished && !m.data && !!delivered(m)) ? 'found' : 'unfinished'
 
@@ -371,7 +371,7 @@ function attachTo(task: DelegatedTask, id: string, then: NonNullable<TeamMember[
 }
 
 async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean, swap: readonly Part[] = []): Promise<AssignPlan | string> {
-  if (job && off && !job.parts.some(m => jobPart(m) && m.state !== 'released' && off(m))) return nothing('no-such-part', { running: runningNow(job.parts) })
+  if (job && off && !job.parts.some(m => jobPart(m) && m.state !== 'released' && off(m))) return nothing('no-such-part', { parts: nameable(job.parts) })
   const on = job ?? host
   if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) return nothing('no-brief')
   if (then && !then.after && !parts.some(part => part.who)) return nothing('then-needs-after')
@@ -570,7 +570,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
   return {
     name: 'steer', effect: 'act', acts: false,
     facts: true,
-    description: 'Change a running job: add joins parts, replace swaps the parts job names, an empty replace takes them off, tell is one line to every part at work.',
+    description: 'Change a running job: add joins parts; job names one part or teammate, replace swaps that, an empty replace takes it off; tell is one line to all.',
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes, tell: who } },
     async run(args) {
       const add = rows(args['add']).map(partOf).map(briefed), replacing = Array.isArray(args['replace']), swaps = rows(args['replace']).map(partOf), replace = swaps.filter(part => part.brief), off = swaps.find(part => !part.brief)
@@ -580,9 +580,9 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
       const jobs = await host.running(), given = said(args['job'], 60), row = off?.who || off?.covers || ''
       const name = given && (!row || jobs.some(one => one.parts.some(m => named(m, given)))) ? given : row
       const fits = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs, job = (fits.length || add.length || replacing ? fits : jobs)[0]
-      if (!job) return jobs.length ? nothing('no-such-part', { named: name, running: runningNow(jobs.flatMap(one => one.parts)) }) : nothing('no-open-job')
+      if (!job) return jobs.length ? nothing('no-such-part', { named: name, parts: nameable(jobs.flatMap(one => one.parts)) }) : nothing('no-open-job')
       const card = String(args['ask'] ?? '').trim().slice(0, 1500)
-      if (replacing && !replace.length && !name) return nothing('replace-names-no-part', { running: runningNow(job.parts) })
+      if (replacing && !replace.length && !name) return nothing('name-a-part-in-job', { parts: nameable(job.parts) })
       const plan = add.length || replacing ? await assignPlan(paths, host, changed, card, [...replace, ...add], undefined, job, replacing ? m => !name || named(m, name) : undefined, replace) : '{}'
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       return tell ? JSON.stringify({ ...JSON.parse(out) as object, told: await job.tell(tell) }) : out

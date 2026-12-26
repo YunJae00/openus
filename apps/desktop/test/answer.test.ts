@@ -674,6 +674,25 @@ describe('a delegating step keeps only its first line', () => {
     expect(done.result?.answer).toBe('')
     expect(done.delegated).toBe(true)
   })
+  it('a line back that was already shown when the next hand-off follows it is the bubble for the message sent meanwhile: nothing written after that hand-off is shown', async () => {
+    const typed = ['옥상 방수 공사 견적도 같이 봐줘'], shown: string[] = [], line = '방수 공사 견적도 바로 넣을게요. 한 명 더 만들어서 부탁해 둘게요.'
+    const facts = [{ started: [{ who: '난간 담당', part: '난간 견적' }], addedToTeam: ['난간 담당'] }, { started: [{ who: '방수 담당', part: '방수 견적' }], addedToTeam: ['방수 담당'] }]
+    const team: AgentTool = { name: 'team', description: 'changes the team', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify(facts.shift()) }
+    const engine = fake(async job => {
+      const make = async (): Promise<void> => { job.onReset?.('team'); await job.tools.find(tool => tool.name === 'team')!.run({}, { task: '' }); await Promise.resolve() }
+      await make()
+      job.onToken?.(line)
+      await make()
+      const after = '난간 담당이랑 방수 담당이 견적을 찾기 시작했어요. 끝나면 한 번에 정리해 드릴게요.'
+      job.onToken?.(after)
+      return after
+    })
+    const done = await answer(await openWorld(await temp(), engine), '옥상 난간 견적 알아볼 사람 하나 만들어서 알아봐 줘', { tools: [team], onFirst: async () => undefined, onToken: text => { shown.push(text) }, takeSteer: () => typed.splice(0) })
+    expect(typed).toEqual([])
+    expect(shown.join('')).toBe(line)
+    expect(done.result?.answer).toBe('')
+    expect(done.delegated).toBe(true)
+  })
   it('a step that read a message sent meanwhile and then hands work out with a sentence in the call shows that sentence as its line back, and nothing it writes after the hand-off', async () => {
     const typed = ['온실 환기창 수리 견적도 같이 봐줘'], firsts: string[] = []
     const search: AgentTool = { name: 'search_web', description: 'searches', argsSchema: { type: 'object' }, acts: false, run: async () => 'results' }

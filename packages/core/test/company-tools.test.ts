@@ -368,7 +368,7 @@ test('a line for everyone needs no part name: with one job open, tell reaches ev
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
   expect(JSON.parse(await o.steer({ ask: '봄 소풍 도시락, 한 사람 만 원 아래로', job: '봄 소풍 도시락 준비', tell: '한 사람 만 원 아래로' })).told).toEqual(['m1', 'm2'])
-  expect(JSON.parse(await o.steer({ ask: '봄 소풍 도시락', job: '봄 소풍 도시락 준비', replace: [] }))).toEqual({ started: [], refused: [{ reason: 'no-such-part', named: '봄 소풍 도시락 준비', running: '지민 (김밥집 찾기); 서연 (과일 가게 찾기)' }] })
+  expect(JSON.parse(await o.steer({ ask: '봄 소풍 도시락', job: '봄 소풍 도시락 준비', replace: [] }))).toEqual({ started: [], refused: [{ reason: 'no-such-part', named: '봄 소풍 도시락 준비', parts: ['김밥집 찾기', '과일 가게 찾기'] }] })
   expect(o.task.team!.members.map(m => m.state)).toEqual(['working', 'working'])
 })
 
@@ -484,6 +484,20 @@ test('steer changes handed-off work that is still running even after its turn en
   expect(o.task.state).toBe('waiting')
 })
 
+test('a part that has already handed back can still be taken off: a refusal names every part of the job, and the part is found by its label whatever the spacing or case', async () => {
+  const o = await office()
+  await o.assign({ ask: '집들이 준비', parts: [{ who: '지민', covers: 'LED 조명 값', brief: 'LED 조명 값 알아보기' }, { who: '서연', covers: '떡집 예약', brief: '떡집 예약 알아보기' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  o.finish([o.task.team!.members[0]!.id])
+  expect(o.task.team!.members.map(m => m.state)).toEqual(['done', 'working'])
+  expect(JSON.parse(await o.steer({ ask: '조명은 됐어', replace: [] }))).toEqual({ started: [], refused: [{ reason: 'name-a-part-in-job', parts: ['LED 조명 값', '떡집 예약'] }] })
+  expect(JSON.parse(await o.steer({ ask: '조명은 됐어', job: '집들이 준비', replace: [] }))).toEqual({ started: [], refused: [{ reason: 'no-such-part', named: '집들이 준비', parts: ['LED 조명 값', '떡집 예약'] }] })
+  expect(JSON.parse(await o.steer({ ask: '조명은 됐어', job: 'led  조명 값', replace: [] }))).toMatchObject({ started: [], takenOff: ['LED 조명 값'] })
+  expect(o.task.team!.members.map(m => [m.title, m.state, m.result])).toEqual([['LED 조명 값', 'released', undefined], ['떡집 예약', 'working', undefined]])
+  expect(cardParts(o.task).map(m => m.title)).toEqual(['떡집 예약'])
+})
+
 test('steer never starts work of its own: with nothing handed off still running, or a stop that matches no running part, it changes nothing and says why', async () => {
   const o = await office()
   expect(JSON.parse(await o.steer({ ask: '울산 날씨', job: '울산 날씨', add: [{ who: '지민', brief: '울산 날씨' }] }))).toEqual({ started: [], refused: [{ reason: 'no-open-job' }] })
@@ -491,10 +505,10 @@ test('steer never starts work of its own: with nothing handed off still running,
   await o.assign({ ask: '울산 날씨', parts: [{ who: '지민', brief: '울산 날씨' }] })
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
-  expect(JSON.parse(await o.steer({ ask: '창원 날씨', job: '김해', replace: [{ who: '서연', brief: '창원 날씨' }] }))).toEqual({ started: [], refused: [{ reason: 'no-such-part', named: '김해', running: '지민 (울산 날씨)' }] })
-  expect(JSON.parse(await o.steer({ ask: '창원 날씨', job: '마산', add: [{ who: '서연', brief: '창원 날씨' }] }))).toEqual({ started: [], refused: [{ reason: 'no-such-part', named: '마산', running: '지민 (울산 날씨)' }] })
+  expect(JSON.parse(await o.steer({ ask: '창원 날씨', job: '김해', replace: [{ who: '서연', brief: '창원 날씨' }] }))).toEqual({ started: [], refused: [{ reason: 'no-such-part', named: '김해', parts: ['울산 날씨'] }] })
+  expect(JSON.parse(await o.steer({ ask: '창원 날씨', job: '마산', add: [{ who: '서연', brief: '창원 날씨' }] }))).toEqual({ started: [], refused: [{ reason: 'no-such-part', named: '마산', parts: ['울산 날씨'] }] })
   expect(JSON.parse(await o.steer({ ask: '창원 날씨', job: '울산 날씨' }))).toEqual({ started: [], refused: [{ reason: 'nothing-to-change' }] })
-  expect(JSON.parse(await o.steer({ ask: '날씨는 됐어', replace: [] }))).toEqual({ started: [], refused: [{ reason: 'replace-names-no-part', running: '지민 (울산 날씨)' }] })
+  expect(JSON.parse(await o.steer({ ask: '날씨는 됐어', replace: [] }))).toEqual({ started: [], refused: [{ reason: 'name-a-part-in-job', parts: ['울산 날씨'] }] })
   expect(JSON.parse(await o.steer({ ask: '창원 날씨', job: '울산 날씨', add: [{ who: '서연', topic: '창원 날씨' }] }))).toEqual({ started: [], refused: [{ reason: 'no-brief' }] })
   expect(o.task.team!.members.map(m => [m.title, m.state])).toEqual([['울산 날씨', 'working']])
 })
@@ -533,7 +547,7 @@ test('with two jobs running, a change that names neither is refused and changes 
   for (const m of o.task.team!.members) m.state = 'working'
   const job = (parts: TeamMember[]) => ({ parts, change: async <T>(work: (task: DelegatedTask) => T) => work(o.task), later: async () => undefined, release: async () => undefined, steerable: () => true, rebrief: () => undefined, tell: async () => [] })
   const tool = steerTool(o.paths, { change: async work => work(o.task, []), release: async () => undefined, later: async () => undefined, running: async () => [job(o.task.team!.members), job([{ ...o.task.team!.members[0]!, id: 'm9', title: '부산 렌터카 요금' }])], ...peerEnds(o.paths, o.task), job: () => ({ change: async work => work(o.task, []), later: async () => undefined }) }, o.changed)
-  expect(JSON.parse(await tool.run({ ask: '렌터카 말고 택시', replace: [] }, { task: '' }))).toEqual({ started: [], refused: [{ reason: 'replace-names-no-part', running: '지민 (제주 렌터카 요금)' }] })
+  expect(JSON.parse(await tool.run({ ask: '렌터카 말고 택시', replace: [] }, { task: '' }))).toEqual({ started: [], refused: [{ reason: 'name-a-part-in-job', parts: ['제주 렌터카 요금'] }] })
   expect(o.task.team!.members.map(m => m.state)).toEqual(['working'])
 })
 
@@ -542,7 +556,7 @@ test('a change that names no part of the running job is refused before anyone ne
   await o.assign({ ask: '한강 야경 명소, 자전거 대여소', parts: [{ who: '지민', brief: '야경 명소' }, { who: '서연', brief: '자전거 대여소' }] })
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
-  expect(JSON.parse(await o.steer({ ask: '한강 캠핑장', job: '수영장', replace: [{ who: '유나', brief: '한강 캠핑장 찾아줘' }] }))).toEqual({ started: [], refused: [{ reason: 'no-such-part', named: '수영장', running: '지민 (야경 명소); 서연 (자전거 대여소)' }] })
+  expect(JSON.parse(await o.steer({ ask: '한강 캠핑장', job: '수영장', replace: [{ who: '유나', brief: '한강 캠핑장 찾아줘' }] }))).toEqual({ started: [], refused: [{ reason: 'no-such-part', named: '수영장', parts: ['야경 명소', '자전거 대여소'] }] })
   expect(await o.named('유나')).toBeUndefined()
   expect(o.task.team!.members.map(m => [m.title, m.state])).toEqual([['야경 명소', 'working'], ['자전거 대여소', 'working']])
 })

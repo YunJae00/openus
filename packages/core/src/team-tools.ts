@@ -60,7 +60,7 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
     if (told) return undefined
     if (owes()) {
       told = voided = true
-      return JSON.stringify({ unfinished: { started: [], reason: 'no hand-off call of this turn started or changed any work, so nothing is handed out and no result will come by itself. Write your reply to the person again from that fact, in one or two short sentences; it takes the place of what you wrote' } })
+      return JSON.stringify({ unfinished: { started: [], reason: 'no hand-off call you just made started or changed any work, so nothing new is handed out; earlier work goes on. Write your reply to the person again from that fact, in one or two short sentences; it takes the place of what you wrote' } })
     }
     if (!idle.size) return undefined
     told = true

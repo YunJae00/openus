@@ -220,6 +220,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const handedOff = (): boolean => first !== undefined && (!heard.length || !replying) && delegations > 0
   const handing: Promise<void>[] = []
   const heard: string[] = []
+  let before = false
   const partsOut = async (): Promise<boolean> => { await Promise.all(handing); return delegations > 0 && !heard.length }
   const withOthers = (tool: AgentTool): boolean => !teammate && WEB_READS.has(tool.name)
   const kept = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, ctx) => {
@@ -230,7 +231,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; if (opening?.quiet && !unheard) { opening.quiet = false; openWith() } }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
-  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) replying = true; return words })
+  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim() } return words })
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
   const handOver = handOverFirst(!teammate)
@@ -278,11 +279,11 @@ export async function answer(world: World, message: string, options: AnswerOptio
         const text = (out ? streamed.slice(0, sent) : streamed).trim()
         const reads = readsIn(text, language), again = tool === undefined && (handOver.voided() || rewrote)
         if (text && !said && !reads && !out) unread = true
-        if (out || text && reads && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out }
+        if (out || text && reads && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out && before }
         const settles = !out && tool !== undefined && SETTLES_AT_ONCE.has(tool)
         if (opening && settles) opening.quiet = true
         if (opening && !settles && (out || tool !== undefined || !text)) openWith()
-        said = text || said; streamed = ''; out = false; sent = 0; flowing = false; stuck = false; if (trace.first) firstDone = !again || first !== undefined; rewrote = false; onReset?.(tool)
+        said = text || said; streamed = ''; out = false; sent = 0; flowing = false; stuck = false; before = false; if (trace.first) firstDone = !again || first !== undefined; rewrote = false; onReset?.(tool)
       },
     })
   }

@@ -1127,7 +1127,7 @@
       "owner": "step3-pgen-b"
     },
     "packages/core/src/team-tools.ts": {
-      "prose": 423,
+      "prose": 416,
       "owner": "step3-pgen-c"
     },
     "packages/core/src/teammate-search.ts": {
