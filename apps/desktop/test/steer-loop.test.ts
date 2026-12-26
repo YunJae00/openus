@@ -256,8 +256,9 @@ it('a working lookup helper steered to a new topic ranks pages, checks the count
 
 const KITES = 'find 2 kite festivals this month'
 const LANTERNS = 'find 2 lantern festivals this month'
+const FREE = 'only the ones with free entry'
 
-async function steeredAfterKeepLooking(shape: 'claude' | 'codex') {
+async function steeredAfterKeepLooking(shape: 'claude' | 'codex', how: 'replace' | 'tell' = 'replace') {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = await mkdtemp(join(temporary, 'steer-candidate-'))
@@ -288,7 +289,7 @@ async function steeredAfterKeepLooking(shape: 'claude' | 'codex') {
     const use = async (name: string, args: Record<string, unknown>) => JSON.parse(await team.tools(channel, kit, () => undefined).find(tool => tool.name === name)!.run(args, { task: '' })) as Record<string, unknown>
     await use('assign', { ask: KITES, parts: [{ brief: KITES, want: 2 }] })
     await reached
-    await use('steer', { ask: LANTERNS, job: 'm1', replace: [{ brief: LANTERNS, want: 2 }] })
+    await use('steer', how === 'tell' ? { ask: KITES, tell: FREE } : { ask: LANTERNS, job: 'm1', replace: [{ brief: LANTERNS, want: 2 }] })
     await vi.waitFor(() => expect(reported).toEqual([task.id]))
     const [m] = (await listTasks(world.paths)).find(one => one.id === task.id)!.team!.members
     return { keptLooking: told.map(one => JSON.parse(one).keepLooking), part: { id: m!.id, brief: m!.brief, state: m!.state, handBack: m!.handBack } }
@@ -298,5 +299,12 @@ async function steeredAfterKeepLooking(shape: 'claude' | 'codex') {
 it('a helper told to keep looking and then steered never hands its old brief\'s items back as the new brief\'s result, on both engine shapes', async () => {
   const claude = await steeredAfterKeepLooking('claude'), codex = await steeredAfterKeepLooking('codex')
   expect(claude).toEqual({ keptLooking: [true], part: { id: 'm1', brief: LANTERNS, state: 'done', handBack: undefined } })
+  expect(codex).toEqual(claude)
+})
+
+it('a helper told a line for everyone after it handed something back still ends with what it had found, on both engine shapes', async () => {
+  const claude = await steeredAfterKeepLooking('claude', 'tell'), codex = await steeredAfterKeepLooking('codex', 'tell')
+  expect(claude.part.brief).toContain(FREE)
+  expect(claude.part).toMatchObject({ id: 'm1', state: 'done', handBack: { status: 'partial', items: [{ text: 'The harbour kite festival is on Saturday.', sources: ['https://kites.example/harbour'] }] } })
   expect(codex).toEqual(claude)
 })

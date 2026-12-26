@@ -1831,6 +1831,14 @@ test('a bot with an open part in the job gets no second one, a helper\'s part is
   expect(facts(await o.assign({ ask: '삼척 동굴', parts: [{ who: '지민', covers: '주차', brief: '동굴 주차장 찾아줘' }] })).started).toEqual([{ who: '지민', part: '주차' }])
 })
 
+test('the same words asked of two named teammates are two parts, each its own; an unnamed helper with those words, or a second row under one label, is still the same part', async () => {
+  const o = await office(), brief = '소풍 도시락 메뉴를 하나 골라 이유와 함께 적어 주세요'
+  const out = facts(await o.assign({ ask: '소풍 도시락 메뉴를 각자 하나씩', parts: [{ who: '지민', covers: '지민 도시락', brief }, { who: '서연', covers: '서연 도시락', brief }, { covers: '도우미 도시락', brief }, { who: '도윤', covers: '지민 도시락', brief: '다른 말' }] }))
+  expect(out.started).toEqual([{ who: '지민', part: '지민 도시락' }, { who: '서연', part: '서연 도시락' }])
+  expect(out.refused).toEqual([{ part: '도우미 도시락', reason: 'same-part', owner: '지민' }, { who: '도윤', part: '지민 도시락', reason: 'same-part', owner: '지민' }])
+  expect(o.task.team!.members.map(m => [m.role, m.brief])).toEqual([['지민', brief], ['서연', brief]])
+})
+
 test('a new name whose only part is refused as a duplicate does not join the team', async () => {
   const o = await office()
   expect(facts(await o.assign({ ask: '영덕 블루로드', parts: [{ who: '지민', covers: 'B코스 거리', brief: '블루로드 B코스 거리 찾아줘' }, { who: '한결', covers: 'b코스 거리', brief: 'B코스 길이' }] })).refused).toEqual([{ who: '한결', part: 'b코스 거리', reason: 'same-part', owner: '지민' }])

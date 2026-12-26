@@ -346,7 +346,8 @@ const SAME_PART = 'same-part'
 const HAS_PART = 'has-part'
 export const MADE_FOR_OTHER = 'made-for-other-work'
 export const ANSWERS_ITSELF = 'answers-this-message-itself'
-export const sameWork = (a: Pick<Held, 'covers' | 'brief'>, b: Pick<Held, 'covers' | 'brief'>): boolean => !!a.covers && fold(a.covers) === fold(b.covers) || fold(a.brief) === fold(b.brief)
+type Work = Pick<Held, 'covers' | 'brief'> & { who?: string }
+export const sameWork = (a: Work, b: Work): boolean => !!a.covers && fold(a.covers) === fold(b.covers) || fold(a.brief) === fold(b.brief) && !(a.who && b.who && fold(a.who) !== fold(b.who))
 function doubled(held: Held[], rows: readonly Part[], lead: string): Map<Part, Twice> {
   const twice = new Map<Part, Twice>()
   for (const part of rows) {
