@@ -636,7 +636,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     const natives = [...running].filter(one => one.native)
     for (const one of natives) { if (one.step) one.step.observation = NATIVE_PARTIAL; running.delete(one); queued = Math.max(0, queued - 1) }
     const notes = [shown && !part ? CUT_SHOWN : '', natives.length ? CUT_COMMAND : ''].filter(Boolean).map(note => give('message', note, true) ?? '')
-    if (shown) job.onReset?.()
+    if (shown) job.onReset?.(undefined, true)
     shown = false
     return steerText([...back, ...notes].filter(Boolean).join('\n\n'), said)
   }

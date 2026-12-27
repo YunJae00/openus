@@ -11,7 +11,7 @@ import type { Ask } from './page-actions.js'
 import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
 import { chatMenu, fullMenu, reachable } from './tool-kit.js'
-import { readsIn } from '../shared/reads-korean.js'
+import { readsIn, readsKorean, strayIn } from '../shared/reads-korean.js'
 import { spokenIn } from './task-closing.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import type { MakeJob, teamRunner } from './team-runner.js'
@@ -80,6 +80,7 @@ const OPENING_CHARS = 120
 const REWRITES = 2
 const SEEN_CHARS = 120
 const PAST_LINE = /\n\s*\S/
+const FINISHED = /^[\s\S]*[\p{Sentence_Terminal}…][\p{Pe}\p{Pf}"'*_]*(?=\s|$)/u
 const PARAGRAPH_END = /\n[ \t]*\n\s*/
 const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || PAST_LINE.test(text)
 const PARTS_OUT = JSON.stringify({ refused: { reason: 'parts-out', work: 'the parts of this job are with the teammates and helpers now; their one result comes here by itself' } })
@@ -189,7 +190,10 @@ export async function answer(world: World, message: string, options: AnswerOptio
     else if (!out) onToken?.(text)
   }
   const heard: string[] = []
-  const reads = (text: string): boolean => readsIn(text, language, [message, ...history.filter(row => row.role === 'user').map(row => row.text), ...heard].join('\n'))
+  const headed = (text: string): boolean => !!room && isGroupRoom(room.id) && !resultRow && text.split('\n').some(line => { const words = line.replace(/^[\s*_]+/, ''); return words.startsWith(room.speaker) && /^[\s*_]*[:：]/.test(words.slice(room.speaker.length)) })
+  const given = (): string => [message, ...history.filter(row => row.role === 'user').map(row => row.text), ...heard].join('\n')
+  const reads = (text: string): boolean => !headed(text) && readsIn(text, language, given())
+  const amiss = (text: string): string => { const stray = readsKorean(text) ? strayIn(text, given()) : undefined; return stray ? `has ${JSON.stringify(stray)} in it, which is not ${language}` : `is not written in ${language}` }
   const letOut = (text: string): void => { seenAt ??= ms(); onToken?.(text) }
   const flow = (): void => {
     while (!stuck) {
@@ -234,7 +238,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (SAYS.has(tool.name)) sayFirst(args['say'])
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
-    const fact = tool.run(args, ctx)
+    const read = args['separate'] === true ? (await changes.at(-1)?.read)?.change : undefined
+    const fact = tool.run(read && (read.off.length || read.swap.length || read.add.length) ? { ...args, separate: false } : args, ctx)
     if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; if (inGroup && !internal) handedSay ??= sayOf(args['say']); workStarts() }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
@@ -261,18 +266,20 @@ export async function answer(world: World, message: string, options: AnswerOptio
       rewrites++
       rewrote = true
       goesOn = out
-      if (goesOn) return JSON.stringify({ unfinished: { reason: `the person saw your reply only up to ${JSON.stringify(streamed.slice(0, sent).trim().slice(-SEEN_CHARS))}: what came after it is not written in ${language}, the language of this room. Go on from there in ${language}, with only what comes after it and no word about this note` } })
-      return JSON.stringify({ unfinished: { reason: `your reply is not written in ${language}, the language of this room, so the person never saw it. Write the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} itself in ${language}, with no word about this note or an earlier reply; it is the only reply they see` } })
+      if (headed(text)) return JSON.stringify({ unfinished: { reason: `your reply is headed with your own name, as in a script, so the person ${goesOn ? 'saw only what came before that' : 'never saw it'}. The room shows your name over your message and the other members send theirs. ${goesOn ? 'Go on from there' : `Write the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} itself`} in ${language}, for yourself alone and with no name before your words, and no word about this note` } })
+      if (goesOn) return JSON.stringify({ unfinished: { reason: `the person saw your reply only up to ${JSON.stringify(streamed.slice(0, sent).trim().slice(-SEEN_CHARS))}: what came after it ${amiss(streamed.slice(sent))}, the language of this room. Go on from there in ${language}, with only what comes after it and no word about this note` } })
+      return JSON.stringify({ unfinished: { reason: `your reply ${amiss(text)}, the language of this room, so the person never saw it. Write the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} itself in ${language}, with no word about this note or an earlier reply; it is the only reply they see` } })
     }
     return handOver.owed()
   }
-  const reset = (tool?: string): void => {
+  const reset = (tool?: string, cut?: true): void => {
     if (goesOn && tool === undefined) { streamed = head = streamed.slice(0, sent); goesOn = false; rewrote = false; flowing = false; stuck = false; return }
     head = ''
     goesOn = false
-    const text = (out ? streamed.slice(0, sent) : streamed).trim()
-    const ours = reads(text), again = tool === undefined && (handOver.voided() || rewrote)
+    const text = out ? streamed.slice(0, sent).trim() : cut ? FINISHED.exec(streamed.trim())?.[0] ?? '' : streamed.trim()
+    const ours = reads(text), again = tool === undefined && (handOver.voided() || rewrote || !!cut && !text)
     if (text && !said && !ours && !out) unread = true
+    if (cut && !opened && text && trace.first) trace.first.text = text.split('\n')[0]!
     if (out || text && ours && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out && before }
     const settles = !out && tool !== undefined && SETTLES_AT_ONCE.has(tool)
     if (opening && settles) opening.quiet = true

@@ -294,7 +294,7 @@ const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part
 const helperless = (who: string): string => fold(who) === UNNAMED ? '' : who
 const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
-const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate; a new name, after its work, makes one: one per bot asked for. Empty: helper.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Leave out unless the ask lacks it.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'To make or change a file or act on a page.' } } } } as const
+const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate, or a bot they want: a new name, after its work. Else empty.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Only what the ask lacks.' }, want: { type: 'integer', minimum: 1, description: 'Count asked.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'To make or change a file or act on a page.' } } } } as const
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return sayFirst({
@@ -302,12 +302,13 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
     facts: true,
     description: 'A teammate\'s work is theirs: hand an ask\'s parts to teammates or helpers side by side, faster than you. then hands a part\'s result to another teammate. One merged result comes here.',
     argsSchema: {
-      type: 'object', additionalProperties: false, required: host.members ? ['allWord', 'each', 'ask'] : ['ask', 'parts'],
-      properties: { ...(host.members ? { allWord: { type: 'string', description: 'The word in their message that gives every member the same work, one meaning each, everyone or one per person, copied as they wrote it, untranslated. Empty when it names who does what, or has no such word.' }, each: { type: 'string', description: 'With allWord: what one member does, in a few words, and no parts, no then. Else empty.' } } : {}), ask: { type: 'string', description: 'What was asked: count, period, every constraint, in their words.' }, separate: { type: 'boolean', description: 'True: its own job and result. Else it joins the one open here.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part; default first.' } } } },
+      type: 'object', additionalProperties: false, required: host.members ? ['allWord', 'each', 'ask'] : ['ask', 'botWord', 'parts'],
+      properties: { ...(host.members ? { allWord: { type: 'string', description: 'The word in their message that gives every member the same work, one meaning each, everyone or one per person, copied as they wrote it, untranslated. Empty when it names who does what, or has no such word.' }, each: { type: 'string', description: 'With allWord: what one member does, in a few words, and no parts, no then. Else empty.' } } : {}), ask: { type: 'string', description: 'Count, period, constraints, in their words.' }, ...(host.members ? {} : { botWord: { type: 'string', description: 'Their words that want a bot for each part, copied untranslated. Empty when they want none.' } }), separate: { type: 'boolean', description: 'True: a job apart from the open one.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose; default first.' } } } },
     },
-    async run(args) {
-      const word = said(args['allWord'], 60), each = host.members && word && host.said?.().includes(word) ? said(args['each'], COVERS_CHARS) : ''
-      const parts = (each ? (await host.members!()).map(name => ({ who: name, covers: each })) : rows(args['parts'])).map(partOf).map(briefed)
+    async run(args, { say = '' }) {
+      const copied = (value: unknown): boolean => { const word = said(value, 60); return !!word && !!host.said?.().includes(word) }
+      const each = host.members && copied(args['allWord']) ? said(args['each'], COVERS_CHARS) : '', bots = !host.members && copied(args['botWord'])
+      const parts = (each ? (await host.members!()).map(name => ({ who: name, covers: each })) : rows(args['parts'])).map(partOf).map(briefed).map(part => bots && !part.who ? { ...part, who: part.covers } : part)
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
       if ((!parts.length && !then) || parts.length > TEAM_MAX_HIRES) return nothing('parts-count', { min: 1, max: TEAM_MAX_HIRES })
@@ -319,7 +320,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       if (!fresh.length && !then) return JSON.stringify({ started: again.started, ...(again.refused.length ? { refused: again.refused } : {}) })
       const theirOpen = (part: Part): TeamMember | undefined => job?.parts.find(m => jobPart(m) && memberOpen(m) && isPart(m, part))
       const rebriefs = fresh.filter(part => { const m = theirOpen(part); return !!m && !!part.covers && fold(m.title ?? '') === fold(part.covers) && fold(m.brief) !== fold(part.brief) })
-      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), fresh, then, job, rebriefs.length ? m => rebriefs.some(part => theirOpen(part)!.id === m.id) : undefined, rebriefs)
+      const plan = await assignPlan(paths, host, changed, onCard(String(args['ask'] ?? '').trim().slice(0, 1500), say && `They were told: ${say.slice(0, 300)}`), fresh, then, job, rebriefs.length ? m => rebriefs.some(part => theirOpen(part)!.id === m.id) : undefined, rebriefs)
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       if (!retried.size) return out
       const rest = JSON.parse(out) as { started?: unknown[]; refused?: unknown[] }
@@ -391,6 +392,8 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const theirs = giver && giver !== receiver ? parts.filter(part => part.who === receiver && !part.note && !swap.includes(part)) : []
   if (then && theirs.length) { then.brief = [...theirs.map(part => part.brief).filter(brief => !handed.includes(brief)), handed].join('\n').slice(0, 1500); parts = parts.filter(part => !theirs.includes(part)) }
   const active = await loadBots(paths), gone = await loadArchivedBots(paths), me = active.find(bot => bot.id === host.self)?.name.trim() ?? ''
+  const mates = job?.parts.filter(jobPart) ?? []
+  if (mates.length && mates.every(m => active.find(bot => bot.id === m.botId)?.madeFor)) parts = parts.map(part => part.who || !part.covers ? part : { ...part, who: part.covers })
   const refusals: { who: string; reason: string }[] = then && [me, UNNAMED].includes(helperless(then.who) || UNNAMED) ? [{ who: then.who, reason: 'the-one-result' }] : []
   if (refusals.length) then = undefined
   if (parts.some(part => part.who !== me && !part.note)) parts = parts.map(part => part.who === me && !part.note ? { ...part, who: '', self: me } : part)

@@ -903,7 +903,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/answer.ts": {
-      "prose": 395,
+      "prose": 598,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/app-reset.ts": {
@@ -1051,7 +1051,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/group-rooms.ts": {
-      "prose": 961,
+      "prose": 939,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-change.ts": {
@@ -1071,7 +1071,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/lead-turn.ts": {
-      "prose": 247,
+      "prose": 306,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/learning-tools.ts": {

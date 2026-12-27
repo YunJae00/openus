@@ -35,7 +35,7 @@ const SOURCE_LINK = /^\[[^\]]*\]\((https?:\/\/\S+)\)$/
 const LINK_TITLE_CHARS = 60
 export const sourceAddress = (source: string): string | undefined => SOURCE_LINK.exec(source)?.[1] ?? (/^https?:\/\/\S+$/.test(source) ? source : undefined)
 const ESCAPED = /(?:%[89a-f][0-9a-f])+/gi
-const lettersOf = (address: string): string => address.replace(ESCAPED, run => { try { const text = decodeURIComponent(run); return /^[\p{L}\p{M}\p{N}]+$/u.test(text) ? text : run } catch { return run } })
+const lettersOf = (address: string): string => address.replace(ESCAPED, run => { try { return decodeURIComponent(run).replace(/[\p{Z}\p{C}]/gu, encodeURIComponent) } catch { return run } })
 export function sourceLink(source: string, titles?: Titles): string {
   const address = sourceAddress(source)
   if (!address || address !== source) return source

@@ -81,10 +81,10 @@ describe('a source is a ready link wherever the model reads it', () => {
     expect(sourceLink(words.sources[0]!, words.titles)).toBe(got[0])
   })
 
-  it('an address whose letters are escaped reaches the model with the letters themselves and opens the same page; an escaped sign, a space or a broken escape stays as it was', () => {
-    const page = 'https://tides.example/ko/%EB%AC%BC%EB%95%8C-%ED%91%9C/?q=a%20b%28c%29&n=%E2%80%A2&x=%EC%84'
+  it('an address whose letters are escaped reaches the model with the letters themselves and opens the same page; a sign between letters is written too, and an escaped ASCII sign, a space of any script or a broken escape stays as it was', () => {
+    const page = 'https://tides.example/ko/%EB%AC%BC%EB%95%8C-%ED%91%9C%EF%BD%9C%EC%A1%B0%EA%B8%88%C2%B7%EC%82%AC%EB%A6%AC%E3%80%80%ED%91%9C/?q=a%20b%28c%29&n=%E2%80%A2&x=%EC%84'
     const given = LINK.exec(sourceLink(page))![1]!
-    expect(given).toBe('https://tides.example/ko/물때-표/?q=a%20b%28c%29&n=%E2%80%A2&x=%EC%84')
+    expect(given).toBe('https://tides.example/ko/물때-표｜조금·사리%E3%80%80표/?q=a%20b%28c%29&n=•&x=%EC%84')
     expect(new URL(given).href).toBe(new URL(page).href)
   })
 

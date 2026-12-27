@@ -60,14 +60,14 @@ describe('the merge turn and the team tools: one result text in both merge turns
     expect(duty.closes).toBeUndefined()
     const args = assign.argsSchema as { properties: { ask: { description: string }; parts: { items: { properties: Record<string, { description: string }> } }; then: { properties: { after: { description: string } } } } }
     expect([args.properties.ask.description, ...['who', 'covers', 'brief', 'want', 'period', 'make'].map(name => args.properties.parts.items.properties[name]!.description), args.properties.then.properties.after.description]).toEqual([
-      'What was asked: count, period, every constraint, in their words.',
-      'A teammate; a new name, after its work, makes one: one per bot asked for. Empty: helper.',
+      'Count, period, constraints, in their words.',
+      'A teammate, or a bot they want: a new name, after its work. Else empty.',
       'A few words.',
-      'Leave out unless the ask lacks it.',
-      'The count, when it counts.',
+      'Only what the ask lacks.',
+      'Count asked.',
       'Only dated news and events, YYYY-MM-DD.',
       'To make or change a file or act on a page.',
-      'Whose part; default first.',
+      'Whose; default first.',
     ])
   })
 

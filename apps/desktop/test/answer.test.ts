@@ -753,6 +753,17 @@ describe('a reply that does not read in the room\'s language is written again be
     expect(shown.join('')).toBe('모종판 세 개에 이름표를 붙였어요.')
     expect(world.history.at(-1)).toMatchObject({ role: 'assistant', text: '모종판 세 개에 이름표를 붙였어요.' })
   })
+  it('a Korean reply with one stray English word is told that word, never that the whole reply is in another language', async () => {
+    const prompts: string[] = [], shown: string[] = []
+    const world = await openWorld(await temp(), speaking(['화분 자리는 바꿨고 checklist 는 내일 드릴게요.', '화분 자리는 바꿨고 점검표는 내일 드릴게요.'], prompts))
+    const done = await answer(world, '화분 자리 어떻게 됐어?', { tools: [], onToken: text => shown.push(text) })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain(JSON.stringify(JSON.stringify('checklist')).slice(1, -1))
+    expect(prompts[1]).toContain('which is not Korean')
+    expect(prompts[1]).not.toContain('not written in Korean')
+    expect(shown.join('')).toBe('화분 자리는 바꿨고 점검표는 내일 드릴게요.')
+    expect(done.result!.answer).toBe('화분 자리는 바꿨고 점검표는 내일 드릴게요.')
+  })
   it('a paragraph after the shown one that is not in the room\'s language is written again from there: what was shown stays, once, and the other language is never shown; when nothing is written there the answer stands', async () => {
     for (const again of ['반음지면 하루 걸러 한 번이면 돼요.', '']) {
       const prompts: string[] = [], shown: string[] = [], rounds = ['A shaded balcony only needs water every other day, so check the soil first.', again]
@@ -828,6 +839,18 @@ describe('a change of an open job and the line about it are one call, and a repl
     expect(got.shown).toBe(honest)
   })
 
+  it.each([
+    ['물', '', '물뿌리개는 창고에 있어요.\n\n튤립은 뺄게요.'],
+    ['물뿌리개는 창고에 있어요. 튤', '물뿌리개는 창고에 있어요.', '튤립은 뺄게요.'],
+    ['물뿌리개는 창고에 있어요.', '물뿌리개는 창고에 있어요.', '튤립은 뺄게요.'],
+  ])('a reply cut by their next message before any of it was seen keeps only its finished sentences: %s', async (written, kept, rest) => {
+    const got = await turn([async job => { job.onToken?.(written); job.onReset?.(undefined, true); job.onToken?.(rest); return rest }], [steer([])], '물뿌리개 어디 뒀더라?')
+    expect(got.firsts).toEqual(kept ? [kept] : [])
+    expect(got.shown).toBe(rest)
+    expect(got.done.result!.answer).toBe(rest)
+    expect(got.done.trace.first?.text).toBe(kept || rest.split('\n')[0])
+  })
+
   const recorded = (facts: (args: Record<string, unknown>) => object = args => typeof args['off'] === 'string' ? { takenOff: [args['off']] } : { told: ['m1', 'm2', 'm3'] }) => {
     const calls: Record<string, unknown>[] = []
     return { calls, tool: { ...steer([]), run: async (args: Record<string, unknown>) => { calls.push(args); return JSON.stringify(facts(args)) } } }
@@ -866,6 +889,16 @@ describe('a change of an open job and the line about it are one call, and a repl
     const got = await turn([words('튤립은 이번 주가 좋대요.'), words('튤립은 뺄게요.')], [desk.tool], '어디까지 봤어?', { takeSteer: () => typed.splice(0) }, () => reads.shift()!())
     expect(got.reads.map(prompt => /Their message: (.*)/.exec(prompt)![1])).toEqual(['어디까지 봤어?', '튤립은 됐어'])
     expect(desk.calls).toEqual([{ off: 'm1' }])
+  })
+
+  it.each<[string, object, boolean]>([
+    ['one more item of the job', { add: [{ name: '히아신스 담당', covers: '히아신스' }] }, false],
+    ['another item in place of one', { swap: [{ part: '수선화', to: '히아신스' }] }, false],
+    ['work of another kind', {}, true],
+  ])('a hand-off marked as a job of its own joins the open job when their message changes that job: %s', async (_what, said, separate) => {
+    const desk = recorded(() => ({ started: [{ part: '히아신스' }] }))
+    await turn([calling('assign', { say: '히아신스도 볼게요.', ask: '히아신스', separate: true, parts: [{ covers: '히아신스' }] }, '')], [{ ...desk.tool, name: 'assign' }], '히아신스도 같이 알려 줘', {}, change({ add: [], ...said }))
+    expect(desk.calls.map(args => args['separate'])).toEqual([separate])
   })
 
   it('an aside changes nothing, a reading that fails or names no part changes nothing, and a turn the app started is not read', async () => {
@@ -1022,6 +1055,27 @@ describe('what a room has been shown stays: live text is always the start of the
     expect(await room([[{ tool: 'assign', args: { say: 'I will hand the soil over to her right now.', ...parts }, streams: true }, final]])).toEqual([final])
   })
 
+  it('a speaker in a group room whose reply is headed with its own name writes it once more, and the room gets only the words; the same reply in its own room, or a name inside a sentence, stands', async () => {
+    const speak = async (replies: string[], grouped = true) => {
+      const prompts: string[] = [], shown: string[] = []
+      const world = await openWorld(await temp(), fake(async job => { prompts.push(job.prompt); const text = replies.shift()!; job.onToken?.(text); return text }))
+      const ids = await Promise.all(['누리', '한울'].map(async name => (await createBot(world.paths, { name })).id))
+      const made = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom(ids, bots); rooms.push(one); return one })
+      if (!made.ok) throw new Error(made.reason)
+      const group: typeof world = { ...world, botId: ids[0]!, room: { id: grouped ? made.value.id : ids[0]!, name: made.value.name, speaker: '누리' } }
+      await answer(group, '이번 주에 뭐 심었는지 돌아가며 알려 줘', { tools: [], onToken: text => { shown.push(text) } })
+      return { shown: shown.join(''), rounds: prompts.length, note: prompts[1] ?? '' }
+    }
+    for (const headed of ['누리: 저는 상추를 심었어요.', '**누리**: 저는 상추를 심었어요.', '누리 ： 저는 상추를 심었어요.\n한울: 저는 무를 심었어요.']) {
+      const got = await speak([headed, '저는 상추를 심었어요.'])
+      expect([got.shown, got.rounds], headed).toEqual(['저는 상추를 심었어요.', 2])
+      expect(got.note).toContain('headed with your own name')
+    }
+    const script = await speak(['돌아가며 말씀드릴게요. 이번 주 밭 소식이에요.\n\n누리: 저는 상추를 심었어요.', '저는 상추를 심었어요.'])
+    expect([script.shown, script.rounds]).toEqual(['돌아가며 말씀드릴게요. 이번 주 밭 소식이에요.\n\n저는 상추를 심었어요.', 2])
+    expect((await speak(['저는 누리예요, 상추를 심었어요.'])).rounds).toBe(1)
+    expect((await speak(['누리: 저는 상추를 심었어요.'], false)).rounds).toBe(1)
+  })
   it('in a group room the say of a call that started work is the turn\'s one bubble, whatever is written after it; a call that started nothing leaves the later text, and a say in another script is not shown', async () => {
     const invented = '| 맡은 이 | 고른 흙 |\n|---|---|\n| 한울 | 마사토 |'
     const turn = async (words: string, after: string, tools = menu(changed)) => {

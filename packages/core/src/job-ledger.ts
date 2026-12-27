@@ -168,8 +168,8 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 const NOTHING_WAY = 'it found nothing'
 export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: its name from Rows, what they found, source link; nothing after it.'
 export function resultRows(task: DelegatedTask, helper?: HelperName): string {
-  const tags = jobParts(task).map(m => partTag(task, m)), alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
-  return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map(tag => tagText(tag.name && (alike || fold(tag.name) === fold(tag.covers)) ? { ...tag, covers: '' } : tag, helper)).join('; ')}.` : ''
+  const tags = jobParts(task).map(m => partTag(task, m)), told = ({ name, covers }: PartTag): boolean => !!name && name.trim().split(/\s+/).every(word => fold(covers).includes(fold(word))), alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
+  return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map(tag => tagText(tag.name && (alike || told(tag)) ? { ...tag, covers: '' } : tag, helper)).join('; ')}.` : ''
 }
 export function endedAlike(task: DelegatedTask): string {
   const parts = jobParts(task), facts = parts.map(partFact)

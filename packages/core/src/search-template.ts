@@ -20,6 +20,7 @@ export function resultLinks(links: { text: string; url: string }[], from?: strin
   } catch {
     page = null
   }
+  const asked = (page?.searchParams.get('q') ?? page?.searchParams.get('query') ?? '').trim()
   const out: { text: string; url: string }[] = []
   for (const link of links) {
     let url: URL
@@ -34,6 +35,7 @@ export function resultLinks(links: { text: string; url: string }[], from?: strin
       continue
     }
     if (page && url.host === page.host && (url.searchParams.has('q') || url.pathname === page.pathname)) continue
+    if (/\s/.test(asked) && [...url.searchParams.values()].some(value => value.trim() === asked)) continue
     out.push(link)
   }
   return out

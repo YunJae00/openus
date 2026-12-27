@@ -289,6 +289,7 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
     const rows = (members: TeamMember[]): string => continuationPrompt(job(members), 'report').split('\n')[1]!
     expect(rows([own('one walk'), mate('one walk')])).toBe('Rows, each one\'s first cell as written here: Sol; Dam.')
     expect(rows([own('north pier'), mate('west pier'), helper])).toBe('Rows, each one\'s first cell as written here: Sol (north pier); Dam (west pier); helper 1 (east pier).')
+    expect(rows([{ ...mate('Dam and its fish market, prices, how to get there'), botId: 'b1' }, own('north pier')]), 'a name the label already says stands alone, not with the brief behind it').toBe('Rows, each one\'s first cell as written here: Dam; Sol (north pier).')
     expect(rows([mate('west pier')])).toMatch(/^The app wrote this/)
     const live = [job([{ ...own('one walk'), state: 'working' }, { ...mate('one walk'), state: 'working' }])]
     expect(jobFacts(live, 'lead', NOW, undefined, 'lead')).toMatch(/\]: you \(one walk\) \[.+; Dam \(one walk\)/)

@@ -1493,7 +1493,7 @@ test('a member that searched twice keeps both searches in what it read', async (
 
 test('the hand-back carries no note of its own: the speak block holds the one rule for words in another language', () => {
   expect(handed([]).parts).toEqual([])
-  expect(SPEAK_RULE).toContain('Names, code, addresses, file names and text asked for in another stay as written.')
+  expect(SPEAK_RULE).toContain('Names, code, addresses and text asked for in another stay as written.')
 })
 
 test('a line that is only a link stays on its own line in the posted answer', async () => {
@@ -1927,6 +1927,43 @@ test('in a group, work asked of each member is one share for all: every member o
     expect(split.started, allWord).toEqual([{ who: '지민', part: '속초 날씨' }, { who: '서연', part: '여수 날씨' }])
   }
   expect(JSON.stringify(o.tool.argsSchema)).not.toContain('allWord')
+})
+
+test('asked for a bot per part, a part with no name becomes a bot named after what it covers; words the person never wrote, or none, leave it a helper, and in a group room there is no such choice', async () => {
+  const run = async (said: string, botWord: string, host = {}): Promise<[(string | undefined)[], number]> => {
+    const o = await office(), before = (await loadBots(o.paths)).length
+    await assignTool(o.paths, { ...o.host, said: () => said, ...host }, o.changed).run({ ask: said, botWord, parts: [{ who: '오름 담당', covers: '제주 오름' }, { covers: '울릉 해안길' }, { who: 'helper', covers: '거제 섬길' }] }, { task: '' })
+    return [o.task.team!.members.map(m => m.botId ? m.role : undefined), (await loadBots(o.paths)).length - before]
+  }
+  expect(await run('제주 오름이랑 울릉 해안길, 거제 섬길을 봇한테 하나씩 시켜 줘', '봇한테 하나씩')).toEqual([['오름 담당', '울릉 해안길', '거제 섬길'], 3])
+  for (const word of ['', 'a bot each', '새 봇']) expect(await run('제주 오름이랑 울릉 해안길, 거제 섬길을 나눠서 봐 줘', word), word).toEqual([['오름 담당', undefined, undefined], 1])
+  expect(JSON.stringify(assignTool({} as never, { members: async () => ['하람'] } as unknown as AssignHost, () => {}).argsSchema)).not.toContain('botWord')
+})
+
+test('one more item for a job whose every part has a bot made for it gets a bot of its own, by steer or by assign; a job of helpers, or of a bot the person had before, gets a helper', async () => {
+  const add = async (parts: object[], by: 'steer' | 'assign'): Promise<string | undefined> => {
+    const o = await office()
+    await o.assign({ ask: '섬 배편', parts })
+    for (const m of o.task.team!.members) m.state = 'working'
+    o.steerable(true)
+    if (by === 'steer') await o.steer({ ask: '섬 배편', add: [{ covers: '욕지도 배편' }] })
+    else await o.assign({ ask: '섬 배편', parts: [{ covers: '욕지도 배편' }] })
+    const last = o.task.team!.members.at(-1)!
+    expect(last.title).toBe('욕지도 배편')
+    return last.botId ? last.role : undefined
+  }
+  for (const by of ['steer', 'assign'] as const) {
+    expect(await add([{ who: '굴업도 담당', covers: '굴업도 배편' }, { who: '청산도 담당', covers: '청산도 배편' }], by), by).toBe('욕지도 배편')
+    expect(await add([{ covers: '굴업도 배편' }, { covers: '청산도 배편' }], by), by).toBeUndefined()
+    expect(await add([{ who: '지민', covers: '굴업도 배편' }], by), by).toBeUndefined()
+  }
+})
+
+test('what the person was told when the work was handed out stands on the ask card, so every part and the one result can keep that word', async () => {
+  const o = await office()
+  await o.tool.run({ say: '물때, 배편, 민박 값까지 나눠서 볼게요.', ask: '덕적도 이박 삼일', parts: [{ covers: '물때' }, { covers: '배편' }] }, { task: '' })
+  expect(o.task.team!.ask).toBe('덕적도 이박 삼일\nThey were told: 물때, 배편, 민박 값까지 나눠서 볼게요.')
+  expect(jobBoard(o.task)).toContain('민박 값까지')
 })
 
 test('a new name whose only part is refused as a duplicate does not join the team', async () => {

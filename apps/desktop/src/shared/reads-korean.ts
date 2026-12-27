@@ -15,9 +15,11 @@ export function readsKorean(text: string): boolean {
   return /[가-힣]/.test(text) && ![prose, ...prose.split(PIECE_END)].some(mostlyLatin)
 }
 
-const strayWord = (prose: string, given: string): boolean => (prose.match(LONE_WORD) ?? []).some(word => !given.toLowerCase().includes(word))
+export function strayIn(text: string, given = ''): string | undefined {
+  const prose = text.replace(NOT_PROSE, ' ')
+  return ENGLISH_RUN.exec(prose)?.[0] ?? prose.match(LONE_WORD)?.find(word => !given.toLowerCase().includes(word))
+}
 
 export function readsIn(text: string, language: string, given = ''): boolean {
-  const prose = text.replace(NOT_PROSE, ' ')
-  return language === 'Korean' ? readsKorean(text) && !ENGLISH_RUN.test(prose) && !strayWord(prose, given) : language !== 'English' || !/(?:[가-힣]+[\s,;:]+){3}[가-힣]/.test(text)
+  return language === 'Korean' ? readsKorean(text) && !strayIn(text, given) : language !== 'English' || !/(?:[가-힣]+[\s,;:]+){3}[가-힣]/.test(text)
 }

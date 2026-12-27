@@ -83,14 +83,16 @@ describe('team hire tools', () => {
     const received: { back: HandBack; ready: boolean }[] = []
     let left = 9000
     const tool = handBackTool({ brief: '시립 도서관 열람실 여는 시간' }, () => left, (back, ready) => received.push({ back: back!, ready }), new Set(['도서관 소식지.pdf']))
-    const call = (items: unknown[]) => tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse)
+    const call = (items: unknown[], status = 'done') => tool.run({ items, status }, { task: '' }).then(JSON.parse)
     const hours = { text: '열람실은 아침 7시에 열어요.', sources: ['https://library.example/hours'] }, seats = { text: '자리는 240석이에요.', sources: ['도서관 소식지.pdf'] }
     const loose = { text: '휴관일은 둘째 월요일이에요.', sources: ['도서관 휴관 안내 어딘가'] }
     expect((await call([hours, loose, seats])).accepted).toBe(false)
     expect(received.at(-1)!.ready).toBe(false)
     left = 2000
-    expect(await call([hours, loose, seats])).toEqual({ accepted: true, status: 'partial', dropped: 1 })
-    expect(received.at(-1)).toEqual({ back: { items: [hours, seats], status: 'partial' }, ready: true })
+    expect(await call([hours, loose, seats])).toEqual({ accepted: true, status: 'done', dropped: 1 })
+    expect(received.at(-1)).toEqual({ back: { items: [hours, seats], status: 'done' }, ready: true })
+    expect(await call([hours, loose], 'partial')).toEqual({ accepted: true, status: 'partial', dropped: 1 })
+    expect(received.at(-1)).toEqual({ back: { items: [hours], status: 'partial' }, ready: true })
     const before = received.length
     expect((await call([loose])).accepted).toBe(false)
     expect(received).toHaveLength(before)
@@ -761,8 +763,8 @@ describe('what a part read and wrote is what it hands back when its time is up',
     const english = { text: 'Kiln market, March 13, at the old station yard.', sources: ['https://pottery.example/market'], date: '2027-03-13' }
     const undated = { text: '봄 그릇 장터는 둘째 주말에 열려요.', sources: ['https://pottery.example/spring'] }
     const may = { text: '오월 찻잔 장터', sources: ['https://pottery.example/may'], date: '2027-05-02' }
-    expect(JSON.parse(await tool.run({ items: [english, undated, may], status: 'done' }, { task: '', wrote: 'I have verified two markets and will hand them back.' }))).toEqual({ accepted: true, status: 'partial', dropped: 1 })
-    expect(received).toEqual([{ back: { items: [english, undated], status: 'partial' }, ready: true }])
+    expect(JSON.parse(await tool.run({ items: [english, undated, may], status: 'done' }, { task: '', wrote: 'I have verified two markets and will hand them back.' }))).toEqual({ accepted: true, status: 'done', dropped: 1 })
+    expect(received).toEqual([{ back: { items: [english, undated], status: 'done' }, ready: true }])
     received.length = 0
     expect(JSON.parse(await tool.run({ items: [may], status: 'done' }, { task: '', wrote: '찾은 장터는 오월 것뿐이에요.' })).accepted).toBe(false)
     expect(received).toEqual([{ back: undefined, ready: true, wrote: '오월 찻잔 장터 (2027-05-02)' }])

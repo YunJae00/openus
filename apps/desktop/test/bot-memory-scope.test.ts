@@ -9,7 +9,7 @@ vi.mock('core', async (importOriginal) => {
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { rememberTurn } from '../src/main/bot-memory.js'
+import { lastReply, rememberTurn } from '../src/main/bot-memory.js'
 import { learningTools } from '../src/main/learning-wiring.js'
 
 async function tempPaths(): Promise<VaultPaths> {
@@ -176,4 +176,12 @@ it('qa145 r3: an outdated line with no kept replacement leaves the real fact alo
   await remember(paths, '- everyone: # 답변\n- outdated: 다음 스프린트 마감은 11월 25일이다')
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['다음 스프린트 마감은 11월 25일이다'])
   expect(await noteLines(paths)).toEqual(['다음 스프린트 마감은 11월 25일이다'])
+})
+
+it('a bot\'s greeting, said before the person wrote anything, is no exchange to learn the person from; what it said in reply to them is', () => {
+  const greeting = { role: 'assistant', text: '저는 하람이고 이 팀에 막 들어왔어요.' }, asked = { role: 'user', text: '총액 좀 내 줘' }, reply = { role: 'assistant', text: '총액은 1,204.5유로예요.' }
+  expect(lastReply([])).toBeUndefined()
+  expect(lastReply([greeting])).toBeUndefined()
+  expect(lastReply([greeting, asked])).toBeUndefined()
+  expect(lastReply([greeting, asked, reply])).toBe(reply.text)
 })

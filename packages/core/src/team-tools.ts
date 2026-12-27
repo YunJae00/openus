@@ -39,7 +39,7 @@ export function sayFirst(tool: AgentTool): AgentTool {
   return {
     ...tool,
     argsSchema: { ...schema, required: ['say', ...schema.required ?? []], properties: { say: { type: 'string', description: 'What you do now.' }, ...schema.properties } },
-    run: (args, context) => tool.run(plain(args), context),
+    run: (args, context) => tool.run(plain(args), typeof args['say'] === 'string' ? { ...context, say: args['say'].trim() } : context),
     ...(tool.runRich ? { runRich: (args, context) => tool.runRich!(plain(args), context) } : {}),
   }
 }

@@ -89,4 +89,15 @@ describe('resultLinks: a results page is not one of its own results', () => {
       'https://github.com/vitest-dev/vitest',
     ])
   })
+
+  it('drops a link that only carries the words searched for to another search page or an advert, and keeps a page whose own parameters say something else', async () => {
+    const { resultLinks } = await import('../src/search-template.js')
+    const kept = (from: string) => resultLinks([
+      { text: 'Compare prices', url: 'https://shop.example/find?where=all&keyword=winter+tent+stove' },
+      { text: 'Dictionary', url: 'https://words.example/look?q=winter%20tent%20stove&from=tab' },
+      { text: 'Stoves tested', url: 'https://camp.example/read?no=41&title=winter+tent+stove+test' },
+    ], from).map(one => new URL(one.url).host)
+    expect(kept('https://find.example/search?query=winter+tent+stove')).toEqual(['camp.example'])
+    expect(kept('https://find.example/search?q=tent')).toEqual(['shop.example', 'words.example', 'camp.example'])
+  })
 })

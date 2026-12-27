@@ -304,13 +304,13 @@ it('a job of four parts with a fifth added three seconds in: every part is home 
     '22.0 라 hand_back 1 item good, 1 with no source',
     '22.0 나 home: partial, 3 items',
     '22.0 다 home: partial, 1 items',
-    '22.0 라 home: partial, 1 items',
+    '22.0 라 home: done, 1 items',
     '22.0 lead result step',
   ])
   expect(sessions).toHaveLength(5)
   for (const m of first) expect(Date.parse(m.finishedAt!)).toBeLessThanOrEqual(due + HAND_BACK_MS)
   expect(Date.parse(parts[4]!.finishedAt!)).toBeLessThanOrEqual(w.created + 3_000 + jobDueMs([parts[4]!]) + HAND_BACK_MS)
-  expect(parts.map(m => [m.handBack?.status, m.handBack?.items.length, m.ended])).toEqual([['done', 2, undefined], ['partial', 3, undefined], ['partial', 1, undefined], ['partial', 1, undefined], ['done', 1, undefined]])
+  expect(parts.map(m => [m.handBack?.status, m.handBack?.items.length, m.ended])).toEqual([['done', 2, undefined], ['partial', 3, undefined], ['partial', 1, undefined], ['done', 1, undefined], ['done', 1, undefined]])
   expect(parts[2]!.handBack!.items[0]).toEqual({ text: '다 모판은 열흘째 싹이 올라왔어요.', sources: [bed('c1')] })
   expect(w.reported.length).toBeGreaterThanOrEqual(1)
   expect(w.reported.length).toBeLessThanOrEqual(2)

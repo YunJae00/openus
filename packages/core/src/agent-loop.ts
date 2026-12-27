@@ -21,6 +21,7 @@ export interface AgentToolContext {
   reading?: string
   read?: string
   wrote?: string
+  say?: string
   unattended?: true
 }
 
@@ -86,7 +87,7 @@ export interface AgentLoopOptions {
   plan?: JobPlan
   onPlan?(plan: JobPlan, finding?: string): void
   onToken?(text: string): void
-  onReset?(tool?: string): void
+  onReset?(tool?: string, cut?: true): void
   onSay?(text: string): void
   maxCalls?: number
   lookup?: boolean

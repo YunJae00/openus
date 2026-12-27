@@ -111,7 +111,7 @@ describe('how the bot is told to talk', () => {
 
   it('leaves the first line to the lead itself, answer first and never the message said back, with the register on the room\'s language line and no second prompt that echoes the request', () => {
     expect(promptFor({ task: '애플 주식 지금 얼마야', flags: { desktop: false, tools: ['search_web'] }, context: { language: 'Korean' } }).prompt).toContain('in 해요체 Korean.')
-    expect(SPEAK_RULE).toMatch(/never their message said back/)
+    expect(SPEAK_RULE).toMatch(/nor their message said back/)
     expect(SPEAK_RULE).toMatch(/Answer first, with no preface or recap/)
     const lead = promptFor({ task: '애플 주식 지금 얼마야', flags: { desktop: false, tools: ['search_web'] } })
     expect(lead.system).toContain(SPEAK_RULE)

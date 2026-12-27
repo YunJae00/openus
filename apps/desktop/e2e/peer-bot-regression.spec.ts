@@ -453,8 +453,8 @@ test('8e. work split between unnamed helpers still comes back as one answer, and
 
 test('9. a group made from + with three bots opens at once, sits under its section, and keeps every message in order after a restart', async () => {
   const w = await world('e2e-reg-group-make', ['가람', '나린', '다솜'], {
-    가람: [[{ say: '가람: 첫 답이에요.' }], [{ say: '가람: 세 번째 답이에요.' }]],
-    나린: [[{ say: '나린: 두 번째 답이에요.' }]],
+    가람: [[{ say: '가람 첫 답이에요.' }], [{ say: '가람 세 번째 답이에요.' }]],
+    나린: [[{ say: '나린 두 번째 답이에요.' }]],
     다솜: [[{ say: '다솜은 나오면 안 돼요.' }]],
   })
   let app = await w.start()
@@ -467,11 +467,11 @@ test('9. a group made from + with three bots opens at once, sits under its secti
   const id = (await readRooms(w.paths))[0]!.id
   const pane = await shownRoom(list, id)
   await expect(list.getByTestId('list-section-group').getByTestId(`list-row-${id}`)).toBeVisible()
-  const shown = [/첫 질문/, /가람: 첫 답이에요/, /두 번째 질문/, /나린: 두 번째 답이에요/, /세 번째 질문/, /가람: 세 번째 답이에요/]
-  for (const [question, answer] of [['첫 질문', '가람: 첫 답이에요.'], ['@나린 두 번째 질문', '나린: 두 번째 답이에요.'], ['@가람 세 번째 질문', '가람: 세 번째 답이에요.']] as const) {
+  const shown = [/첫 질문/, /가람 첫 답이에요/, /두 번째 질문/, /나린 두 번째 답이에요/, /세 번째 질문/, /가람 세 번째 답이에요/]
+  for (const [question, answer] of [['첫 질문', '가람 첫 답이에요.'], ['@나린 두 번째 질문', '나린 두 번째 답이에요.'], ['@가람 세 번째 질문', '가람 세 번째 답이에요.']] as const) {
     await send(pane, question)
     await expect(pane.getByText(answer)).toBeVisible({ timeout: 20_000 })
-    await expect.poll(async () => (await groupLines(w.paths, id)).at(-1), { timeout: 20_000 }).toBe(`${answer.split(':')[0]}>${answer}`)
+    await expect.poll(async () => (await groupLines(w.paths, id)).at(-1), { timeout: 20_000 }).toBe(`${answer.split(' ')[0]}>${answer}`)
   }
   await expect(pane.locator('.bubble-msg')).toHaveText(shown)
   await expect(pane.getByText('다솜은 나오면 안 돼요.')).toHaveCount(0)
@@ -510,8 +510,8 @@ test('10. two mentioned members answer one after another as themselves, and with
 
 test('11. a member picked with the keyboard under Korean composition answers, a bot from outside joins and answers, and an @ in a one-to-one room has that room\'s bot hand the work over', async () => {
   const w = await world('e2e-reg-picker', ['가람', '나린', '도윤'], {
-    가람: [[{ say: '가람: 점심은 국수요.' }], [{ say: '도윤한테 물어볼게요.' }, assign({ who: '도윤', brief: '오후 회의 자료 챙겼는지 확인' })], [{ say: '도윤이 오후 회의 자료 챙겼대요.' }]],
-    도윤: [[{ say: '도윤: 저도 국수요.' }], [handBack('도윤: 오후 회의 자료 챙겼어요.')]],
+    가람: [[{ say: '가람 점심은 국수요.' }], [{ say: '도윤한테 물어볼게요.' }, assign({ who: '도윤', brief: '오후 회의 자료 챙겼는지 확인' })], [{ say: '도윤이 오후 회의 자료 챙겼대요.' }]],
+    도윤: [[{ say: '도윤 저도 국수요.' }], [handBack('도윤 오후 회의 자료 챙겼어요.')]],
     나린: [[{ say: '나린은 나오면 안 돼요.' }]],
   })
   const app = await w.start()
@@ -536,13 +536,13 @@ test('11. a member picked with the keyboard under Korean composition answers, a 
   await expect(input).toHaveValue('@가람 ')
   await input.pressSequentially('점심 뭐 먹지?')
   await input.press('Enter')
-  await expect(page.getByText('가람: 점심은 국수요.')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('가람 점심은 국수요.')).toBeVisible({ timeout: 20_000 })
   await input.fill('@도')
   await page.getByTestId('mention-option').filter({ hasText: '도윤' }).click()
   await input.pressSequentially('너는?')
   await input.press('Enter')
   await expect(page.getByTestId('room-event')).toContainText('도윤')
-  await expect(page.getByText('도윤: 저도 국수요.')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('도윤 저도 국수요.')).toBeVisible({ timeout: 20_000 })
   expect((await readRooms(w.paths))[0]!.members).toContain(w.bots['도윤']!.id)
   const one = await say(app, w.bots['가람']!, '@도윤 회의 자료 챙겼어?')
   await expect.poll(() => visibleRows(one), { timeout: 30_000 }).toEqual(['나:@도윤 회의 자료 챙겼어?', '봇:도윤한테 물어볼게요.', '봇:도윤이 오후 회의 자료 챙겼대요.'])

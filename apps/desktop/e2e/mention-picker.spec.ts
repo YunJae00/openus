@@ -70,7 +70,7 @@ test('Korean typed after @ filters the list, Enter while composing neither picks
 })
 
 test('a busy bot can be picked with a notice that it answers after its work, and the message still sends', async () => {
-  const { world, id } = await groupOf('e2e-mention-busy', { 서연: [[{ say: '서연 자기 일 볼게요.' }, { wait: 6000 }, { say: '서연 자기 일 끝.' }], [{ say: '서연: 점심은 국수요.' }]] })
+  const { world, id } = await groupOf('e2e-mention-busy', { 서연: [[{ say: '서연 자기 일 볼게요.' }, { wait: 6000 }, { say: '서연 자기 일 끝.' }], [{ say: '서연 점심은 국수요.' }]] })
   app = await world.launch()
   const theirs = await say(app, world.bots['서연']!, '내 일 먼저 해줘')
   await expect(theirs.locator('.bubble-stop')).toBeVisible({ timeout: 20_000 })
@@ -79,7 +79,7 @@ test('a busy bot can be picked with a notice that it answers after its work, and
   await input.fill('@서연 점심 뭐 먹지?')
   await expect(page.getByTestId('mention-busy')).toHaveText('서연은 하던 일이 끝나는 대로 답해요.')
   await input.press('Enter')
-  await expect(page.getByText('서연: 점심은 국수요.')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('서연 점심은 국수요.')).toBeVisible({ timeout: 30_000 })
 })
 
 test('a bot from outside the group picked and sent joins with an event line, shows in the member strip, and answers', async () => {

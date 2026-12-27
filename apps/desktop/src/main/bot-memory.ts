@@ -81,6 +81,8 @@ export function taskRecall(store: Pick<NoteStore, 'search' | 'get'>, task: strin
   ].join('\n')
 }
 
+export const lastReply = (history: readonly { role: string; text: string }[]): string | undefined => history.slice(history.findIndex(row => row.role === 'user') + 1 || history.length).filter(row => row.role === 'assistant').at(-1)?.text
+
 export async function rememberTurn(deps: {
   engine: Engine
   workdir: EngineCwd

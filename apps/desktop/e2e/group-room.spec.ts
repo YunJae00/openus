@@ -89,8 +89,8 @@ test('in a new group where every member passes on a message that names nobody, e
 
 test('a mentioned bot busy in its own room is passed: the other answers first and the busy one\'s reply lands in the group later', async () => {
   const world = await peerWorld('e2e-group-busy', ['미르', '가람', '나린'], {
-    가람: [[{ say: '보고서 볼게요.' }, { wait: 9000 }, { say: '보고서 다 봤어요.' }], [{ say: '가람: 회의는 세 시예요.' }]],
-    나린: [[{ say: '나린: 회의실은 2층이에요.' }]],
+    가람: [[{ say: '보고서 볼게요.' }, { wait: 9000 }, { say: '보고서 다 봤어요.' }], [{ say: '가람 회의는 세 시예요.' }]],
+    나린: [[{ say: '나린 회의실은 2층이에요.' }]],
   })
   const id = await seedGroup(world.paths, [world.bots['가람']!, world.bots['나린']!])
   app = await world.launch()
@@ -98,10 +98,10 @@ test('a mentioned bot busy in its own room is passed: the other answers first an
   await expect(theirs.locator('.bubble-stop')).toBeVisible({ timeout: 20_000 })
   const page = await roomWindow(app, id)
   await send(page, '@가람 @나린 회의 언제 어디야?')
-  await expect(page.getByText('나린: 회의실은 2층이에요.')).toBeVisible({ timeout: 20_000 })
-  await expect.poll(() => lines(world.paths, id)).toEqual(['나>@가람 @나린 회의 언제 어디야?', '나린>나린: 회의실은 2층이에요.'])
-  await expect(page.getByText('가람: 회의는 세 시예요.')).toBeVisible({ timeout: 30_000 })
-  await expect.poll(async () => (await lines(world.paths, id)).at(-1)).toBe('가람>가람: 회의는 세 시예요.')
+  await expect(page.getByText('나린 회의실은 2층이에요.')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => lines(world.paths, id)).toEqual(['나>@가람 @나린 회의 언제 어디야?', '나린>나린 회의실은 2층이에요.'])
+  await expect(page.getByText('가람 회의는 세 시예요.')).toBeVisible({ timeout: 30_000 })
+  await expect.poll(async () => (await lines(world.paths, id)).at(-1)).toBe('가람>가람 회의는 세 시예요.')
   for (const one of [page, theirs]) await expect(one.locator(NO_ERROR)).toHaveCount(0)
 })
 
@@ -148,31 +148,31 @@ test('a stop word during a round of three ends it with one stop line and nothing
 
 test('a group with history keeps every message in the same order after a restart', async () => {
   const world = await peerWorld('e2e-group-restart', ['미르', '가람', '나린'], {
-    가람: [[{ say: '가람: 첫 번째 답이에요.' }], [{ say: '가람: 세 번째 답이에요.' }]],
-    나린: [[{ say: '나린: 두 번째 답이에요.' }]],
+    가람: [[{ say: '가람 첫 번째 답이에요.' }], [{ say: '가람 세 번째 답이에요.' }]],
+    나린: [[{ say: '나린 두 번째 답이에요.' }]],
   })
   const id = await seedGroup(world.paths, [world.bots['가람']!, world.bots['나린']!])
   app = await world.launch()
   let page = await roomWindow(app, id)
   await send(page, '첫 질문이에요')
-  await expect(page.getByText('가람: 첫 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('가람 첫 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
   await send(page, '@나린 두 번째 질문')
-  await expect(page.getByText('나린: 두 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('나린 두 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
   await send(page, '@가람 세 번째 질문')
-  await expect(page.getByText('가람: 세 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
-  await expect.poll(() => lines(world.paths, id), { timeout: 20_000 }).toEqual(['나>첫 질문이에요', '가람>가람: 첫 번째 답이에요.', '나>@나린 두 번째 질문', '나린>나린: 두 번째 답이에요.', '나>@가람 세 번째 질문', '가람>가람: 세 번째 답이에요.'])
+  await expect(page.getByText('가람 세 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => lines(world.paths, id), { timeout: 20_000 }).toEqual(['나>첫 질문이에요', '가람>가람 첫 번째 답이에요.', '나>@나린 두 번째 질문', '나린>나린 두 번째 답이에요.', '나>@가람 세 번째 질문', '가람>가람 세 번째 답이에요.'])
   await expect.poll(() => openItems(world.paths), { timeout: 20_000 }).toEqual([])
   const before = await lines(world.paths, id)
   await app.close()
   app = await world.launch({})
   page = await roomWindow(app, id)
-  await expect(page.locator('.bubble-msg')).toHaveText(['첫 질문이에요', '가람: 첫 번째 답이에요.', '두 번째 질문', '나린: 두 번째 답이에요.', '세 번째 질문', '가람: 세 번째 답이에요.'].map(text => new RegExp(text.replace(/[.?]/g, '\\$&'))), { timeout: 20_000 })
+  await expect(page.locator('.bubble-msg')).toHaveText(['첫 질문이에요', '가람 첫 번째 답이에요.', '두 번째 질문', '나린 두 번째 답이에요.', '세 번째 질문', '가람 세 번째 답이에요.'].map(text => new RegExp(text.replace(/[.?]/g, '\\$&'))), { timeout: 20_000 })
   await expect.poll(() => lines(world.paths, id)).toEqual(before)
 })
 
 test('a member makes a file in the group while another member answers: its live line stays, its card waits in its own room while the group says so, and its one result with the file lands in the group under its name', async () => {
   const outside = 'e2e-group-own-list.txt'
-  const turns = { 가람: [] as Step[][], 나린: [[{ say: '나린: 텐트는 제가 챙길게요.' }]] }
+  const turns = { 가람: [] as Step[][], 나린: [[{ say: '나린 텐트는 제가 챙길게요.' }]] }
   const world = await peerWorld('e2e-group-own', ['미르', '가람', '나린'], turns)
   const path = join(world.userData, outside)
   await writeFile(path, '텐트, 버너, 코펠')
@@ -189,7 +189,7 @@ test('a member makes a file in the group while another member answers: its live 
   const line = page.getByTestId('activity-label')
   await expect(line).toHaveText('준비물.csv 저장하는 중', { timeout: 20_000 })
   await send(page, '@나린 텐트는 누가 챙겨?')
-  await expect(page.locator('.bubble-msg.assistant', { hasText: '나린: 텐트는 제가 챙길게요.' })).toBeVisible({ timeout: 5_000 })
+  await expect(page.locator('.bubble-msg.assistant', { hasText: '나린 텐트는 제가 챙길게요.' })).toBeVisible({ timeout: 5_000 })
   await expect(line).toHaveText('준비물.csv 저장하는 중')
   await expect(page.getByTestId('room-waiting')).toHaveCount(0)
   const theirs = await roomWindow(app, maker.id)
@@ -202,7 +202,7 @@ test('a member makes a file in the group while another member answers: its live 
   await expect(page.getByTestId('answer-file').filter({ hasText: '준비물.csv' })).toBeVisible()
   await expect(page.getByTestId('room-waiting')).toHaveCount(0)
   await expect(line).toHaveCount(0)
-  await expect.poll(() => lines(world.paths, id)).toEqual(['나>@가람 캠핑 준비물 표로 만들어 줘', '나>@나린 텐트는 누가 챙겨?', '나린>나린: 텐트는 제가 챙길게요.', expect.stringMatching(/^가람>캠핑 준비물 표 만들었어요\./)])
+  await expect.poll(() => lines(world.paths, id)).toEqual(['나>@가람 캠핑 준비물 표로 만들어 줘', '나>@나린 텐트는 누가 챙겨?', '나린>나린 텐트는 제가 챙길게요.', expect.stringMatching(/^가람>캠핑 준비물 표 만들었어요\./)])
   await expect.poll(async () => (await readBotTranscript(world.paths, maker.id)).map(turn => turn.card?.fate)).toEqual(['approved'])
   expect(await readBotTranscript(world.paths, other.id)).toEqual([])
   for (const one of [page, theirs]) await expect(one.locator(NO_ERROR)).toHaveCount(0)

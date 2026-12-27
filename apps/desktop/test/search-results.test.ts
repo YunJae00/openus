@@ -19,8 +19,9 @@ it('the old reading of a results page held no article: its first 25 addresses ar
 it('lists the articles of a Naver results page, not the page\'s own tabs and ads', () => {
   const page = saved('naver-web', NAVER)
   const results = searchResults(page.links!, page.text, '국내 AI 스타트업 투자', NAVER, 8, SAVED_AT)
-  expect(results).toHaveLength(6)
-  expect(new Set(results.map(one => new URL(one.url).hostname.replace(/^(www|m)\./, ''))).size).toBe(6)
+  expect(results).toHaveLength(5)
+  expect(new Set(results.map(one => new URL(one.url).hostname.replace(/^(www|m)\./, ''))).size).toBe(5)
+  for (const one of results) expect([...new URL(one.url).searchParams.values()], 'the portal\'s shopping and dictionary tabs carry the query and answer nothing').not.toContain('국내 AI 스타트업 투자')
   for (const one of results) expect(one.url).not.toMatch(furniture)
   expect(results.map(one => one.url)).toContain('https://blog.naver.com/paperprogram/224475566836')
   const post = results.find(one => one.url === 'https://blog.naver.com/paperprogram/224475566836')!
@@ -67,7 +68,7 @@ it('search_web hands over results a lookup can answer from, and a news search is
   expect(new Set(newsRows.map(line => new URL(/ — (https?:\S+)/.exec(line)![1]!).hostname.replace(/^(www|m)\./, ''))).size).toBe(6)
   await tool.run({ query: '국내 AI 스타트업 투자', kind: 'news' }, context)
   expect(new URL(asked[1]!).searchParams.get('where')).toBe('news')
-  expect((await tool.run({ query: '국내 AI 스타트업 투자' }, context)).split('\n').filter(line => line.startsWith('- '))).toHaveLength(6)
+  expect((await tool.run({ query: '국내 AI 스타트업 투자' }, context)).split('\n').filter(line => line.startsWith('- '))).toHaveLength(5)
   expect(new URL(asked[2]!).searchParams.has('where')).toBe(false)
   expect(tool.argsSchema).toMatchObject({ properties: { kind: { enum: ['news'] } } })
 })
