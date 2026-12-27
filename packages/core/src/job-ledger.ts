@@ -86,8 +86,8 @@ export const cardParts = (task: Parts): TeamMember[] => (task.team?.members ?? [
 export interface PartTag { name?: string; helper?: number; covers: string }
 const unnamed = (m: TeamMember): boolean => !m.botId && !m.friend && !m.own
 export function partTag(task: Parts, m: TeamMember): PartTag {
-  const covers = m.title ?? '', seat = unnamed(m) ? cardParts(task).filter(unnamed).findIndex(one => one.id === m.id) + 1 : 0
-  return { ...(seat ? { helper: seat } : unnamed(m) || m.own ? {} : { name: m.role }), covers }
+  const covers = m.title ?? '', helper = (one: TeamMember): boolean => unnamed(one) && !one.self, seat = helper(m) ? cardParts(task).filter(helper).findIndex(one => one.id === m.id) + 1 : 0
+  return { ...(seat ? { helper: seat } : helper(m) || m.own ? {} : { name: m.self ?? m.role }), covers }
 }
 export type HelperName = (n: number) => string
 const HELPER: HelperName = n => `${UNNAMED} ${n}`
@@ -166,7 +166,11 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 }
 
 const NOTHING_WAY = 'it found nothing'
-export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: the exact name its line below starts with, what they found, source link; nothing after it.'
+export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: its name from Rows, what they found, source link; nothing after it.'
+export function resultRows(task: DelegatedTask, helper?: HelperName): string {
+  const tags = jobParts(task).map(m => partTag(task, m)), alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
+  return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map(tag => tagText(tag.name && (alike || fold(tag.name) === fold(tag.covers)) ? { ...tag, covers: '' } : tag, helper)).join('; ')}.` : ''
+}
 export function endedAlike(task: DelegatedTask): string {
   const parts = jobParts(task), facts = parts.map(partFact)
   if (parts.length < 2 || parts.some(m => m.handBack?.items.length) || facts.some(fact => fact.as === 'running' || fact.as === 'asking')) return ''
@@ -231,12 +235,13 @@ export const jobRoom = (task: Pick<DelegatedTask, 'room' | 'botId'>): string => 
 export const openJobsOf = (tasks: readonly DelegatedTask[], room: string): DelegatedTask[] => tasks.filter(task => jobRoom(task) === room && !task.from && !ENDED[task.state] && jobParts(task).some(m => !m.told)).reverse()
 export const openJobOf = (tasks: readonly DelegatedTask[], room: string): DelegatedTask | undefined => openJobsOf(tasks, room)[0]
 
-export function jobFacts(tasks: readonly DelegatedTask[], room: string, now = new Date(), doing: (taskId: string, part: string) => string | undefined = () => undefined): string {
+export function jobFacts(tasks: readonly DelegatedTask[], room: string, now = new Date(), doing: (taskId: string, part: string) => string | undefined = () => undefined, reader = ''): string {
+  const named = (task: DelegatedTask, m: TeamMember): string => tagText({ ...partTag(task, m), ...(reader && (m.self ? task.botId : m.botId) === reader ? { name: 'you' } : {}) })
   const jobs = tasks.filter(task => jobRoom(task) === room && jobParts(task).length)
   const live = jobs.filter(task => !ENDED[task.state])
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
-  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => { const step = atWork(m) ? doing(task.id, m.id) : undefined; return `${partLabel(task, m)} [${fateTag(m)}${step ? `, now on ${JSON.stringify(step.slice(0, 100))}` : ''}]` }).join('; ')}`
-  const board = (task: DelegatedTask): string[] => jobParts(task).filter(m => m.title || found(m)).map(m => `  ${boardLine(task, m, false)}`)
+  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => { const step = atWork(m) ? doing(task.id, m.id) : undefined; return `${named(task, m)} [${fateTag(m)}${step ? `, now on ${JSON.stringify(step.slice(0, 100))}` : ''}]` }).join('; ')}`
+  const board = (task: DelegatedTask): string[] => jobParts(task).filter(m => m.title || found(m)).map(m => { const has = found(m); return `  ${named(task, m)}${has ? `: ${has}` : ''}` })
   const lines = [...live.flatMap(task => [line(task), ...board(task)]), ...ended.map(line)]
   return lines.length ? ['Work handed out in this chat, from live state:', ...lines].join('\n') : ''
 }

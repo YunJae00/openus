@@ -9,7 +9,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { askCard, closeJob, endedAlike, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultOwed, resultFacts, RESULT_TABLE, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
+import { askCard, closeJob, endedAlike, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultOwed, resultFacts, resultRows, RESULT_TABLE, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -42,7 +42,7 @@ export function sourceLink(source: string, titles?: Titles): string {
   const title = Array.from((titles?.[address] ?? '').replace(/[[\]|\s]+/g, ' ').trim()).slice(0, LINK_TITLE_CHARS).join('').trim()
   return `[${title || (URL.canParse(address) ? new URL(address).hostname.replace(/^www\./, '') : address)}](${lettersOf(address)})`
 }
-export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; own?: true; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; peer?: { inbox: string; taskId?: string; note?: true }; state: MemberState; result?: string; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; cause?: PartCause; failing?: string; attempts?: { by: string; ended: PartReason }[]; helper?: true; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; askedAt?: string; finishedAt?: string }
+export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; own?: true; self?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; peer?: { inbox: string; taskId?: string; note?: true }; state: MemberState; result?: string; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; cause?: PartCause; failing?: string; attempts?: { by: string; ended: PartReason }[]; helper?: true; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; askedAt?: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; ask?: string; told?: string[]; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }
 export const TEAM_MAX_HIRES = 6
 export const peerItemId = (job: string, part: string, attempt = 0): string => `peer:${job}:${part}${attempt ? `:${attempt}` : ''}`
@@ -89,7 +89,7 @@ function validTeam(team: Partial<TaskTeam> | null): boolean {
     && (m.askedBy === undefined || typeof m.askedBy === 'string')
     && (m.want === undefined || Number.isInteger(m.want) && m.want > 0)
     && (m.ended === undefined || PART_REASONS.includes(m.ended)) && (m.cause === undefined || PART_CAUSES.includes(m.cause)) && (m.failing === undefined || typeof m.failing === 'string') && (m.told === undefined || m.told === true)
-    && (m.attempts === undefined || Array.isArray(m.attempts) && m.attempts.every(one => typeof one?.by === 'string' && PART_REASONS.includes(one.ended))) && (m.helper === undefined || m.helper === true) && (m.own === undefined || m.own === true)
+    && (m.attempts === undefined || Array.isArray(m.attempts) && m.attempts.every(one => typeof one?.by === 'string' && PART_REASONS.includes(one.ended))) && (m.helper === undefined || m.helper === true) && (m.own === undefined || m.own === true) && (m.self === undefined || typeof m.self === 'string')
     && (m.period === undefined || /^\d{4}-\d{2}-\d{2}$/.test(m.period.from) && /^\d{4}-\d{2}-\d{2}$/.test(m.period.to) && m.period.from <= m.period.to)
     && (m.handBack === undefined || Array.isArray(m.handBack.items) && ['done', 'partial', 'nothing'].includes(m.handBack.status) && m.handBack.items.every(item => typeof item.text === 'string' && Array.isArray(item.sources) && item.sources.every(source => typeof source === 'string') && (item.date === undefined || typeof item.date === 'string')))
     && Number.isFinite(Date.parse(m.hiredAt)))
@@ -330,7 +330,7 @@ function recordCard(task: DelegatedTask): string[] {
 
 export const jobPart = (m: TeamMember): boolean => m.parentId === null || !!m.askedBy
 export const UNNAMED = 'helper'
-export const partName = (m: TeamMember): string => m.role !== UNNAMED ? m.role : m.title || UNNAMED
+export const partName = (m: TeamMember): string => m.role !== UNNAMED ? m.role : m.self || m.title || UNNAMED
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 export const delivered = (m: TeamMember): string => m.state === 'failed' || m.state === 'hired' || m.state === 'working' || m.ended || !m.result?.trim() ? '' : m.result.trim()
 const HANDED = /\n\nHanded over by (.+?)(?: \(their job: ([^)\n]*)\))?\. Work from this result[^\n]*:\n/
@@ -360,5 +360,6 @@ export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'resta
     approved: 'The person decided on the presses you left for them. Where they approved, make exactly that press now; where they declined, leave it. Then finish the unfinished work.',
     report: endedAlike(task) ? HANDED_BACK : `${HANDED_BACK} ${RESULT_TABLE}`,
   }[reason]
-  return [lead, appTurn(task.goal), ...(detail ? [detail] : []), ...(reason === 'report' ? resultCard(task, helper) : reason === 'restart' ? ['', ...recordCard(task)] : ['', 'The delegated task, verbatim:', task.goal])].join('\n')
+  const rows = reason === 'report' && !endedAlike(task) ? resultRows(task, helper) : ''
+  return [lead, ...(rows ? [rows] : []), appTurn(task.goal), ...(detail ? [detail] : []), ...(reason === 'report' ? resultCard(task, helper) : reason === 'restart' ? ['', ...recordCard(task)] : ['', 'The delegated task, verbatim:', task.goal])].join('\n')
 }

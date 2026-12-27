@@ -773,7 +773,7 @@ test('a part addressed to the room\'s own bot beside others is a helper\'s part 
   expect(o.later).toEqual([])
   expect(await o.named('서연')).toBeUndefined()
   const out = facts(await o.assign({ ask: '봄 소풍 갈 곳을 각자 하나씩', parts: [{ who: '지민', covers: '지민이 고른 곳' }, { who: '엔그램', covers: '내가 고른 곳' }, { who: '서연', covers: '서연이 고른 곳' }] }))
-  expect(out.started).toEqual([{ who: '지민', part: '지민이 고른 곳' }, { part: '엔그램: 내가 고른 곳' }, { who: '서연', part: '서연이 고른 곳' }])
+  expect(out.started).toEqual([{ who: '지민', part: '지민이 고른 곳' }, { who: '엔그램', part: '내가 고른 곳' }, { who: '서연', part: '서연이 고른 곳' }])
   expect(out.refused).toBeUndefined()
   expect(o.task.team!.members.map(m => m.botId ? m.role : '')).toEqual(['지민', '', '서연'])
   expect(await o.named('서연')).toBeDefined()
@@ -792,7 +792,7 @@ test('a part whose teammate is written as the word for an unnamed helper is an u
 test('one label for every teammate of a call, the room\'s own bot among them, starts a part for each', async () => {
   const o = await office()
   const out = facts(await o.assign({ ask: '셋이 산책길 하나씩', parts: ['지민', '서연', '엔그램'].map(who => ({ who, covers: '산책길 하나 추천' })) }))
-  expect(out.started).toEqual([{ who: '지민', part: '산책길 하나 추천' }, { who: '서연', part: '산책길 하나 추천' }, { part: '엔그램: 산책길 하나 추천' }])
+  expect(out.started).toEqual([{ who: '지민', part: '산책길 하나 추천' }, { who: '서연', part: '산책길 하나 추천' }, { who: '엔그램', part: '산책길 하나 추천' }])
   expect(out.refused).toBeUndefined()
 })
 
@@ -1919,7 +1919,7 @@ test('in a group, work asked of each member is one share for all: every member o
   const o = await office(), members = async () => ['엔그램', '지민', '서연']
   const call = (host: AssignHost, args: Record<string, unknown>) => assignTool(o.paths, host, o.changed).run(args, { task: '' })
   const same = facts(await call({ ...o.host, members, said: () => '비 올 때 갈 카페 저마다 하나씩 골라 줘' }, { allWord: '저마다', each: '비 올 때 갈 카페 한 곳', ask: '비 올 때 갈 카페 저마다 하나씩 골라 줘', parts: [{ who: '지민', covers: '카페 조사' }, { who: '서연', covers: '소개글 쓰기' }], then: { who: '서연', brief: '표로 모으기' } }))
-  expect([same.started, same.refused]).toEqual([[{ part: '엔그램: 비 올 때 갈 카페 한 곳' }, { who: '지민', part: '비 올 때 갈 카페 한 곳' }, { who: '서연', part: '비 올 때 갈 카페 한 곳' }], undefined])
+  expect([same.started, same.refused]).toEqual([[{ who: '엔그램', part: '비 올 때 갈 카페 한 곳' }, { who: '지민', part: '비 올 때 갈 카페 한 곳' }, { who: '서연', part: '비 올 때 갈 카페 한 곳' }], undefined])
   const p = await office(), pair = facts(await assignTool(p.paths, { ...p.host, members: async () => ['엔그램', '지민'], said: () => '아침 메뉴 둘이 하나씩' }, p.changed).run({ allWord: '하나씩', each: '아침 메뉴 하나', ask: '아침 메뉴 둘이 하나씩' }, { task: '' }))
   expect(pair.started).toHaveLength(2)
   for (const allWord of ['', '저마다', 'each']) {

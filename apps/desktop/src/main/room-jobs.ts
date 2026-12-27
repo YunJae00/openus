@@ -34,7 +34,7 @@ export function roomJobs(tasks: readonly DelegatedTask[], room: string, asks: Fr
     const children = served.flatMap(one => cardParts(one).map(child => part(one, child)))
     const steps = [...new Set(served.flatMap(one => one.steps ?? []))], cause = partCause(m)
     const under = m.givenBy?.task === task.id && jobParts(task).some(one => one.id === m.givenBy!.part) ? m.givenBy.part : undefined
-    return { id: m.id, brief: shownBrief(m.brief), state, ...(tag.covers ? { covers: tag.covers } : {}), ...(tag.helper ? { helper: tag.helper } : {}), ...(to ? { receiver: to } : {}), ...(text ? { result: text } : {}), ...asked(task, m, asks), ...ownWork(task, m, room), ...(step ? { step } : {}), ...(steps.length ? { steps } : {}), ...(cause ? { cause } : {}), ...(partFact(m).as === 'nothing' ? { nothing: true as const } : {}), ...(partRetry(task, m) ? { retry: true as const } : {}), ...(under ? { under } : {}), ...(children.length ? { children } : {}) }
+    return { id: m.id, brief: shownBrief(m.brief), state, ...(tag.covers ? { covers: tag.covers } : {}), ...(tag.helper ? { helper: tag.helper } : {}), ...(to ? { receiver: to } : m.self ? { receiver: { id: task.botId, name: m.self } } : {}), ...(text ? { result: text } : {}), ...asked(task, m, asks), ...ownWork(task, m, room), ...(step ? { step } : {}), ...(steps.length ? { steps } : {}), ...(cause ? { cause } : {}), ...(partFact(m).as === 'nothing' ? { nothing: true as const } : {}), ...(partRetry(task, m) ? { retry: true as const } : {}), ...(under ? { under } : {}), ...(children.length ? { children } : {}) }
   }
   return { ...(waiting.length ? { waiting } : {}), jobs: jobs.flatMap(task => {
     const parts = cardParts(task).map(m => part(task, m))

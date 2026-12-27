@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { contextExcerpt, renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { contextExcerpt, renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -238,7 +238,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; if (inGroup && !internal) handedSay ??= sayOf(args['say']); workStarts() }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
-  const changes: { read: Promise<JobChange | undefined>; since: number }[] = []
+  const changes: { read: Promise<{ job: DelegatedTask; change: JobChange } | undefined>; since: number }[] = []
   const readChange = (said: string): void => {
     if (internal && !heard.length || scheduled || resultRow || teammate) return
     const before = world.history.filter(row => row.role === 'assistant' && !row.progress).at(-1)?.text
@@ -246,7 +246,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       const job = openJobOf(await listTasks(paths), room?.id ?? botId)
       if (!job) return undefined
       const read = await inCallerSlot(() => collectResult(engine, { prompt: jobChangePrompt(job, { message: said, language, ...(before ? { before } : {}) }), tier: MODEL_TIER.lead, jsonSchema: jobChangeSchema(job), workdir: engineCwd(paths), ...(signal ? { signal } : {}) }))
-      return readJobChange(extractJson(read), job)
+      return { job, change: readJobChange(extractJson(read), job) }
     })().catch(error => { if (!signal?.aborted) flog('job-change', error); return undefined }) })
   }
   const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); readChange(words.join('\n')) } return words })
@@ -324,7 +324,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const members = room && isGroupRoom(room.id) ? (await readRooms(paths)).find(one => one.id === room.id)?.members ?? [] : undefined
     if (members) everyTool = everyTool.filter(tool => tool.name !== 'ask_person')
     const roster = [await teamContext(paths, botId, jobs, true, members), named.length ? `Named with @ in this message: ${named.join(', ')}.` : '', peers.length ? `Friends' bots named with @ in this message, to ask with ask_peer: ${peers.join(', ')}.` : ''].filter(Boolean).join('\n')
-    const handedOut = internal ? '' : jobFacts(jobs, room?.id ?? botId, new Date(), (task, part) => partStep(`${task}/${part}`))
+    const handedOut = internal ? '' : jobFacts(jobs, room?.id ?? botId, new Date(), (task, part) => partStep(`${task}/${part}`), botId)
     const me = bots.find(bot => bot.id === botId)
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
     const desk = world.friends ?? world.machine?.friends
@@ -350,8 +350,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
     else if (streamed.slice(sent).trim() && !handedOff()) letOut(streamed.slice(sent))
     await Promise.all(handing)
     if (changesJob && !nothingToAdd) for (const { read, since } of changes) {
-      const change = await read
-      for (const args of change && !signal?.aborted ? jobChangeCalls(change, delegations > since) : []) { onStep?.(`steer: ${Object.values(args)[0]}`); await changesJob.run(args, { task: message, ...(signal ? { signal } : {}) }) }
+      const said = await read
+      for (const args of said && !signal?.aborted ? jobChangeCalls(said.change, delegations > since, said.job) : []) { onStep?.(`steer: ${Object.values(args)[0]}`); await changesJob.run(args, { task: message, ...(signal ? { signal } : {}) }) }
     }
     const draft = handedOff() ? '' : groupSay() ?? (result.answer.trim() ? `${head}${result.answer}` : streamed.trim())
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }

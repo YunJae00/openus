@@ -283,6 +283,17 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
     const many = Array.from({ length: 5 }, (_, i) => job([found('a')], { id: `t-${i}`, state: 'done', updatedAt: `2026-12-11T01:2${i}:00.000Z` }))
     expect(jobFacts(many, 'lead', NOW).split('\n').filter(line => line.startsWith('- '))).toHaveLength(3)
   })
+
+  it('the result names each row for the table: by name alone when every share is the same, with the part when they differ, the asked bot\'s own share under its own name; the bot reading its open work sees its own share as its own', () => {
+    const own = (title: string): TeamMember => found('a', { botId: undefined, role: UNNAMED, self: 'Sol', title }), mate = (title: string): TeamMember => found('b', { role: 'Dam', title }), helper = found('c', { botId: undefined, role: UNNAMED, title: 'east pier' })
+    const rows = (members: TeamMember[]): string => continuationPrompt(job(members), 'report').split('\n')[1]!
+    expect(rows([own('one walk'), mate('one walk')])).toBe('Rows, each one\'s first cell as written here: Sol; Dam.')
+    expect(rows([own('north pier'), mate('west pier'), helper])).toBe('Rows, each one\'s first cell as written here: Sol (north pier); Dam (west pier); helper 1 (east pier).')
+    expect(rows([mate('west pier')])).toMatch(/^The app wrote this/)
+    const live = [job([{ ...own('one walk'), state: 'working' }, { ...mate('one walk'), state: 'working' }])]
+    expect(jobFacts(live, 'lead', NOW, undefined, 'lead')).toMatch(/\]: you \(one walk\) \[.+; Dam \(one walk\)/)
+    expect(jobFacts(live, 'lead', NOW, undefined, 'bot-b')).toMatch(/\]: Sol \(one walk\) \[.+; you \(one walk\)/)
+  })
 })
 
 describe('tasks stored before the ledger still load and read as their closest state', () => {

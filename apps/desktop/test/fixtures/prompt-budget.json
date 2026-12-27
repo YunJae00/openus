@@ -4,15 +4,15 @@
     "ceiling": 2151
   },
   "lead-runner-tools": {
-    "size": 16414,
+    "size": 16386,
     "ceiling": 16715
   },
   "teammate-reads-tools": {
-    "size": 2226,
+    "size": 2198,
     "ceiling": 2271
   },
   "helper-tools": {
-    "size": 2412,
+    "size": 2384,
     "ceiling": 2412
   },
   "lead-full": {
@@ -56,7 +56,7 @@
     "ceiling": 2453
   },
   "app-merge": {
-    "size": 3800,
+    "size": 3937,
     "ceiling": 5162
   },
   "app-teammate": {

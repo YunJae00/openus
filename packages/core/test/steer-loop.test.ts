@@ -133,7 +133,7 @@ it('words sent while a call waits for the person to press a card are answered fr
   expect(inputs[1]!.startsWith(UNPRESSED)).toBe(true)
   expect(inputs[1]).toContain('어 그래')
   expect(UNPRESSED).toMatch(/has not run/)
-  expect(UNPRESSED).toMatch(/ask them to press it/)
+  expect(UNPRESSED).toMatch(/ask them to press it there; you cannot see its buttons, so name none/)
   expect(unwrapped(inputs.at(-1)!)).toContain('moved to the bin')
 })
 

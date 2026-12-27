@@ -113,11 +113,12 @@ it.each([false, true])('preserves host receipts from automatic reads and clears 
   if (fails) expect(result.steps[1]!.observation).toContain('that did not work: read interrupted')
 })
 
-it('says first that an address answered with an error, and does not count it as a reading', async () => {
+it('says first that an address answered with an error, shows nothing of the error page but its links, and does not count it as a reading', async () => {
   for (const [status, said] of [[404, 'has no such page'], [410, 'has no such page'], [403, 'did not open'], [503, 'did not open']] as const) {
-    const outcome = await openTool({ status, text: 'Sorry, this is not here.' }).runRich!({ url }, context)
+    const outcome = await openTool({ status, title: `${status} | Sorry`, text: `Error ${status}: Sorry, this is not here for 203.0.113.9.`, links: [{ text: 'All reports', url: 'https://example.test/reports' }] }).runRich!({ url }, context)
     expect(outcome.text.split('\n')[0]).toContain(`${url} ${said}`)
-    expect(outcome.text).not.toContain(String(status))
+    expect(outcome.text).not.toMatch(new RegExp(`${status}|Sorry|203\\.0`))
+    expect(outcome.text).toContain('All reports — https://example.test/reports')
     expect(outcome.text).toContain('rather than guessing another address')
     expect(outcome.observedAfterAction).toBeUndefined()
   }

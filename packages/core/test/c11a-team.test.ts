@@ -224,7 +224,7 @@ const sentReport = (ask: string, members: TeamMember[]): string => {
 const handing = (id: string, role: string, items: { text: string; sources: string[]; date?: string }[], over: Partial<TeamMember> = {}): TeamMember => ({ ...member({ id, role, brief: role, state: 'released', result: items.map(handedText).join('\n'), handBack: { items, status: 'done' } }), ...over })
 
 const BASE_REPORT_LEAD = 655
-const baseReport = (goal: string, parts: { role: string; result: string }[]): number => [BASE_REPORT_LEAD, '\n\nTheir reports:', ...parts.flatMap(p => [`\n- ${p.role} [done]: ${p.result}`, outside('', p.role).length]), '\n\nThe delegated task, verbatim:\n', goal].reduce<number>((n, piece) => n + (typeof piece === 'number' ? piece : piece.length), 0)
+const baseReport = (goal: string, parts: { role: string; topic?: string; result: string }[]): number => [BASE_REPORT_LEAD, parts.length > 1 ? `\nRows, each one's first cell as written here: ${parts.map(p => `${p.role} (${p.topic})`).join('; ')}.` : '', '\n\nTheir reports:', ...parts.flatMap(p => [`\n- ${p.role} [done]: ${p.result}`, outside('', p.role).length]), '\n\nThe delegated task, verbatim:\n', goal].reduce<number>((n, piece) => n + (typeof piece === 'number' ? piece : piece.length), 0)
 
 const urlOf = (head: string, size: number): string => `${head}?q=${'w'.repeat(size - head.length - 3)}`
 const markAllowance = (parts: { items: { sources: string[] }[] }[]): number => {
@@ -251,14 +251,14 @@ test('the report prompt sent is longer than the base report prompt for the same 
     { ask: '구립 도서관 세 곳 이번 달 운영시간이랑 행사 다 정리해줘', parts: ['한별', '유진', '시우', '나래'].map((role, r) => ({ role, topic: `도서관 ${r + 1}`, items: Array.from({ length: 12 }, (_, i) => ({ text: `${role} ${i + 1}번 소식`, sources: combos[(i + r) % combos.length]! })) })) },
   ]
   const sent = cases.map(one => sentReport(one.ask, one.parts.map((p, i) => handing(`m${i}`, p.role, p.items, { brief: p.topic, title: p.topic }))))
-  expect(sent.map(prompt => prompt.length)).toEqual(cases.map((one, i) => Math.min(sent[i]!.length, baseReport(one.ask, one.parts.map(p => ({ role: p.role, result: p.items.map(handedText).join('\n') }))) + markAllowance(one.parts))))
+  expect(sent.map(prompt => prompt.length)).toEqual(cases.map((one, i) => Math.min(sent[i]!.length, baseReport(one.ask, one.parts.map(p => ({ role: p.role, topic: p.topic, result: p.items.map(handedText).join('\n') }))) + markAllowance(one.parts))))
   const unsourced = cases.map(one => sentReport(one.ask, one.parts.map((p, i) => handing(`m${i}`, p.role, p.items.map(item => ({ ...item, sources: [] })), { brief: p.topic, title: p.topic }))))
   expect(sent.map((prompt, i) => prompt.length - unsourced[i]!.length)).toEqual(cases.map((one, i) => Math.min(sent[i]!.length - unsourced[i]!.length, markAllowance(one.parts))))
   cases.forEach((one, i) => {
     const prompt = sent[i]!
     const pages = [...new Set(one.parts.flatMap(p => p.items.flatMap(item => item.sources)))]
     for (const url of pages) expect(prompt.split(url)).toHaveLength(2)
-    const base = baseReport(one.ask, one.parts.map(p => ({ role: p.role, result: p.items.map(handedText).join('\n') })))
+    const base = baseReport(one.ask, one.parts.map(p => ({ role: p.role, topic: p.topic, result: p.items.map(handedText).join('\n') })))
     expect(prompt.length).toBeLessThanOrEqual(base + markAllowance(one.parts))
     expect(prompt.endsWith(`Ask card:\n${one.ask}`)).toBe(true)
     expect(prompt.split(one.ask)).toHaveLength(2)

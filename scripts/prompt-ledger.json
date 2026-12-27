@@ -983,7 +983,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/agent-session.ts": {
-      "prose": 666,
+      "prose": 708,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/agents-template.ts": {
@@ -995,7 +995,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/bot-navigation-tools.ts": {
-      "prose": 2561,
+      "prose": 2375,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-page-tools.ts": {
@@ -1052,6 +1052,10 @@
     },
     "packages/core/src/group-rooms.ts": {
       "prose": 961,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/job-change.ts": {
+      "prose": 164,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-record.ts": {

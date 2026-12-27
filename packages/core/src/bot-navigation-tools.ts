@@ -2,7 +2,7 @@ import type { AgentTool, AgentToolContext } from './agent-loop.js'
 import type { BotToolDeps } from './bot-tools.js'
 import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, inPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 import { namedTarget, resolveResultLinks } from './search-links.js'
-import { findOf, linkReport, notThere, pageReport, partOf, passagesFor, readingReport, str } from './page-report.js'
+import { findOf, linkReport, linksOf, notThere, pageReport, partOf, passagesFor, readingReport, str } from './page-report.js'
 import { pageTools, pastWall, readPastWall, WALL_UNREAD } from './bot-page-tools.js'
 import { browserReadBatch } from './browser-read-batch.js'
 import { measuredCourier } from './harness-metrics.js'
@@ -123,9 +123,9 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             insisted.add(url)
             return `${pageReport(page, partOf(args), findOf(args))}\n\nThis page is mostly links: if the text above does not hold the answer, open one of the links, or search instead; if the whole list is wanted, call open_page again with the same address`
           }
-          const gone = notThere(url, page.status), refused = gone ? `${gone} Reach the right page from the site's own menus or search rather than guessing another address.\n\n` : ''
-          const report = refused + (near ? readingReport(page, near) : pageReport(page, partOf(args), findOf(args)))
-          if (!refused && page.text.trim() && !page.faults?.length && !findOf(args) && !(shape && isResultsPage(page.url, shape))) {
+          const gone = notThere(url, page.status), refused = gone ? `${gone} Reach the right page from the site's own menus or search rather than guessing another address.` : ''
+          const report = refused ? refused + linksOf(page) : near ? readingReport(page, near) : pageReport(page, partOf(args), findOf(args))
+          if (!gone && page.text.trim() && !page.faults?.length && !findOf(args) && !(shape && isResultsPage(page.url, shape))) {
             context.onObservedAfterAction?.()
             read.set(key, report)
           }
@@ -139,7 +139,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
       },
       {
         name: 'search_web', effect: 'read', acts: false, parallel: true,
-        description: 'Search the web the way the person searches, their intranet included. Returns each result with its title, address, snippet and date; kind news searches news articles with outlet and date.',
+        description: 'Search the web, their intranet included. Returns each result with its title, address, snippet and date; kind news searches news articles with outlet and date.',
         argsSchema: { type: 'object', properties: { query: { type: 'string' }, kind: { type: 'string', enum: ['news'] }, period: { type: 'string', enum: ['day', 'week', 'month'] } }, required: ['query'] },
         async run(args, context) {
           const query = str(args, 'query'), started = Date.now()

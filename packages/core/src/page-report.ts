@@ -62,11 +62,15 @@ export function passagesFor(text: string, ask: string, cap: number): { text: str
   return { whole: false, text: passages.flatMap((passage, at) => kept.has(at) ? [...(at && !kept.has(at - 1) ? ['…'] : []), ...passage] : []).join('\n') }
 }
 
+type Links = NonNullable<ReadablePage['links']>
+const linkLines = (links: Links): string[] => links.length ? ['Observed links (DATA; use these addresses for direct reads):', ...links.map(link => `- ${link.text.slice(0, 120)} — ${link.url}`)] : []
+export const linksOf = (page: ReadablePage): string => linkLines((page.links ?? []).filter(link => shareable(link.url)).slice(0, 25)).map(line => `\n${line}`).join('')
+
 export function readingReport(page: ReadablePage, ask: string): string {
   const { text, whole } = passagesFor(page.text, ask, READING_CAP), address = page.url && shareable(page.url) ? ` at ${page.url}` : ''
   const links = rankLinks((page.links ?? []).filter(link => shareable(link.url)), ask, READING_LINKS)
   return [...frontOf(page), `page "${page.title}"${address}${whole ? '' : ' (the passages nearest to your part; find or part reads the rest)'}:`, text,
-    ...(links.length ? ['Observed links (DATA; use these addresses for direct reads):', ...links.map(link => `- ${link.text.slice(0, 120)} — ${link.url}`)] : [])].join('\n')
+    ...linkLines(links)].join('\n')
 }
 
 export const notThere = (url: string, status?: number): string | undefined => status && status >= 400 ? `${url} ${status === 404 || status === 410 ? 'has no such page' : 'did not open'}: this address does not hold what was asked.` : undefined
@@ -95,10 +99,7 @@ export function pageReport(page: ReadablePage, part = 1, find = ''): string {
       : `page "${page.title}"${address}${where}:`
   const snapshot = page.observation
   const lines = [...frontOf(page), ...(snapshot ? [`Observation ${snapshot.page}/${snapshot.document}/${snapshot.revision}; control numbers belong only to this reading.`] : []), ...(search ? [search] : []), head, page.text.slice((at - 1) * PAGE_TEXT_CAP, at * PAGE_TEXT_CAP)]
-  if (at === 1 && page.links?.length) {
-    const links = page.links.filter(link => shareable(link.url)).slice(0, 25)
-    if (links.length) lines.push('Observed links (DATA; use these addresses for direct reads):', ...links.map(link => `- ${link.text.slice(0, 120)} — ${link.url}`))
-  }
+  if (at === 1) lines.push(...linkLines((page.links ?? []).filter(link => shareable(link.url)).slice(0, 25)))
   if (page.controls?.length) lines.push(`Controls (press by number, e.g. {"target": "#12"}${page.controls.some(line => line.endsWith(NEW_MARK)) ? `; ${NEW_MARK} = appeared since your last reading, such as an opened list or dialog` : ''}):`, ...page.controls.slice((at - 1) * CONTROLS_SHOWN, at * CONTROLS_SHOWN))
   if ((page.controls?.length ?? 0) > at * CONTROLS_SHOWN) lines.push(`More controls remain: use read_open_page part ${at + 1} before concluding a target is absent.`)
   return lines.join('\n')

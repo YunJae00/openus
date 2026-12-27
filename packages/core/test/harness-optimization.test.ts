@@ -123,11 +123,12 @@ it('does not accept a model completion claim after a stopped batch', async () =>
   expect(result.answer).toBe('Everything is complete')
 })
 
-it('a batch says in words that an address did not open, with no code of the site beside it', async () => {
+it('a batch says in words that an address did not open, with no code, title or words of the site beside it, and keeps the links that lead on', async () => {
   for (const [status, said] of [[403, 'did not open'], [404, 'has no such page']] as const) {
-    const batch = browserReadBatch({ fetchPage: async url => ({ ...page(), url, status }) })
+    const batch = browserReadBatch({ fetchPage: async url => ({ ...page(), url, status, title: `${status} Forbidden`, text: `Error ${status}. Your address is 203.0.113.9`, links: [{ text: 'Moss guide', url: 'https://example.com/guide' }] }) })
     const out = await batch.run({ pages: [{ url: 'https://example.com/moss', ready: 'Row' }] }, { task: 'Read' })
     expect(out).toContain(`https://example.com/moss ${said}`)
-    expect(out).not.toContain(String(status))
+    expect(out).toContain('Moss guide — https://example.com/guide')
+    expect(out).not.toMatch(new RegExp(`${status}|Forbidden|203\\.0`))
   }
 })

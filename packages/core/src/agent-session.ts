@@ -70,7 +70,7 @@ const LATE_STEER_ROUNDS = 3
 const OWED_ROUNDS = 3
 const UNSAID_NOTE = 'The person has not seen what you wrote before your last step. Call no more tools and write your answer now.'
 const STILL_RUNNING = 'That call is still running; its result will be given to you when it is ready, so do not call it again.'
-const UNPRESSED = 'That call has not run: it waits for the person to press an answer on the card they see. Words in the chat do not press it, so nothing is agreed or done yet. If their words answer the card, ask them to press it there. Its result will be given to you once they do, so do not call it again.'
+const UNPRESSED = 'That call has not run: it waits for the person to press an answer on the card they see. Words in the chat do not press it, so nothing is agreed or done yet. If their words answer the card, ask them to press it there; you cannot see its buttons, so name none. Its result will be given to you once they do, so do not call it again.'
 const LANDED_HEAD = ' call that was still running has finished:\n'
 const landedResult = (name: string, text: string): string => `The ${name}${LANDED_HEAD}${text}`
 const NOT_RUN = 'That call was not run.'

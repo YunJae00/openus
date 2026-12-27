@@ -44,7 +44,7 @@ test('B1: a hand-off reaches the lead as who found what and who made what from i
   const writer = settled(member({ id: 'm2', role: '지아', title: '소개 글 두 편 쓰기', brief: handoffBrief('소개 글 두 편 써줘', '하율', giver.result!, giver.brief) }), lines)
   const text = prompt([giver, writer])
   expect(readCard(text).parts).toEqual([{ who: '하율', part: '이번 주 부산 맛집 찾기', state: 'done', result: find, sources: ['https://busan.example.kr/eat/77'] }, { who: '지아', part: '소개 글 두 편 쓰기', state: 'done', result: lines }])
-  expect(text.match(/쓰기|찾기/g)).toEqual(['찾기', '쓰기'])
+  expect(text.slice(text.indexOf('Results:')).match(/쓰기|찾기/g)).toEqual(['찾기', '쓰기'])
   expect(['다음 달 대전 보드게임 모임 일정', '이번 주 광주 날씨 알아봐', '지난달 판교 밋업 정리'].map(jobTitle)).toEqual(['다음 달 대전 보드게임 모임 일정', '이번 주 광주 날씨 알아보기', '지난달 판교 밋업 정리'])
 })
 

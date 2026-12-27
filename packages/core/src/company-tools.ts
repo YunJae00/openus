@@ -158,7 +158,7 @@ const brought = (d: MemberData): string => {
 const ADDRESS = /https?:\/\/[^\s)\]>"'|]+/g
 export const CUT_SHORT = /\n\((?:[^()\n]*한도에서 멈춤[^()\n]*|stopped at [^()\n]*)\)$/
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
-const named = (m: TeamMember, name: string): boolean => jobPart(m) && [m.id, m.title, m.role].some(one => !!one && fold(one) === fold(name))
+const named = (m: TeamMember, name: string): boolean => jobPart(m) && [m.id, m.title, m.self, m.role].some(one => !!one && fold(one) === fold(name))
 const nameable = (members: readonly TeamMember[]): string[] => members.filter(m => jobPart(m) && m.state !== 'released').map(m => m.title || m.role)
 export type PartOutcome = 'found' | 'nothing-in-period' | 'working' | 'unfinished'
 export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working' : m.data?.nothing ? 'nothing-in-period' : m.data?.facts.length || m.data?.items?.length || (!m.unfinished && !m.data && !!delivered(m)) ? 'found' : 'unfinished'
@@ -285,16 +285,16 @@ const periodOf = (value: unknown): { period: { from: string; to: string } } | Re
 }
 const wantOf = (value: unknown): { want: number } | Record<string, never> => Number.isInteger(value) && (value as number) > 0 ? { want: value as number } : {}
 
-type Part = { who: string; brief: string; covers: string; make: boolean; note: boolean; want?: number; period?: { from: string; to: string } }
+type Part = { who: string; self?: string; brief: string; covers: string; make: boolean; note: boolean; want?: number; period?: { from: string; to: string } }
 type Then = { who: string; brief: string; after: string }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
 const unnamed = (m: TeamMember): boolean => !m.botId && !m.friend && !m.own
-const isPart = (m: TeamMember, part: Part): boolean => part.who ? !!m.botId && m.role === part.who : unnamed(m) && !!part.covers && fold(m.title ?? '') === fold(part.covers)
+const isPart = (m: TeamMember, part: Part): boolean => part.who ? !!m.botId && m.role === part.who : unnamed(m) && m.self === part.self && !!part.covers && fold(m.title ?? '') === fold(part.covers)
 const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part.covers }
 const helperless = (who: string): string => fold(who) === UNNAMED ? '' : who
 const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
-const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate; a new name makes one. Empty: helper.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Leave out unless the ask lacks it.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True to make or change a file or act on a page.' } } } } as const
+const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate; a new name, after its work, makes one: one per bot asked for. Empty: helper.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Leave out unless the ask lacks it.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'To make or change a file or act on a page.' } } } } as const
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return sayFirst({
@@ -303,7 +303,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
     description: 'A teammate\'s work is theirs: hand an ask\'s parts to teammates or helpers side by side, faster than you. then hands a part\'s result to another teammate. One merged result comes here.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: host.members ? ['allWord', 'each', 'ask'] : ['ask', 'parts'],
-      properties: { ...(host.members ? { allWord: { type: 'string', description: 'The word in their message that gives every member the same work, one meaning each, everyone or one per person, copied as they wrote it, untranslated. Empty when it names who does what, or has no such word.' }, each: { type: 'string', description: 'With allWord: what one member does, in a few words, and no parts, no then. Else empty.' } } : {}), ask: { type: 'string', description: 'What was asked: count, period, every constraint, in their words.' }, separate: { type: 'boolean', description: 'True: not part of the job open here, its own job and result. Else it joins.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part; default first.' } } } },
+      properties: { ...(host.members ? { allWord: { type: 'string', description: 'The word in their message that gives every member the same work, one meaning each, everyone or one per person, copied as they wrote it, untranslated. Empty when it names who does what, or has no such word.' }, each: { type: 'string', description: 'With allWord: what one member does, in a few words, and no parts, no then. Else empty.' } } : {}), ask: { type: 'string', description: 'What was asked: count, period, every constraint, in their words.' }, separate: { type: 'boolean', description: 'True: its own job and result. Else it joins the one open here.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part; default first.' } } } },
     },
     async run(args) {
       const word = said(args['allWord'], 60), each = host.members && word && host.said?.().includes(word) ? said(args['each'], COVERS_CHARS) : ''
@@ -340,7 +340,7 @@ interface AssignPlan {
   staff: Map<string, Bot>; added: { addedToTeam?: string[] }; wanted: Wanted[]; ids: string[] | undefined; notes: Part[]; full: string[]; twice: Twice[]
   taskId?: string; lead?: { id: string; name: string }; rebriefed: TeamMember[]
 }
-type Wanted = { bot?: Bot; brief: string; covers?: string; make: boolean; want?: number; period?: { from: string; to: string }; then?: NonNullable<TeamMember['then']>; givenBy?: TeamMember['givenBy'] }
+type Wanted = { bot?: Bot; self?: string; brief: string; covers?: string; make: boolean; want?: number; period?: { from: string; to: string }; then?: NonNullable<TeamMember['then']>; givenBy?: TeamMember['givenBy'] }
 type Twice = { who?: string; part?: string; reason: string; owner?: string; madeFor?: string }
 type Held = { who: string; covers: string; brief: string; owner: string }
 const SAME_PART = 'same-part'
@@ -351,13 +351,13 @@ type Work = Pick<Held, 'covers' | 'brief'> & { who?: string }
 const twoBots = (a: Work, b: Work): boolean => !!(a.who && b.who && fold(a.who) !== fold(b.who))
 export const sameWork = (a: Work, b: Work): boolean => !!a.covers && fold(a.covers) === fold(b.covers) || fold(a.brief) === fold(b.brief) && !twoBots(a, b)
 function doubled(held: Held[], rows: readonly Part[], lead: string): Map<Part, Twice> {
-  const twice = new Map<Part, Twice>(), open = [...held]
-  const askedOfEach = (part: Part): boolean => new Set(rows.filter(one => one.who && sameWork(one, part)).map(one => fold(one.who))).size > 1
-  const apart = (one: Held, part: Part): boolean => twoBots(one, part) || fold(one.who) !== fold(part.who) && askedOfEach(part)
+  const twice = new Map<Part, Twice>(), open = [...held], named = (part: Part): Part => ({ ...part, who: part.who || part.self || '' })
+  const askedOfEach = (part: Part): boolean => new Set(rows.map(named).filter(one => one.who && sameWork(one, part)).map(one => fold(one.who))).size > 1
+  const apart = (one: Held, part: Part): boolean => twoBots(one, named(part)) || fold(one.who) !== fold(named(part).who) && askedOfEach(part)
   for (const part of rows) {
-    const same = held.find(one => sameWork(one, part) && (open.includes(one) || !apart(one, part))), theirs = part.who ? held.find(one => one.who === part.who) : undefined, hit = same ?? theirs
+    const same = held.find(one => sameWork(one, named(part)) && (open.includes(one) || !apart(one, part))), theirs = part.who ? held.find(one => one.who === part.who) : undefined, hit = same ?? theirs
     if (hit) twice.set(part, { ...(part.who ? { who: part.who } : {}), part: partWords(part), reason: same ? SAME_PART : HAS_PART, owner: hit.owner })
-    else held.push({ who: part.who, covers: part.covers, brief: part.brief, owner: part.who || lead })
+    else held.push({ who: named(part).who, covers: part.covers, brief: part.brief, owner: part.who || lead })
   }
   return twice
 }
@@ -393,8 +393,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const active = await loadBots(paths), gone = await loadArchivedBots(paths), me = active.find(bot => bot.id === host.self)?.name.trim() ?? ''
   const refusals: { who: string; reason: string }[] = then && [me, UNNAMED].includes(helperless(then.who) || UNNAMED) ? [{ who: then.who, reason: 'the-one-result' }] : []
   if (refusals.length) then = undefined
-  const mine = (words: string): string => words.includes(me) ? words : `${me}: ${words}`
-  if (parts.some(part => part.who !== me && !part.note)) parts = parts.map(part => part.who === me && !part.note ? { ...part, who: '', covers: mine(partWords(part)), brief: mine(part.brief) } : part)
+  if (parts.some(part => part.who !== me && !part.note)) parts = parts.map(part => part.who === me && !part.note ? { ...part, who: '', self: me } : part)
   if (then && !then.after && !parts.some(part => part.who)) return nothing('then-needs-after')
   const staff = new Map(teammates(active, host.self).map(bot => [bot.name.trim(), bot]))
   const noted = parts.filter(part => part.note && part.who)
@@ -435,7 +434,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const ids = wanted.map(one => {
       const voice = one.bot && voiceOf(one.bot)
       return createMember(task, null, {
-        role: one.bot?.name ?? UNNAMED, brief: one.brief, ...(one.bot ? { botId: one.bot.id, peer: { inbox: '' } } : {}), ...(voice ? { voice } : {}), title: partWords(one),
+        role: one.bot?.name ?? UNNAMED, brief: one.brief, ...(one.self ? { self: one.self } : {}), ...(one.bot ? { botId: one.bot.id, peer: { inbox: '' } } : {}), ...(voice ? { voice } : {}), title: partWords(one),
         ...(one.make ? { make: true as const } : { lookup: true as const }),
         ...(one.want ? { want: one.want } : {}), ...(one.period ? { period: one.period } : {}),
         background: true as const, ...(job?.askedAt ? { askedAt: job.askedAt } : {}), ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),
@@ -454,7 +453,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const lead = active.find(bot => bot.id === task.botId)?.name.trim() || task.botId, owner = (m: TeamMember): string => m.botId || m.friend ? m.role : lead
     const open = (task.team?.members ?? []).filter(m => jobPart(m) && memberOpen(m) && !taken.includes(m))
     const asked = parts.filter(part => !pairs.some(pair => pair.part === part)), theirs = asked.filter(part => answering.has(part.who)), misfits = asked.filter(part => !theirs.includes(part) && elsewhere(part.who, rootOf(task)))
-    const twice = doubled(open.map(m => { const swapped = pairs.find(pair => pair.m === m)?.part; return { who: m.botId ? m.role : '', covers: swapped ? swapped.covers : m.title ?? '', brief: swapped?.brief ?? m.brief, owner: owner(m) } }), asked.filter(part => !misfits.includes(part) && !theirs.includes(part)), lead)
+    const twice = doubled(open.map(m => { const swapped = pairs.find(pair => pair.m === m)?.part; return { who: m.botId ? m.role : m.self ?? '', covers: swapped ? swapped.covers : m.title ?? '', brief: swapped?.brief ?? m.brief, owner: owner(m) } }), asked.filter(part => !misfits.includes(part) && !theirs.includes(part)), lead)
     for (const part of theirs) twice.set(part, { who: part.who, part: partWords(part), reason: ANSWERS_ITSELF })
     for (const part of misfits) twice.set(part, { who: part.who, part: partWords(part), reason: MADE_FOR_OTHER, madeFor: staff.get(part.who)!.madeFor!.covers })
     const barred = [...twice].find(([part]) => swap.includes(part))?.[1]
@@ -553,7 +552,7 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
   if (!ids) return JSON.stringify({ started: [], ...added, ...handsOver, notStarted: wanted.map(one => one.bot?.name ?? partWords(one)), reason: JOB_ENDED })
   if (started.length) await on.later(started.map(index => ids[index]!))
   return JSON.stringify({
-    started: started.map(index => wanted[index]!).map(one => ({ ...(one.bot ? { who: one.bot.name } : {}), part: partWords(one), ...(one.then ? { thenTo: one.then.who } : {}), ...(handedFrom(one.brief) ? { from: handedFrom(one.brief)!.from } : {}) })),
+    started: started.map(index => wanted[index]!).map(one => ({ ...(one.bot ? { who: one.bot.name } : one.self ? { who: one.self } : {}), part: partWords(one), ...(one.then ? { thenTo: one.then.who } : {}), ...(handedFrom(one.brief) ? { from: handedFrom(one.brief)!.from } : {}) })),
     ...added,
     ...handsOver,
     ...(taken.length ? { takenOff: taken.map(m => m.title || partName(m)) } : {}),

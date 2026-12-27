@@ -138,3 +138,17 @@ test('a bot\'s own part marks only the room it was asked in as working, with the
   await updateTask(paths, task.id, one => { one.team!.members[0]!.told = true })
   expect(roomJobs(await listTasks(paths), maker.id).jobs[0]!.parts[0]).toMatchObject({ state: 'done' })
 })
+
+test('the asked bot\'s own share beside its teammates\' runs under that bot\'s name, never as a numbered helper', async () => {
+  const paths = await initVault(await tmpVaultRoot('room-jobs-share'), { git: false })
+  const asked = await createBot(paths, { name: '새순' }), mate = await createBot(paths, { name: '하람' })
+  const task = await createTask(paths, '화분 하나씩', asked.id)
+  const share = { parentId: null, depth: 1, title: '화분 하나', brief: '화분 하나', background: true as const, state: 'working' as const, hiredAt: task.createdAt }
+  await updateTask(paths, task.id, one => {
+    one.state = 'waiting'; one.awaitingEmployees = true
+    one.team = { members: [{ ...share, id: 'm1', role: UNNAMED, self: '새순', sessionKey: 's1' }, { ...share, id: 'm2', role: '하람', botId: mate.id, sessionKey: 's2' }], hires: 2, maxHires: 6, maxDepth: 2, big: false }
+  })
+  const parts = roomJobs(await listTasks(paths), asked.id).jobs[0]!.parts
+  expect(parts.map(part => part.receiver)).toEqual([{ id: asked.id, name: '새순' }, { id: mate.id, name: '하람' }])
+  expect(parts.some(part => part.helper)).toBe(false)
+})

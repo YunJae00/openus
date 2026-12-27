@@ -2,7 +2,7 @@ import { contextExcerpt } from './context-excerpt.js'
 import type { DelegatedTask } from './delegated-tasks.js'
 import { jobParts } from './job-ledger.js'
 
-export interface JobChange { off: string[]; swap: { part: string; to: string }[]; condition: string }
+export interface JobChange { off: string[]; swap: { part: string; to: string }[]; add: { who: string; covers: string }[]; condition: string }
 interface JobSaid { message: string; before?: string; language: string }
 
 const WORDS = 300
@@ -15,10 +15,11 @@ const words = (value: unknown): string => typeof value === 'string' ? value.trim
 export function jobChangeSchema(job: DelegatedTask): object {
   const part = { type: 'string', enum: [...partsByName(job).keys()] }
   return {
-    type: 'object', additionalProperties: false, required: ['off', 'swap', 'condition'],
+    type: 'object', additionalProperties: false, required: ['off', 'swap', 'add', 'condition'],
     properties: {
       off: { type: 'array', items: part },
       swap: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['part', 'to'], properties: { part, to: text } } },
+      add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'covers'], properties: { name: text, covers: text } } },
       condition: { type: ['string', 'null'] },
     },
   }
@@ -34,18 +35,26 @@ export function jobChangePrompt(job: DelegatedTask, { message, before, language 
     `Their message: ${contextExcerpt(message, WORDS * 2)}`,
     'off: parts they no longer want, with nothing in their place.',
     'swap: a part they want replaced by something else, and to: what takes its place.',
+    `add: one more item of the very kind the parts are about, wanted beside them for this job's one result: its name and what it covers, in ${language}, worded like the parts' own.`,
     `condition: something new that every part has to keep to from now on, such as a limit or a wish, as one line in ${language}; null when there is none.`,
-    'A question, thanks, a complaint, small talk, other work or something to add changes none of these: leave them empty.',
+    'A question, thanks, a complaint, small talk or work of another kind changes none of these: leave them empty.',
   ].join('\n')
 }
 
 export function readJobChange(raw: unknown, job: DelegatedTask): JobChange {
   const said = record(raw), parts = partsByName(job), idOf = (name: unknown): string => typeof name === 'string' && parts.get(name)?.id || ''
   const swap = list(said['swap']).map(record).map(row => ({ part: idOf(row['part']), to: words(row['to']) })).filter(row => row.part && row.to)
-  return { off: [...new Set(list(said['off']).map(idOf))].filter(id => id && !swap.some(row => row.part === id)), swap, condition: words(said['condition']) }
+  return { off: [...new Set(list(said['off']).map(idOf))].filter(id => id && !swap.some(row => row.part === id)), swap, add: list(said['add']).map(record).map(row => ({ who: words(row['name']), covers: words(row['covers']) })).filter(row => row.covers), condition: words(said['condition']) }
 }
 
-export const jobChangeCalls = ({ off, swap, condition }: JobChange, changed: boolean): Record<string, unknown>[] => [
-  ...off.map(part => ({ off: part })),
-  ...changed ? [] : [...swap.map(({ part, to }) => ({ job: part, replace: [{ covers: to, brief: to }] })), ...(condition ? [{ tell: condition }] : [])],
-]
+export function jobChangeCalls({ off, swap, add, condition }: JobChange, changed: boolean, job: DelegatedTask): Record<string, unknown>[] {
+  const bots = jobParts(job).every(m => m.botId)
+  return [
+    ...off.map(part => ({ off: part })),
+    ...changed ? [] : [
+      ...swap.map(({ part, to }) => ({ job: part, replace: [{ covers: to, brief: to }] })),
+      ...(add.length ? [{ add: add.map(({ who, covers }) => ({ who: bots ? who : '', covers })) }] : []),
+      ...(condition ? [{ tell: condition }] : []),
+    ],
+  ]
+}

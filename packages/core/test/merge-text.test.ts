@@ -17,10 +17,11 @@ const host = {} as Parameters<typeof assignTool>[1]
 const SCHEDULE = { list: async () => [], add: async () => { throw new Error('unused') }, remove: async () => false, change: async () => false }
 
 describe('the merge turn and the team tools: one result text in both merge turns, facts in the hand-back, final descriptions', () => {
-  it('every turn the app starts by itself tells the lead, right under its instruction, to reply in the language the person writes in, not the note\'s', () => {
+  it('every turn the app starts by itself tells the lead, right under its instruction and the row names of a result, to reply in the language the person writes in, not the note\'s', () => {
     for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) for (const detail of ['', 'They approved the second press.']) {
       const lines = continuationPrompt(task, reason, detail).split('\n')
-      expect(lines[1], reason).toBe(appTurn(task.goal))
+      expect(lines[1], reason).toBe(reason === 'report' ? 'Rows, each one\'s first cell as written here: 하람 (전시); 이든 (공연).' : appTurn(task.goal))
+      expect(lines[reason === 'report' ? 2 : 1], reason).toBe(appTurn(task.goal))
       expect(lines.filter(line => line === appTurn(task.goal)), reason).toHaveLength(1)
     }
     expect(appTurn(task.goal)).toBe('The app wrote this; write every sentence for the person in Korean, whatever language the results are in.')
@@ -43,7 +44,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
   it('the merge turn opens with the one constant, and its result card says each part\'s state plainly', () => {
     const inReport = continuationPrompt(task, 'report')
     expect(inReport.split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
-    expect(`${HANDED_BACK} ${RESULT_TABLE}`.length).toBe(349)
+    expect(`${HANDED_BACK} ${RESULT_TABLE}`.length).toBe(326)
     expect(HANDED_BACK).toContain('not how it was made. Send it as one message with no blank line: the answer first')
     expect(inReport.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하람 (전시) [done]:', '- 이든 (공연) [still working]'])
     const failed = continuationPrompt({ ...task, team: { ...task.team!, members: [part('m3', '소라', { title: '축제', state: 'failed', result: 'Failed: it ended without an answer.' })] } }, 'report')
@@ -60,12 +61,12 @@ describe('the merge turn and the team tools: one result text in both merge turns
     const args = assign.argsSchema as { properties: { ask: { description: string }; parts: { items: { properties: Record<string, { description: string }> } }; then: { properties: { after: { description: string } } } } }
     expect([args.properties.ask.description, ...['who', 'covers', 'brief', 'want', 'period', 'make'].map(name => args.properties.parts.items.properties[name]!.description), args.properties.then.properties.after.description]).toEqual([
       'What was asked: count, period, every constraint, in their words.',
-      'A teammate; a new name makes one. Empty: helper.',
+      'A teammate; a new name, after its work, makes one: one per bot asked for. Empty: helper.',
       'A few words.',
       'Leave out unless the ask lacks it.',
       'The count, when it counts.',
       'Only dated news and events, YYYY-MM-DD.',
-      'True to make or change a file or act on a page.',
+      'To make or change a file or act on a page.',
       'Whose part; default first.',
     ])
   })
