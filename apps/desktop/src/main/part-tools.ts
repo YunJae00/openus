@@ -1,19 +1,20 @@
-import { HAND_BACK_MS, LATE_CEILING_MS, TEAM_ANSWER_MS, checkedSearch, handBackTool, handedText, keepNames, keepSources, loadBots, LOOKUP_TOOLS, memberTask, peerPersona, skipWalls, teammateOf, withNotes, wordsBack, type AgentTool, type HandBack, type Persona, type VaultPaths } from 'core'
+import { HAND_BACK_MS, LATE_CEILING_MS, TEAM_ANSWER_MS, checkedSearch, handBackTool, handedText, keepNames, keepSources, loadBots, LOOKUP_TOOLS, memberTask, peerPersona, skipWalls, teammateOf, withNotes, wordsBack, type AgentTool, type AgentToolContext, type HandBack, type Persona, type VaultPaths } from 'core'
 import type { PeerTurn } from './task-runner.js'
 import { roleMenu } from './tool-kit.js'
 
 export interface PartClock { searchDue(): number; read(): void }
 
-export function partTools(menu: readonly AgentTool[], brief: () => string, clock: PartClock, sources: Set<string>, titles: Map<string, string>): AgentTool[] {
+export function partTools(menu: readonly AgentTool[], brief: () => string, clock: PartClock, sources: Set<string>, titles: Map<string, string>, lookup = true): AgentTool[] {
   const open = menu.find(tool => tool.name === 'open_page')
   const opener = open && keepSources(skipWalls(open), sources, titles)
   const opened: string[] = []
   const judged = (tool: AgentTool): AgentTool => tool.name === 'search_web' ? checkedSearch(tool, {
     ask: brief, due: clock.searchDue,
-    ...(opener ? { pages: { read: (url: string, signal?: AbortSignal) => opener.run({ url }, { task: brief(), ...(signal ? { signal } : {}) }), got: lines => { opened.push(...lines) } } } : {}),
+    ...(opener ? { pages: { read: (url: string, signal?: AbortSignal) => opener.run({ url }, { task: brief(), reading: brief(), ...(signal ? { signal } : {}) }), got: lines => { opened.push(...lines) } } } : {}),
   }) : tool
   const timed = async <T>(work: Promise<T>): Promise<T> => { try { return await work } finally { clock.read() } }
-  return menu.map(tool => { const kept = withNotes(keepSources(skipWalls(judged(tool)), sources, titles), () => opened.splice(0)); return { ...kept, run: (args, context) => timed(kept.run(args, context)), ...(kept.runRich ? { runRich: (args, context) => timed(kept.runRich!(args, context)) } : {}) } })
+  const own = (context: AgentToolContext): AgentToolContext => lookup ? { ...context, reading: brief() } : context
+  return menu.map(tool => { const kept = withNotes(keepSources(skipWalls(judged(tool)), sources, titles), () => opened.splice(0)); return { ...kept, run: (args, context) => timed(kept.run(args, own(context))), ...(kept.runRich ? { runRich: (args, context) => timed(kept.runRich!(args, own(context))) } : {}) } })
 }
 
 export const REPORT_ROUND_MS = 6_000
@@ -49,7 +50,7 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
   arm(windowMs + LATE_CEILING_MS * scale)
   const left = (): number => Math.min(finish.left(), due - Date.now()) / scale
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
-  const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => peer.part.brief, { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles)
+  const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => peer.part.brief, { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles, !!peer.part.lookup)
   const handBack = handBackTool(peer.part, left, (back, done, wrote) => { if (back) given = back; if (done) { ready = back; words = wrote ?? ''; round.abort() } }, names, () => finish.now.aborted, titles)
   return {
     tools: [...own.map(tool => withNotes(keepNames(reads.find(one => one.name === tool.name) ?? tool, names), notes)), ...asking, handBack],

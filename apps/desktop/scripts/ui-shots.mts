@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { appendBotTurn, createBot, createTask, initVault, keepFriend, loadBots, ownerCard, PERSON_MEMORY, recordFacts, resetBotsToV2, shareItem, updateTask, type VaultPaths } from 'core'
+import { appendBotTurn, changeRooms, createBot, createTask, initVault, keepFriend, loadBots, newRoom, ownerCard, PERSON_MEMORY, recordFacts, resetBotsToV2, shareItem, updateTask, type VaultPaths } from 'core'
 import { updateBot } from 'core/src/bots'
 import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
@@ -125,6 +125,27 @@ async function roomShots(): Promise<void> {
   ])
   await composer.getByTestId('chat-file-card').nth(1).waitFor()
   await shoot(composer, 'composer-attachments')
+}
+
+async function groupShots(): Promise<void> {
+  const { paths, launch } = await scratch()
+  const bots = [await createBot(paths, { name: '하루', purpose: '' }), await createBot(paths, { name: '유리', purpose: '' }), await createBot(paths, { name: '노을', purpose: '' })]
+  const made = await changeRooms(paths, (rooms, all) => { const one = newRoom(bots.map(bot => bot.id), all); rooms.push(one); return one })
+  if (!made.ok) throw new Error('the group room was not made')
+  let at = Date.now() - 20 * 60_000
+  const say = (turn: Turn, by?: number) => appendBotTurn(paths, made.value.id, { ...turn, ...(by === undefined ? {} : { by: { id: bots[by]!.id, name: bots[by]!.name } }), at: new Date(at += 5_000).toISOString() })
+  await say({ role: 'user', text: '2월에 갈 만한 도시 세 곳 비교해줘' })
+  await say({ role: 'assistant', text: '세 도시를 나눠서 볼게요.' }, 0)
+  await say({ role: 'assistant', text: '따뜻하기는 다낭이 제일이고, 짧게 다녀오기는 후쿠오카가 좋아요.\n\n| 도시 | 2월 기온 | 항공권 | 추천 활동 | 주의할 점 |\n| --- | --- | --- | --- | --- |\n| 후쿠오카 (하루) | 4~11°C | 18만 원대 | 온천 마을 유후인까지 하루 다녀오고 저녁에는 포장마차 거리 산책 | 비가 잦아서 접는 우산이 있어야 해요 |\n| 다낭 (유리) | 20~25°C | 32만 원대 | 미케 해변과 바나힐을 이틀에 나눠 보기 | 설 연휴에는 문을 닫는 가게가 많아요 |\n| 타이베이 (노을) | 14~19°C | 24만 원대 | 등불 축제와 지우펀 야경 | 축제 주말에는 숙소 값이 두 배까지 올라요 |\n\n출발 날짜가 정해지면 표부터 잡는 게 좋아요.' }, 0)
+  await say({ role: 'user', text: '좋네 고마워' })
+  await say({ role: 'assistant', text: '즐거운 여행 되세요.' }, 1)
+  await launch()
+  const page = await roomWindow(app, made.value.id)
+  await page.locator('#boot').waitFor({ state: 'detached' })
+  await page.locator('.answer-table').scrollIntoViewIfNeeded()
+  await shoot(page, 'group-table')
+  await page.getByTestId('bots-input').fill('다낭으로 하자')
+  await shoot(page, 'group-room')
 }
 
 async function mainShots(): Promise<void> {
@@ -503,6 +524,8 @@ try {
   if (only === 'queue') await queueShots()
   if (only === 'presence') await presenceShots()
   if (!only || only === 'rooms') await roomShots()
+  if (!only) await app!.close()
+  if (!only || only === 'group') await groupShots()
   if (!only) await app!.close()
   if (!only || only === 'main') await mainShots()
   if (!only) await app!.close()

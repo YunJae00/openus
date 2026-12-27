@@ -7,9 +7,9 @@ export function countedCourier(lane: string, courier: WebCourier): WebCourier {
   reads.set(lane, count)
   return {
     ...courier,
-    async fetchPage(url, signal) {
+    async fetchPage(url, signal, words) {
       count.tried++
-      try { return await courier.fetchPage(url, signal) } catch (error) {
+      try { return await courier.fetchPage(url, signal, words) } catch (error) {
         if (signal?.aborted) count.tried--
         else { count.failed++; count.last = error instanceof Error ? error.message : String(error) }
         throw error

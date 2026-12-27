@@ -195,7 +195,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
     followRedirect(url, signal) {
       return deps.network.follow(url, signal)
     },
-    async fetchPage(url, signal) {
+    async fetchPage(url, signal, words) {
       await aside(signal)
       const asked = performance.now()
       return readOnLane(lane, signal, async (tab, visible) => {
@@ -214,11 +214,11 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       if (download || response && !/html|xml|text\/plain/i.test(response.headers()['content-type'] ?? 'html')) return fetchPlainPage(url, signal, deps.network.fetch)
       const status = response?.status() ?? 0
       const loaded = performance.now()
-      const result = await withAbort(readWhenReady(page, reading => readPage(page, reading), signal), signal)
+      const result = await withAbort(readWhenReady(page, reading => readPage(page, reading, words || !visible), signal), signal)
       const read = performance.now()
       if (started - queued >= NEW_PAGE_MS || read - asked > SLOW_OPEN_MS) flog('browser', `${read - asked > SLOW_OPEN_MS ? 'slow open' : 'open'} ${new URL(url).host}: waited ${Math.round(queued - asked)}ms, page ${Math.round(started - queued)}ms, loaded ${Math.round(loaded - started)}ms, read ${Math.round(read - loaded)}ms`)
       armIdleClose()
-      const reading = visible ? markReading(result) : { ...result, controls: [] }
+      const reading = visible ? markReading(result) : result
       return { ...reading, requestedUrl: url, ...(status >= 400 ? { status } : {}) }
       })
     },

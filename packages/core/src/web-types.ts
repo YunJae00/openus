@@ -27,7 +27,7 @@ export interface PageMove {
 }
 
 export interface WebCourier {
-  fetchPage(url: string, signal?: AbortSignal): Promise<WebPage>
+  fetchPage(url: string, signal?: AbortSignal, words?: boolean): Promise<WebPage>
   readOpen?(signal?: AbortSignal): Promise<WebPage>
   followRedirect?(url: string, signal?: AbortSignal): Promise<string | null>
   typeInto?(field: string, text: string, signal?: AbortSignal): Promise<{ ok: boolean }>

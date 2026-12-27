@@ -45,7 +45,7 @@ export function avatarFace(avatar: unknown): { image: string; hue?: number } {
   return isAvatarImage(image) ? { image } : hue === undefined ? { image: MASCOT } : { image: MASCOT, hue }
 }
 
-export function Avatar({ name, seed, image, hue, size, state = 'idle', away }: { name: string; seed: string; image?: string | undefined; hue?: number | undefined; size: 12 | 20 | 28 | 40 | 72; state?: BotState | undefined; away?: boolean | undefined }) {
+export function Avatar({ name, seed, image, hue, size, state = 'idle', away }: { name: string; seed: string; image?: string | undefined; hue?: number | undefined; size: 20 | 28 | 40 | 72; state?: BotState | undefined; away?: boolean | undefined }) {
   const [failed, setFailed] = useState<string>()
   const [was, setWas] = useState({ state, moved: false })
   if (was.state !== state) setWas({ state, moved: true })

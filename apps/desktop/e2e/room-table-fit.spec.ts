@@ -57,7 +57,7 @@ const problems = (page: Page) => page.evaluate(PROSE_EM => {
   return issues
 }, 9)
 
-test('a table in an answer never splits a price, a date, a link or an address, keeps short cells on one line, gives a prose cell a readable width, and scrolls inside its own box instead of the card or the window, in a room\'s own window and beside the list', async () => {
+test('a table in an answer never splits a price, a date, a link or an address, keeps short cells on one line, gives a prose cell a readable width, and scrolls inside its own box instead of the card or the window, and in a narrow room gives each row as a block, in a room\'s own window and beside the list', async () => {
   test.setTimeout(240_000)
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'room-table-fit-')), userData = await mkdtemp(join(TMP, 'room-table-fit-user-'))
@@ -89,7 +89,10 @@ test('a table in an answer never splits a price, a date, a link or an address, k
       await expect.poll(() => problems(page), { message: `ROOM-TABLE-FIT ${width}`, timeout: 10_000 }).toEqual([])
     }
     await windowSize(app, page, 360, 700)
-    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.answer-table')].filter(box => box.scrollWidth > box.clientWidth).length), { message: 'wide tables scroll inside their own box at 360px' }).toBeGreaterThan(3)
+    const drawn = () => page.evaluate(() => [...document.querySelectorAll('.answer-table')].map(box => ({ stacked: getComputedStyle(box.querySelector('tr:last-child')!).display === 'flex', scrolls: box.scrollWidth > box.clientWidth, labels: [...box.querySelectorAll('tbody tr:first-child td')].slice(1).every(cell => getComputedStyle(cell, '::before').content.length > 2) })))
+    await expect.poll(async () => (await drawn()).slice(1), { message: 'at 360px each row of a table too wide for the bubble is a block with its own labels, and nothing scrolls sideways' }).toEqual(Array(6).fill({ stacked: true, scrolls: false, labels: true }))
+    await windowSize(app, page, 1040, 700)
+    await expect.poll(async () => (await drawn()).filter(one => one.stacked).length, { message: 'a wide window keeps the table' }).toBe(0)
     await page.evaluate(() => document.fonts.ready)
     expect(await page.evaluate(() => document.fonts.check('15px "Pretendard Variable"'))).toBe(true)
     const family = (target: Page, selector: string) => target.evaluate(one => getComputedStyle(document.querySelector(one)!).fontFamily, selector)

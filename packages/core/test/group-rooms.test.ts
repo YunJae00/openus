@@ -128,6 +128,11 @@ test('the room note gives a speaker its identity only: who is there and that it 
   for (const note of [group, guest]) expect(note).not.toMatch(/assign|steer|ask_/)
   expect(group).toContain('Say you will do work only when a tool call of this turn starts it.')
   expect(guest).toContain('answer this message as yourself, for your own part.')
+  const open = 'When this message names nothing to find or make and leaves open what to do, your whole reply is an idea you picked yourself'
+  expect(group.split('\n').at(-1)).toContain(open)
+  expect(roomNote((await roomView(paths, made.ok ? made.value.id : ''))!, a.id, [{ name: '담', text: '산책이요.' }]).split('\n').at(-1), 'the rule stays last, after what was said').toContain(open)
+  expect(group).toMatch(/Call no tool for it, ask nothing/)
+  expect(guest).not.toContain(open)
 })
 
 test('the room note says the room\'s name only when the person gave one, names no job of the speaker, and tells a speaker which members still answer the same message', async () => {

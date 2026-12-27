@@ -182,7 +182,7 @@ export function rankLinks(
     .filter((word) => word.length > 1)
   const scored = resultLinks(links, from).map((link, order) => {
     const hay = `${link.text} ${link.url}`.toLowerCase()
-    const hits = words.filter((word) => (isLatin(word) ? hay.includes(word) : gluedWord(word, hay))).length
+    const hits = words.filter((word) => hasWord(word, hay)).length
     return { link, score: hits * 100 + Math.min(link.text.length, 60) - order / 100 }
   })
   return scored
@@ -196,6 +196,8 @@ function isLatin(word: string): boolean {
 }
 
 const STEM_MIN = 4
+
+export function hasWord(word: string, hay: string): boolean { return isLatin(word) ? hay.includes(word) : gluedWord(word, hay) }
 
 function gluedWord(word: string, hay: string): boolean {
   if (hay.includes(word)) return true

@@ -202,8 +202,9 @@ test('conversation footer controls align inside narrow composers without a model
       const centers = icons.map(box => box.top + box.height / 2)
       return {
         height: node.getBoundingClientRect().height,
-        inputBottom: node.querySelector('textarea')!.getBoundingClientRect().bottom,
-        footerTop: footer.top,
+        input: node.querySelector('textarea')!.getBoundingClientRect().toJSON() as DOMRect,
+        toolsRight: tools.getBoundingClientRect().right,
+        afterInput: Math.min(...buttons.slice(1).map(box => box.left)),
         buttons: buttons.map(box => box.height), icons: icons.map(box => [box.width, box.height]),
         iconButtons: [...tools.querySelectorAll(':scope > button')].map(button => button.getBoundingClientRect().width),
         centerSpread: Math.max(...centers) - Math.min(...centers),
@@ -213,8 +214,10 @@ test('conversation footer controls align inside narrow composers without a model
       }
     })
     const diagnostic = JSON.stringify({ width, ...geometry })
-    expect(geometry.height, diagnostic).toBeLessThanOrEqual(88)
-    expect(geometry.footerTop, diagnostic).toBeGreaterThanOrEqual(geometry.inputBottom - 1)
+    expect(geometry.height, diagnostic).toBeLessThanOrEqual(48)
+    expect(geometry.input.left, diagnostic).toBeGreaterThanOrEqual(geometry.toolsRight)
+    expect(geometry.input.right, diagnostic).toBeLessThanOrEqual(geometry.afterInput)
+    expect(geometry.input.width, diagnostic).toBeGreaterThanOrEqual(200)
     expect(geometry.buttons, diagnostic).toEqual(geometry.buttons.map(() => 32))
     expect(geometry.iconButtons, diagnostic).toEqual(geometry.iconButtons.map(() => 32))
     expect(geometry.icons.every(([w, h]) => w === h && w! >= 16 && w! <= 20), diagnostic).toBe(true)

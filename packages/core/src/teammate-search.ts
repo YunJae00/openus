@@ -1,13 +1,14 @@
 import type { AgentTool } from './agent-loop.js'
 import { askedCount, rankLinks } from './search-template.js'
 import { isSearchPage, rowsOf } from './team-hire-tools.js'
+import { READING_CAP } from './page-report.js'
 
 interface CheckedSearchOptions {
   ask(): string
   due(): number
   pages?: { read(url: string, signal?: AbortSignal): Promise<string>; got(lines: string[]): void }
 }
-const PAGE_CHARS = 1500, OPEN_AT_ONCE = 2, PAGE_MS = 5000
+const PAGE_CHARS = READING_CAP + 500, OPEN_AT_ONCE = 2, PAGE_MS = 5000
 const inPeriod = (out: string, rows: number): number => { const first = /^The first (\d+) are from the last /m.exec(out); return first ? Number(first[1]) : /^None is from the last /m.test(out) ? 0 : rows }
 const COUNTED_LINE = /^They asked for \d+: /
 export function checkedSearch(tool: AgentTool, by: CheckedSearchOptions): AgentTool {

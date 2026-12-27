@@ -617,7 +617,7 @@
       "hits": 5,
       "class": "parse",
       "against": [
-        "packages/core/src/bot-navigation-tools.ts#navigationTools(page.text.slice(0, RESULTS_PROSE_CAP))",
+        "packages/core/src/bot-navigation-tools.ts#navigationTools(context.reading ? passagesFor(page.text, query, RESULTS_PROSE_CAP).text : page.text.slice(0, RESULTS_PROSE_CAP))",
         "packages/core/src/search-template.ts#searchResults(date)",
         "packages/core/src/search-template.ts#searchResults(snippet)",
         "per",
@@ -903,7 +903,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/answer.ts": {
-      "prose": 559,
+      "prose": 577,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/app-reset.ts": {
@@ -1051,7 +1051,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/group-rooms.ts": {
-      "prose": 344,
+      "prose": 728,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-ledger.ts": {

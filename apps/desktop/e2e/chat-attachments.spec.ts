@@ -62,7 +62,7 @@ test('one-line composer keeps one keyboard-accessible add button whose menu offe
     expect(await page.getByTestId('bots-input').evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThan(60)
     await page.getByTestId('bots-input').fill('')
     expect(await page.locator('.chat-write').evaluate(node => node.getBoundingClientRect().height)).toBe(resting)
-    expect(resting).toBeLessThanOrEqual(88)
+    expect(resting).toBeLessThanOrEqual(48)
   }
   await page.setViewportSize({ width: 1280, height: 840 })
   await page.evaluate(async () => window.engram.settingsSet({ ...await window.engram.settingsGet(), theme: 'light' }))

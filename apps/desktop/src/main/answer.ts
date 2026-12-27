@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, openJobOf, endsWords, ENDS_WORDS, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { contextExcerpt, renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, openJobOf, endsWords, ENDS_WORDS, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -244,7 +244,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (rewriting) {
       rewrites++
       rewrote = true
-      return JSON.stringify({ unfinished: { reason: `your reply is not written in ${language}, the language of this room, so the person never saw it. Write the reply itself in ${language}, with no word about this note or an earlier reply; it is the only reply they see` } })
+      return JSON.stringify({ unfinished: { reason: `your reply is not written in ${language}, the language of this room, so the person never saw it. Write the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} itself in ${language}, with no word about this note or an earlier reply; it is the only reply they see` } })
     }
     if (!jobAsked || !handOver.jobAsWas() || handOver.unhanded()) return handOver.owed()
     jobAsked = false

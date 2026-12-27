@@ -56,16 +56,16 @@ interface Shown { room: string; row: ListRow; section?: ListSection }
 
 const SLOTS = 3
 
-export function GroupFace({ row, rows, size }: { row: ListRow; rows: ReadonlyMap<string, ListRow>; size: 20 | 40 }) {
+export function GroupFace({ row, rows }: { row: ListRow; rows: ReadonlyMap<string, ListRow> }) {
   const members = row.members ?? [], slots = Math.min(members.length, SLOTS)
-  const more = size === 40 && members.length > SLOTS ? members.length - SLOTS + 1 : 0
-  return <span className="list-stack" data-size={size} data-slots={slots} data-testid="list-stack">{members.slice(0, more ? SLOTS - 1 : SLOTS).map(id => { const one = rows.get(id); return <Avatar key={id} name={one?.name ?? ''} seed={id} {...avatarFace(one?.avatar)} size={size === 20 ? 12 : 20} state={one && botState(one)} /> })}{more > 0 && <span className="list-stack-more">+{more}</span>}</span>
+  const more = members.length > SLOTS ? members.length - SLOTS + 1 : 0
+  return <span className="list-stack" data-slots={slots} data-testid="list-stack">{members.slice(0, more ? SLOTS - 1 : SLOTS).map(id => { const one = rows.get(id); return <Avatar key={id} name={one?.name ?? ''} seed={id} {...avatarFace(one?.avatar)} size={20} state={one && botState(one)} /> })}{more > 0 && <span className="list-stack-more">+{more}</span>}</span>
 }
 
 function Faces({ row, avatars }: { row: ListRow; avatars: Map<string, ListRow> }) {
   const screens = useScreenLanes()
   if (row.kind !== 'group') return <><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} state={botState(row)} away={row.connected === false} />{row.kind === 'friend' && <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? 'list.online' : 'list.offline')} />}{row.kind === 'bot' && onScreen(screens, row.room) && <ScreenMark />}</>
-  return <GroupFace row={row} rows={avatars} size={40} />
+  return <GroupFace row={row} rows={avatars} />
 }
 
 function Row({ row, motion, query, selected, avatars, onPick, onDetach, onProfile, onSettled }: { row: ListRow; motion: Motion | undefined } & RowActions) {

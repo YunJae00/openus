@@ -18,6 +18,7 @@ export interface AgentToolContext {
   onObservedAfterAction?(): void
   onCommitted?(): void
   onSources?(names: string[]): void
+  reading?: string
   read?: string
   wrote?: string
   unattended?: true

@@ -1,7 +1,7 @@
 import type { AgentTool } from './agent-loop.js'
 import type { WebCourier } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
-import { pageReport } from './page-report.js'
+import { pageReport, readingReport } from './page-report.js'
 import { checkPage } from './work-evidence.js'
 import { pastWall, WALL_UNREAD, type SignIn } from './bot-page-tools.js'
 
@@ -52,8 +52,8 @@ export function browserReadBatch(courier: WebCourier, signIn?: SignIn, emit?: (m
       try {
         for (const request of requests) {
           context.signal?.throwIfAborted()
-          const first = await courier.fetchPage(request.url, context.signal)
-          const page = await pastWall(first, signIn, () => courier.fetchPage(request.url, context.signal), context)
+          const first = await courier.fetchPage(request.url, context.signal, !!context.reading)
+          const page = await pastWall(first, signIn, () => courier.fetchPage(request.url, context.signal, !!context.reading), context)
           context.signal?.throwIfAborted()
           if (!page) {
             reports.push({ url: first.url, ready: false, observation: WALL_UNREAD })
@@ -62,7 +62,7 @@ export function browserReadBatch(courier: WebCourier, signIn?: SignIn, emit?: (m
           const destinationMatches = normalizedUrl(page.url) === normalizedUrl(request.url) || page.requestedUrl === request.url
           const failed = !destinationMatches || page.dialog && !page.text.trim() || page.status && page.status >= 400 || page.faults?.length
           const ready = !failed && checkPage(page, { id: `page-${completed + 1}`, url: page.url, ready: request.ready }).status === 'passed'
-          reports.push({ url: page.url, ready, ...(page.status ? { status: page.status } : {}), observation: `${ready || failed ? '' : `${NOT_READY}\n\n`}${pageReport(page, 1, request.find)}` })
+          reports.push({ url: page.url, ready, ...(page.status ? { status: page.status } : {}), observation: `${ready || failed ? '' : `${NOT_READY}\n\n`}${context.reading && !request.find ? readingReport(page, context.reading) : pageReport(page, 1, request.find)}` })
           if (failed) {
             return `${completed ? '' : 'that did not work: '}${JSON.stringify({ summary: `Batch stopped: ${completed}/${requests.length} readiness checks passed. Inspect the failed page; do not repeat completed reads.`, completed, requested: requests.length, pages: reports })}`
           }

@@ -36,7 +36,6 @@ import { BotComposer } from '../components/BotComposer.js'
 import { BotEmpty } from '../components/BotEmpty.js'
 import { BotName } from '../components/BotName.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
-import { GroupFace } from '../list/ListWindow.js'
 import { ScreenMark } from '../components/ScreenMark.js'
 import { useScreenLanes } from '../lib/screenLanes.js'
 import { webPane } from '../lib/webPane.js'
@@ -47,7 +46,7 @@ import { botState, roomScreens } from '../../../shared/bot-state.js'
 import { rowLabel } from '../list/rowLine.js'
 import { ProfileSheet } from '../list/Sheets.js'
 
-function RoomHead({ row, mine, naming, children }: { row: ListRow | undefined; mine: ReadonlyMap<string, ListRow>; naming?: { id: string; name: string; taken: readonly string[]; onNamed(): void }; children?: ReactNode }) {
+function RoomHead({ row, faces, naming, children }: { row: ListRow | undefined; faces?: ReactNode; naming?: { id: string; name: string; taken: readonly string[]; onNamed(): void }; children?: ReactNode }) {
   const screens = useScreenLanes(), screen = !!row && screens.includes(botChannel(row.room))
   const [profile, setProfile] = useState(false)
   const Chip = row && row.kind !== 'group' ? 'button' : 'span'
@@ -55,7 +54,7 @@ function RoomHead({ row, mine, naming, children }: { row: ListRow | undefined; m
     {naming
       ? <BotName key={naming.id} id={naming.id} name={naming.name} taken={naming.taken} onNamed={naming.onNamed} />
       : <Chip className="room-chip" title={row?.kind === 'bot' ? rowLabel(row) : undefined} {...Chip === 'button' ? { type: 'button' as const, onClick: () => setProfile(true) } : {}}>
-        {row && <span className="room-face">{row.kind === 'group' ? <GroupFace row={row} rows={mine} size={20} /> : <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={botState(row)} away={row.connected === false} />}{row.kind === 'bot' && screen && <ScreenMark />}</span>}
+        {faces ?? (row && <span className="room-face"><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={botState(row)} away={row.connected === false} />{row.kind === 'bot' && screen && <ScreenMark />}</span>)}
         <strong>{row?.name ?? ''}</strong>
       </Chip>}
     {profile && row && <ProfileSheet row={row} onClose={() => setProfile(false)} onChat={() => setProfile(false)} />}
@@ -235,7 +234,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
     ? row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>
     : <><ReplyNotice room={room} messages={messages} bots={bots} self={self} lang={lang} /><MentionAway room={room} roster={roster} group={group} /><ChatNotice /></>
   return <>
-    <RoomHead row={row} mine={new Map((rows?.people[0]?.rows ?? []).map(one => [one.room, one]))} naming={bot && isUntitledBotName(bot.name.trim()) ? { id: bot.id, name: bot.name, taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() } : undefined}>{group && <MemberStrip room={room} seats={seats} bots={bots} rows={rows} onOpen={onOpen} screens={here} onWatch={one => { seat(one); webPane.open(one) }} />}{caps.panel && <WorkChip panel={panel} lang={lang} />}</RoomHead>
+    <RoomHead row={row} faces={group ? <MemberStrip room={room} seats={seats} bots={bots} rows={rows} onOpen={onOpen} screens={here} onWatch={one => { seat(one); webPane.open(one) }} /> : undefined} naming={bot && isUntitledBotName(bot.name.trim()) ? { id: bot.id, name: bot.name, taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() } : undefined}>{caps.panel && <WorkChip panel={panel} lang={lang} />}</RoomHead>
     <section className="room-body bots-main" ref={host} style={{ '--panel-width': `${panel.width}px` } as CSSProperties}>
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>

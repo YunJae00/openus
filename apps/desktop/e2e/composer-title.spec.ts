@@ -28,7 +28,7 @@ const css = (page: Page, selector: string, prop: string) => page.locator(selecto
 const box = (page: Page, selector: string) => page.locator(selector).first().evaluate(node => node.getBoundingClientRect().toJSON() as DOMRect)
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`bot composer box with its tool row, and one name chip in the header (${theme})`, async () => {
+  test(`bot composer box in one row that grows with its text, and one name chip in the header (${theme})`, async () => {
     await mkdir(TMP, { recursive: true })
     const vault = await mkdtemp(join(TMP, 'e2e-composer-title-vault-'))
     const profile = await mkdtemp(join(TMP, 'e2e-composer-title-profile-'))
@@ -66,9 +66,10 @@ for (const theme of ['light', 'dark'] as const) {
 
       await expect(page.locator(BOX)).toHaveCSS('border-top-left-radius', '22px')
       const resting = (await box(page, BOX)).height
-      expect(Math.abs(resting - 84)).toBeLessThanOrEqual(2)
-      const row = await page.locator(`${VIEW} .bots-write`).evaluate(node => { const [field, add, go] = ['textarea', '.chat-add-button', '.chat-send-btn'].map(one => node.querySelector(one)!.getBoundingClientRect()); return { below: add!.top >= field!.bottom && go!.top >= field!.bottom, level: Math.abs(add!.top - go!.top), apart: go!.left - add!.right } })
-      expect(row.below).toBe(true)
+      expect(Math.abs(resting - 46)).toBeLessThanOrEqual(2)
+      const row = await page.locator(`${VIEW} .bots-write`).evaluate(node => { const [field, add, go] = ['textarea', '.chat-add-button', '.chat-send-btn'].map(one => node.querySelector(one)!.getBoundingClientRect()); return { between: field!.left >= add!.right && field!.right <= go!.left, beside: Math.abs(field!.bottom - add!.bottom), level: Math.abs(add!.top - go!.top), apart: go!.left - add!.right } })
+      expect(row.between).toBe(true)
+      expect(row.beside).toBeLessThanOrEqual(1)
       expect(row.level).toBeLessThanOrEqual(1)
       expect(row.apart).toBeGreaterThan(200)
 

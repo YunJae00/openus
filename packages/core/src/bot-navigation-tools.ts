@@ -1,8 +1,8 @@
-import type { AgentTool } from './agent-loop.js'
+import type { AgentTool, AgentToolContext } from './agent-loop.js'
 import type { BotToolDeps } from './bot-tools.js'
 import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, inPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 import { namedTarget, resolveResultLinks } from './search-links.js'
-import { findOf, linkReport, pageReport, partOf, str } from './page-report.js'
+import { findOf, linkReport, pageReport, partOf, passagesFor, readingReport, str } from './page-report.js'
 import { pageTools, pastWall, readPastWall, WALL_UNREAD } from './bot-page-tools.js'
 import { browserReadBatch } from './browser-read-batch.js'
 import { measuredCourier } from './harness-metrics.js'
@@ -58,6 +58,14 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
   if (deps.courier) {
     const courier = measuredCourier(deps.courier, deps.onMetric)
     const batch = deps.batchReads !== false
+    const opening = new Map<string, ReturnType<typeof courier.fetchPage>>()
+    const openOnce = (url: string, context: AgentToolContext): ReturnType<typeof courier.fetchPage> => {
+      const words = !!context.reading, key = JSON.stringify([url, words]), held = opening.get(key)
+      if (held) return held.catch(() => courier.fetchPage(url, context.signal, words))
+      const work = courier.fetchPage(url, context.signal, words).finally(() => { opening.delete(key) })
+      opening.set(key, work)
+      return work
+    }
     if (batch) tools.push(browserReadBatch(courier, deps.signIn, deps.onMetric))
     tools.push(
       {
@@ -82,7 +90,8 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
               return `${local} could not be opened in the built-in browser (${err instanceof Error ? err.message.slice(0, 160) : String(err)}). Check the path; do not open it in another app or an external browser.`
             }
           }
-          const key = JSON.stringify([url, partOf(args), findOf(args)])
+          const near = args['part'] === undefined && !findOf(args) ? context.reading : undefined
+          const key = JSON.stringify([url, partOf(args), findOf(args), near])
           const held = read.get(key)
           if (held) {
             context.onObservedAfterAction?.()
@@ -95,18 +104,18 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             return `${host} did not answer twice just now — try another route first (another page of the site, its menus, another source); open it again after those, when it may answer`
           let page: Awaited<ReturnType<typeof courier.fetchPage>>
           try {
-            page = await courier.fetchPage(url, context.signal)
+            page = await openOnce(url, context)
           } catch (err) {
             if (!/timeout|timed out|net::|ERR_|ECONNRESET|socket hang up|profile|lock/i.test(String(err)) || context.signal?.aborted) throw err
             await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS))
             try {
-              page = await courier.fetchPage(url, context.signal)
+              page = await openOnce(url, context)
             } catch (again) {
               if (host) slow.add(host)
               throw new Error(`${host} did not answer in time (${again instanceof Error ? again.message.slice(0, 160) : String(again)}). It may be slow or busy: take another route to the same thing, or come back to it later in the turn.`)
             }
           }
-          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal), context)
+          const passed = await pastWall(page, deps.signIn, () => openOnce(url, context), context)
           if (!passed) return WALL_UNREAD
           page = passed
           if (deps.guided !== false && isFurniture(page)) {
@@ -117,7 +126,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
           const refused = page.status && page.status >= 400
             ? `${url} answered ${page.status}${page.status === 404 || page.status === 410 ? ' (no such page)' : ''}: this address does not hold what was asked. Reach the right page from the site's own menus or search rather than guessing another address.\n\n`
             : ''
-          const report = refused + pageReport(page, partOf(args), findOf(args))
+          const report = refused + (near ? readingReport(page, near) : pageReport(page, partOf(args), findOf(args)))
           if (!refused && page.text.trim() && !page.faults?.length && !findOf(args) && !(shape && isResultsPage(page.url, shape))) {
             context.onObservedAfterAction?.()
             read.set(key, report)
@@ -147,14 +156,14 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
           if (!url) return 'ASK: That saved search address no longer works — could you paste a fresh results page address?'
           let page: Awaited<ReturnType<typeof courier.fetchPage>>
           const wideUrl = period ? searchUrlFor(newsTemplate(general, 'year'), query) : null
-          const wide = async (): Promise<typeof page | null> => wideUrl && wideUrl !== url ? courier.fetchPage(wideUrl, context.signal).catch((err: unknown) => { if (context.signal?.aborted) throw err; return null }) : null
+          const wide = async (): Promise<typeof page | null> => wideUrl && wideUrl !== url ? courier.fetchPage(wideUrl, context.signal, true).catch((err: unknown) => { if (context.signal?.aborted) throw err; return null }) : null
           const count = askedCount(asked), together = !!period && count !== undefined
           let more: typeof page | null | undefined
-          try { page = await courier.fetchPage(url, context.signal); if (together && !page.wall) more = await wide() } catch (err) {
+          try { page = await courier.fetchPage(url, context.signal, true); if (together && !page.wall) more = await wide() } catch (err) {
             if (context.signal?.aborted) throw err
             return `the search for "${query}" did not run: the results page could not be loaded (${err instanceof Error ? err.message.slice(0, 200) : String(err)}). Nothing was searched, so this says nothing about what exists — search again once, or open a site that would hold it with open_page`
           }
-          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal), context)
+          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal, true), context)
           if (!passed) return WALL_UNREAD
           page = passed
           const at = page.url || url, now = new Date(), cap = news ? together ? NEWS_COUNTED_CAP : NEWS_CAP : RESULTS_CAP
@@ -192,7 +201,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
                   '',
                 ]
               : []),
-            period && fresh.length < listed.length ? '' : calendarDates(page.text.slice(0, RESULTS_PROSE_CAP), now, false, /[가-힣]/.test(query) || undefined),
+            period && fresh.length < listed.length ? '' : calendarDates(context.reading ? passagesFor(page.text, query, RESULTS_PROSE_CAP).text : page.text.slice(0, RESULTS_PROSE_CAP), now, false, /[가-힣]/.test(query) || undefined),
           ].join('\n')
         },
       },

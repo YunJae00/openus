@@ -75,19 +75,23 @@ const NUMERIC_CELL = /^[^\p{L}]*\d[^\p{L}]*\p{L}{0,3}$/u
 const COPIED_ICON = '<svg class="copied-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
 const COPY_ICON = '<svg class="copy-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
 const plainText = (html: string): string => html.replace(/<[^>]+>/g, '').replace(/&(?:amp|lt|gt|quot|#39);/g, 'x').trim()
+const STACK_EM = 18, CELL_PAD_EM = 1.8
+const wordsWide = (plain: string): number => [...plain].reduce((em, one) => em + (one.charCodeAt(0) > 0x2e7f ? 0.9 : 0.55), 0)
 const shortCell = (plain: string): boolean => plain.length <= SHORT_CELL || !/\s/.test(plain)
 
 function tableHtml(token: Tokens.Table, inline: (tokens: Tokens.TableCell['tokens']) => string): string {
-  const read = (row: Tokens.TableCell[]) => row.map(cell => { const html = inline(cell.tokens); return { html, plain: plainText(html), align: cell.align } })
+  const read = (row: Tokens.TableCell[]) => row.map(cell => { const html = inline(cell.tokens); return { html, plain: plainText(html), label: html.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;').trim(), align: cell.align } })
   const head = read(token.header), body = token.rows.map(read)
   const numeric = head.map((_, column) => {
     const filled = body.map(row => row[column]?.plain ?? '').filter(Boolean)
     return filled.length > 0 && filled.every(plain => NUMERIC_CELL.test(plain))
   })
+  const wide = head.map((one, column) => Math.max(...[one, ...body.map(row => row[column])].map(each => wordsWide(each?.plain ?? ''))) + CELL_PAD_EM)
+  const stacks = head.length > 2 && wide.reduce((sum, em) => sum + em, 0) > STACK_EM
   const cell = (tag: 'th' | 'td', one: ReturnType<typeof read>[number], column: number): string =>
-    `<${tag}${shortCell(one.plain) ? ' data-cell="short"' : ''}${one.align ? ` align="${one.align}"` : numeric[column] ? ' data-num="true"' : ''}>${one.html}</${tag}>`
+    `<${tag}${shortCell(one.plain) ? ' data-cell="short"' : ''}${one.align ? ` align="${one.align}"` : numeric[column] ? ' data-num="true"' : ''}${stacks && tag === 'td' && column && head[column]?.plain ? ` data-label="${head[column].label}"` : ''}>${one.html}</${tag}>`
   const row = (tag: 'th' | 'td', cells: ReturnType<typeof read>): string => `<tr>${cells.map((one, column) => cell(tag, one, column)).join('')}</tr>`
-  return `<div class="answer-table" tabindex="0"><table><thead>${row('th', head)}</thead><tbody>${body.map(cells => row('td', cells)).join('')}</tbody></table></div>`
+  return `<div class="answer-table"${stacks ? ' data-stack="true"' : ''} tabindex="0"><table><thead>${row('th', head)}</thead><tbody>${body.map(cells => row('td', cells)).join('')}</tbody></table></div>`
 }
 
 const FILE_LINK = /\[[^\]]*\]\((engram-artifact:[^)\s]+)\)/g

@@ -100,6 +100,8 @@ export function roomTurns<T extends BotTurn>(transcript: readonly T[], turn: str
 
 export const stillToAnswer = (items: readonly Pick<InboxItem, 'botId' | 'room' | 'kind' | 'state'>[], room: string, self: string): string[] => [...new Set(items.filter(item => item.room === room && item.kind === 'user' && item.state === 'queued' && item.botId !== self).map(item => item.botId))]
 
+const OPEN_MESSAGE = 'When this message names nothing to find or make and leaves open what to do, your whole reply is an idea you picked yourself: its first sentence already names one particular thing to do together now with its reason, then at most one more, ending on a statement. Call no tool for it, ask nothing, and write nothing about their message, yourself, this note, this room or what is missing.'
+
 export function roomNote(room: RoomView, speaker: string, said: readonly { name: string; text: string }[], addressed = false, next: readonly string[] = []): string {
   const others = room.members.filter(bot => bot.id !== speaker).map(bot => bot.name.trim()), me = room.members.find(bot => bot.id === speaker)?.name.trim()
   const after = room.members.filter(bot => next.includes(bot.id)).map(bot => bot.name.trim()), also = [...new Set([...said.map(one => one.name), ...after])].filter(name => name !== me)
@@ -108,7 +110,7 @@ export function roomNote(room: RoomView, speaker: string, said: readonly { name:
   const how = room.group
     ? `It is a chat room: answer the person's message itself, as yourself, in a short chat message. Say you will do work only when a tool call of this turn starts it. Never speak for another member. Write @ and a member's name only when the person asked for that member's answer: it makes that member reply, so never to greet, agree or hand a turn on.${whose}`
     : 'Everyone there reads your reply: answer this message as yourself, for your own part.'
-  return [`You are speaking in ${where}. ${how}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : []].join('\n')
+  return [`You are speaking in ${where}. ${how}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : [], ...room.group ? [OPEN_MESSAGE] : []].join('\n')
 }
 
 export function replyNote(target: Pick<BotTurn, 'role' | 'text' | 'by'>, self: string): string {

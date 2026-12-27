@@ -41,7 +41,7 @@
   --title-below: env(titlebar-area-height, 0px);
   --toolbar-height: 44px;
   --control: 32px;
-  --row-height: 60px;
+  --row-height: 56px;
   --chat-column: 760px;
   --bubble-max: 520px;
   --card-max: 640px;

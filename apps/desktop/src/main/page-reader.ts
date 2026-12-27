@@ -27,7 +27,7 @@ export const HAND_MARK = 'data-engram-hand'
 const FRAME_READ_MS = 12_000
 const SUBFRAME_READ_MS = 4_000
 
-export function readDocument(mark?: number): FrameReading {
+export function readDocument(mark?: number | 'words'): FrameReading {
   const roots: (Document | ShadowRoot)[] = [document]
   for (const root of roots) for (const el of Array.from(root.querySelectorAll('*'))) {
     el.removeAttribute('data-engram-hand')
@@ -128,6 +128,15 @@ export function readDocument(mark?: number): FrameReading {
     if (own.length >= LINKS_MAX) break
   }
   const links = [...own, ...chrome].slice(0, LINKS_MAX)
+  const hasPasswordField = Array.from(document.querySelectorAll('input[type="password"]')).some(el => {
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      if ((node as HTMLElement).hidden || node.getAttribute('aria-hidden') === 'true') return false
+      const style = getComputedStyle(node)
+      if (style.display === 'none' || style.visibility === 'hidden') return false
+    }
+    return true
+  })
+  if (mark === 'words') return { text, hidden: hidden.join('\n'), hasPasswordField, links, controls: [], dialog: '', faults: [] }
   const textOfIds = (ids: string | null): string =>
     (ids ?? '')
       .split(/\s+/)
@@ -294,14 +303,7 @@ export function readDocument(mark?: number): FrameReading {
   return {
     text: values.length ? `Current form values (read directly, including fields outside the viewport):\n${values.join('\n')}\n\n${text}` : text,
     hidden: hidden.join('\n'),
-    hasPasswordField: Array.from(document.querySelectorAll('input[type="password"]')).some(el => {
-      for (let node: Element | null = el; node; node = node.parentElement) {
-        if ((node as HTMLElement).hidden || node.getAttribute('aria-hidden') === 'true') return false
-        const style = getComputedStyle(node)
-        if (style.display === 'none' || style.visibility === 'hidden') return false
-      }
-      return true
-    }),
+    hasPasswordField,
     links,
     controls,
     dialog,
@@ -311,11 +313,11 @@ export function readDocument(mark?: number): FrameReading {
 
 const CONTEXT_REPLACED = /execution context was destroyed/i
 
-async function readFrame(frame: Frame, patience: number, again = true): Promise<FrameReading | null> {
+async function readFrame(frame: Frame, patience: number, words: boolean, again = true): Promise<FrameReading | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const reading = await Promise.race([
-      frame.evaluate(readDocument, undefined),
+      frame.evaluate(readDocument, words ? 'words' as const : undefined),
       new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('frame read timed out')), patience) }),
     ])
     if (!reading || typeof reading.text !== 'string' || typeof reading.hidden !== 'string' || typeof reading.dialog !== 'string' || typeof reading.hasPasswordField !== 'boolean'
@@ -323,7 +325,7 @@ async function readFrame(frame: Frame, patience: number, again = true): Promise<
       return null
     return reading
   } catch (error) {
-    return again && CONTEXT_REPLACED.test(String(error)) ? readFrame(frame, patience, false) : null
+    return again && CONTEXT_REPLACED.test(String(error)) ? readFrame(frame, patience, words, false) : null
   } finally {
     clearTimeout(timer)
   }
@@ -333,11 +335,11 @@ function frameName(frame: Frame): string {
   return frame.name() || frame.url().slice(0, 80)
 }
 
-export async function readFrames(page: Page, signal?: AbortSignal): Promise<PageReading> {
-  return readCurrent(page, signal, 0)
+export async function readFrames(page: Page, signal?: AbortSignal, words = false): Promise<PageReading> {
+  return readCurrent(page, signal, words, 0)
 }
 
-async function readCurrent(page: Page, signal: AbortSignal | undefined, pass: number): Promise<PageReading> {
+async function readCurrent(page: Page, signal: AbortSignal | undefined, words: boolean, pass: number): Promise<PageReading> {
   signal?.throwIfAborted()
   await page.waitForLoadState?.('domcontentloaded')?.catch(() => undefined)
   const observation = observationOf(page)
@@ -345,8 +347,8 @@ async function readCurrent(page: Page, signal: AbortSignal | undefined, pass: nu
   const frames = [page.mainFrame(), ...page.frames().filter((frame) => frame !== page.mainFrame())]
   const map = new Map<number, ControlPlace>()
   const whole: PageReading = { text: '', hidden: '', hasPasswordField: false, links: [], controls: [], lines: [], dialog: '', faults: [] }
-  await readClickListeners(page)
-  const readings = await Promise.all(frames.map(async (frame, at) => at === 0 ? readFrame(frame, FRAME_READ_MS) : await takesRoom(frame) ? readFrame(frame, SUBFRAME_READ_MS) : 'unseen' as const))
+  if (!words) await readClickListeners(page)
+  const readings = await Promise.all(frames.map(async (frame, at) => at === 0 ? readFrame(frame, FRAME_READ_MS, words) : await takesRoom(frame) ? readFrame(frame, SUBFRAME_READ_MS, words) : 'unseen' as const))
   signal?.throwIfAborted()
   for (const [at, frame] of frames.entries()) {
     const reading = readings[at]
@@ -377,7 +379,7 @@ async function readCurrent(page: Page, signal: AbortSignal | undefined, pass: nu
   observation.revision++
   if (observation.document !== document) {
     placed.delete(page)
-    if (pass < 1 && !signal?.aborted) return readCurrent(page, signal, pass + 1)
+    if (pass < 1 && !signal?.aborted) return readCurrent(page, signal, words, pass + 1)
     whole.faults.push('The page navigated during this reading; read it again before acting.')
     return whole
   }

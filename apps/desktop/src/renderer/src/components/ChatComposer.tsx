@@ -205,46 +205,6 @@ export const ChatComposer = memo(
         {notice}
         {attachments.length > 0 && <div className="chat-file-list" aria-label={t('composer.attachedFiles')}>{attachments.map(one => <ChatAttachment key={one.id} id={one.id} disabled={attaching || (busy && !canQueue) || disabled} onRemove={() => onAttachmentsChange?.(attachments.filter(file => file.id !== one.id))} />)}</div>}
         {refused && <p className="chat-attachment-error" role="alert" data-testid="composer-refused">{refused}</p>}
-        <div className="chat-input">
-        {chipped && <div ref={mirrorRef} className="chat-input-mirror" aria-hidden data-testid={testId ? `${testId}-chips` : undefined}><MentionText text={`${value} `} roster={roster} /></div>}
-        <textarea
-          ref={inputRef}
-          data-chips={chipped || undefined}
-          onScroll={event => { if (mirrorRef.current) mirrorRef.current.scrollTop = event.currentTarget.scrollTop }}
-          data-testid={testId}
-          autoFocus={autoFocus}
-          readOnly={readOnly}
-          rows={1}
-          spellCheck={false}
-          maxLength={onAttachmentsChange ? undefined : maxLength}
-          placeholder={placeholder}
-          value={value}
-          onChange={(event) => {
-            const next = event.target.value
-            setCaret(event.target.selectionStart); setShut(-1); setAt(0); onChange(next)
-            if (onAttachmentsChange && next.length > maxLength) void attachDraft(next)
-          }}
-          onSelect={(event) => {
-            const box = event.currentTarget, edge = box.selectionStart === box.selectionEnd ? mentionEdge(value, box.selectionStart, caret, handles) : box.selectionStart
-            if (edge !== box.selectionStart) box.setSelectionRange(edge, edge)
-            setCaret(edge)
-          }}
-          onKeyDown={onKeyDown}
-          onCompositionStart={ime.onCompositionStart}
-          onCompositionEnd={ime.onCompositionEnd}
-          aria-autocomplete={roster.length ? 'list' : undefined}
-          aria-controls={matches.length || none ? listId : undefined}
-          aria-activedescendant={matches.length ? optionId(chosen) : undefined}
-          onPaste={event => {
-            const files = Array.from(event.clipboardData.files)
-            const text = event.clipboardData.getData('text/plain')
-            if (!onAttachmentsChange || (!files.length && text.length < 2000 && text.split('\n').length < 20)) return
-            event.preventDefault()
-            event.stopPropagation()
-            void attach(files.length ? files : [new File([text], PASTED, { type: 'text/plain' })])
-          }}
-        />
-        </div>
         <div className="chat-write-footer">
           <div className="chat-write-tools">{onAttachmentsChange && <>
             <button type="button" className="chat-add-button" aria-label={t('composer.add')} title={t('composer.attachHint')} aria-haspopup="menu" aria-expanded={menu} data-testid={testId ? `${testId}-add` : undefined} disabled={attaching || (busy && !canQueue) || disabled} onClick={() => setMenu(open => !open)}><Plus size={18} aria-hidden /></button>
@@ -253,7 +213,48 @@ export const ChatComposer = memo(
               <button type="button" role="menuitem" data-testid="composer-add-photo" onClick={() => pickFiles(IMAGE_ACCEPT)}><Image size={16} aria-hidden />{t('composer.attachPhoto')}</button>
             </div>}
             <input ref={fileRef} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} data-testid={testId ? `${testId}-files` : undefined} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void attach(files) }} />
-          </>}{tools}</div>
+          </>}</div>
+          <div className="chat-input">
+          {chipped && <div ref={mirrorRef} className="chat-input-mirror" aria-hidden data-testid={testId ? `${testId}-chips` : undefined}><MentionText text={`${value} `} roster={roster} /></div>}
+          <textarea
+            ref={inputRef}
+            data-chips={chipped || undefined}
+            onScroll={event => { if (mirrorRef.current) mirrorRef.current.scrollTop = event.currentTarget.scrollTop }}
+            data-testid={testId}
+            autoFocus={autoFocus}
+            readOnly={readOnly}
+            rows={1}
+            spellCheck={false}
+            maxLength={onAttachmentsChange ? undefined : maxLength}
+            placeholder={placeholder}
+            value={value}
+            onChange={(event) => {
+              const next = event.target.value
+              setCaret(event.target.selectionStart); setShut(-1); setAt(0); onChange(next)
+              if (onAttachmentsChange && next.length > maxLength) void attachDraft(next)
+            }}
+            onSelect={(event) => {
+              const box = event.currentTarget, edge = box.selectionStart === box.selectionEnd ? mentionEdge(value, box.selectionStart, caret, handles) : box.selectionStart
+              if (edge !== box.selectionStart) box.setSelectionRange(edge, edge)
+              setCaret(edge)
+            }}
+            onKeyDown={onKeyDown}
+            onCompositionStart={ime.onCompositionStart}
+            onCompositionEnd={ime.onCompositionEnd}
+            aria-autocomplete={roster.length ? 'list' : undefined}
+            aria-controls={matches.length || none ? listId : undefined}
+            aria-activedescendant={matches.length ? optionId(chosen) : undefined}
+            onPaste={event => {
+              const files = Array.from(event.clipboardData.files)
+              const text = event.clipboardData.getData('text/plain')
+              if (!onAttachmentsChange || (!files.length && text.length < 2000 && text.split('\n').length < 20)) return
+              event.preventDefault()
+              event.stopPropagation()
+              void attach(files.length ? files : [new File([text], PASTED, { type: 'text/plain' })])
+            }}
+          />
+          </div>
+          {tools}
           {busy && <button type="button" className="chat-send-btn bubble-stop" data-testid={testId ? `${testId}-stop` : undefined} aria-label={t('bubble.stop')} title={t('bubble.stop')} onClick={stop}><Square size={11} strokeWidth={2.5} fill="currentColor" aria-hidden /></button>}
           {(!busy || (canQueue && typed)) && <button type="button" className="chat-send-btn" data-testid={testId ? `${testId}-send` : undefined} aria-label={busy ? t('composer.queue') : t('chat.send')} title={busy ? t('composer.queueHint') : undefined} disabled={disabled || attaching || !typed} onClick={send}><ArrowUp size={17} strokeWidth={2.4} aria-hidden /></button>}
         </div>

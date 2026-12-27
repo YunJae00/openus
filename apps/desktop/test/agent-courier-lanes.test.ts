@@ -10,6 +10,7 @@ const browser = vi.hoisted(() => ({
   armIdleClose: vi.fn(),
   lanePage: vi.fn(),
   laneLastUrl: vi.fn(),
+  readPage: vi.fn(),
   shown: { visible: true },
 }))
 
@@ -185,8 +186,9 @@ describe('courier new controls', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
-  it('a page read on a background tab lists no controls to press and leaves the shown tab baseline as it was', async () => {
-    vi.mocked(readWhenReady).mockResolvedValueOnce(initial).mockResolvedValueOnce({ ...opened, url: 'https://example.test/fares' }).mockResolvedValueOnce(opened)
+  it('a page read on a background tab, or opened only for its words, is read without its controls, and a background read leaves the shown tab baseline as it was', async () => {
+    vi.mocked(readWhenReady).mockImplementation((_page, read) => read())
+    browser.readPage.mockImplementation(async (_page: unknown, _signal: unknown, words: boolean) => words ? { ...opened, url: 'https://example.test/fares', controls: [] } : browser.readPage.mock.calls.length > 1 ? opened : initial)
     const courier = agentCourier({ lane: 'bot-fares' })
     await courier.fetchPage(url)
     browser.shown.visible = false
@@ -196,6 +198,8 @@ describe('courier new controls', () => {
       expect(behind.controls).toEqual([])
     } finally { browser.shown.visible = true }
     expect((await courier.readOpen!()).controls).toEqual([...initial.controls, '#3 [option] Reports [new]'])
+    expect((await courier.fetchPage('https://example.test/fares', undefined, true)).controls).toEqual([])
+    expect(browser.readPage.mock.calls.map(call => call[2])).toEqual([false, true, undefined, true])
   })
 
   it('keeps each courier baseline separate', async () => {

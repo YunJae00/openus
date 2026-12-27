@@ -488,17 +488,17 @@ async function openReadingPage(): Promise<Page> {
 
 export const readOnLane = laneReads(READS_AT_ONCE, ensureAgentPage, openReadingPage, withAbort)
 
-export async function readPage(page: Page, signal?: AbortSignal): Promise<WebPage> {
+export async function readPage(page: Page, signal?: AbortSignal, words = false): Promise<WebPage> {
   const url = page.url()
   const title = await page.title().catch(() => '')
-  const reading = await readFrames(page, signal).catch(() => null)
+  const reading = await readFrames(page, signal, words).catch(() => null)
   signal?.throwIfAborted()
   const text = reading?.text ?? ''
   const wall = classifyWall(url, title, `${reading?.dialog ?? ''}\n${text}`, reading?.hasPasswordField ?? false)
   return {
     url,
     title,
-    observation: { ...observationOf(page) },
+    ...(words ? {} : { observation: { ...observationOf(page) } }),
     text: text.slice(0, PAGE_TEXT_CAP) + (text.length > PAGE_TEXT_CAP ? '\n[Page extract truncated; absence from this extract does not establish absence from the page.]' : ''),
     links: reading?.links ?? [],
     controls: reading?.lines ?? [],

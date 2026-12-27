@@ -748,6 +748,7 @@ describe('a reply that does not read in the room\'s language is written again be
     const done = await answer(world, '모종판마다 이름표 붙여줘', { tools: [], onToken: text => shown.push(text) })
     expect(prompts).toHaveLength(2)
     expect(prompts[1]).toContain('not written in Korean')
+    expect(prompts[1], 'the note names the message it is about').toContain('모종판마다 이름표 붙여줘')
     expect(done.result!.answer).toBe('모종판 세 개에 이름표를 붙였어요.')
     expect(shown.join('')).toBe('모종판 세 개에 이름표를 붙였어요.')
     expect(world.history.at(-1)).toMatchObject({ role: 'assistant', text: '모종판 세 개에 이름표를 붙였어요.' })

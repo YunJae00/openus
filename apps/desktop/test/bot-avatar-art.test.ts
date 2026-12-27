@@ -259,9 +259,9 @@ describe('avatar', () => {
     const shut = blink.split(' { ')[2]!.split(' } ')[1]!.split(', ').map(parseFloat)
     const covered = moves('avatar-gaze').filter(({ from, to }) => shut.some(at => from.at < at && at < to.at))
     expect(covered.length, 'three larger jumps behind a blink').toBeGreaterThanOrEqual(3)
-    for (const size of [12, 20]) expect(css).toMatch(new RegExp(`\\.avatar\\[data-size='${size}'\\] \\{[^}]*--avatar-air: 0;`))
-    expect(css).toContain(".avatar:is([data-size='12'], [data-size='20']) .avatar-body { animation: none; }")
-    for (const size of [12, 20, 28, 40, 72]) {
+    expect(css).toMatch(/\.avatar\[data-size='20'\] \{[^}]*--avatar-air: 0;/)
+    expect(css).toContain(".avatar[data-size='20'] .avatar-body { animation: none; }")
+    for (const size of [20, 28, 40, 72]) {
       const bob = Number(new RegExp(`\\.avatar\\[data-size='${size}'\\] \\{[^}]*--avatar-bob: ([\\d.]+)cqh;`).exec(css)?.[1] ?? /\n\.avatar \{[^}]*--avatar-bob: ([\d.]+)cqh;/.exec(css)![1])
       expect(bob * size / 100, `${size}px bob`).toBeGreaterThanOrEqual(1)
     }
@@ -351,7 +351,7 @@ describe('avatar', () => {
 
   it('sizes the initial to sit inside its circle at every size', () => {
     const css = readFileSync(join(SRC, 'answer.css'), 'utf8')
-    const share = Number(/\n\.avatar-initial \{ font-size: (\d+)cqh; \}/.exec(css)?.[1]), small = Number(/\n\.avatar:is\(\[data-size='12'\], \[data-size='20'\]\) > \.avatar-initial \{ font-size: (\d+)cqh; \}/.exec(css)?.[1])
+    const share = Number(/\n\.avatar-initial \{ font-size: (\d+)cqh; \}/.exec(css)?.[1]), small = Number(/\n\.avatar\[data-size='20'\] > \.avatar-initial \{ font-size: (\d+)cqh; \}/.exec(css)?.[1])
     expect(css).toContain("\n.avatar[data-face='initial'] { container-type: size; }")
     for (const size of SIZES) {
       const font = size * (size <= 20 ? small : share) / 100

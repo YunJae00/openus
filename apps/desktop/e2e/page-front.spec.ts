@@ -39,6 +39,15 @@ test('the popup in front is read, and stops being read once closed', async () =>
   expect((await readFrames(page)).dialog).toBe('')
 })
 
+test('a reading for its words alone has the text, the links and a sign-in field of a page, and nothing to press', async () => {
+  await page.setContent(`<main>Ferry fares <a href="https://ferry.example/cabins">Cabin booking</a><input type="password"><button>Save</button><div hidden>Folded timetable of the night ferry</div></main>${panel('', 'Choose a pier')}`)
+  const whole = await readFrames(page), words = await readFrames(page, undefined, true)
+  expect(whole.lines.length).toBeGreaterThan(0)
+  expect(words).toMatchObject({ hasPasswordField: true, links: whole.links, hidden: whole.hidden, lines: [], controls: [], dialog: '', faults: [] })
+  expect(words.text).toContain('Ferry fares')
+  expect(words.text).toContain('Choose a pier')
+})
+
 test('checkbox state changes count as progress even when text does not change', async () => {
   await page.setContent('<label><input type="checkbox"> Include archived</label>')
   const before = await signature(page)
