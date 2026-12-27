@@ -29,7 +29,7 @@ test('a condition sent while four bots work reaches each of them where it is, an
   await expect(mine.getByText('주차장 있는 북카페만 모았어요.')).toBeVisible({ timeout: 60_000 })
   await expect.poll(async () => (await room(world.paths, lead)).filter(line => line === '주차장 있는 북카페만 모았어요.'), { timeout: 20_000 }).toHaveLength(1)
   const [job] = await jobs(world.paths, lead)
-  expect(job!.team!.ask).toContain(LINE)
+  expect(job!.team!.told).toEqual([LINE])
   expect(job!.team!.members.map(m => [m.role, m.handBack?.items[0]?.text.includes(LINE)])).toEqual([['도경', true], ['은솔', true], ['가온', true], ['새벽', true]])
   for (const name of ['도경', '은솔', '가온', '새벽']) expect((await room(world.paths, world.bots[name]!)).join('\n')).not.toContain('결과')
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)

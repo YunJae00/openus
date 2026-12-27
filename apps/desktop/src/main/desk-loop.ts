@@ -286,7 +286,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
         if ('end' in after) return finish(after.end, { reason: after.reason })
       }
       const whole = parseDeskPlan(raw, fed.length ? seen : view)
-      const checked = 'plan' in whole && fed.some((action, at) => JSON.stringify(action) !== JSON.stringify(whole.plan.actions[at])) ? { invalid: 'changed' } : whole
+      const checked = 'plan' in whole && fed.some((action, at) => JSON.stringify(action) !== JSON.stringify(whole.plan.actions[at])) ? { invalid: 'changed', needs: undefined } : whole
       if ('plan' in checked) feed(checked.plan.actions)
       const outcome = await queue
       if ('end' in outcome) return finish(outcome.end, { reason: outcome.reason })
@@ -299,7 +299,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
         facts.push(last = outcome.fact)
       }
       if ('invalid' in checked) {
-        facts.push(`invalid: ${checked.invalid}`)
+        facts.push(`invalid: ${checked.needs ?? checked.invalid}`)
         if (++invalid < 2) continue
         if (mayLook()) { escalate = true; invalid = 0; continue }
         return finish('blocked', { reason: `invalid_${checked.invalid}` })

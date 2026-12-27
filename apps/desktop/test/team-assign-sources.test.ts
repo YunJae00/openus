@@ -74,7 +74,7 @@ it('every agent near its time limit is told to finish in the run that did its re
     expect(back.reports[i]!.sources).toEqual([address(`${topic} 신기능`)])
   }
   expect(answer).not.toContain('[네이버 검색](')
-  expect(answer).toContain('its source link')
+  expect(answer).toContain('source link')
   expect((await w.task()).team!.members.map(m => m.sources)).toEqual(back.reports.map(one => one.sources))
   expect(TEAM_ANSWER_MS).toBe(28_000)
   expect(new Set(runs).size).toBe(TEAM.length)

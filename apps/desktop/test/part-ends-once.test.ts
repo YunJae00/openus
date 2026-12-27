@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -320,4 +321,13 @@ it('a part that makes something has no way to wait for the person either: on a t
   const maker = roleMenu([ask], 'teammate').find(tool => tool.name === 'ask_person')!
   expect(await maker.run({ question: '화분 색은 뭘로 할까요?' }, { task: '' })).toBe(WALL_UNREAD)
   expect(await roleMenu([ask], 'lead')[0]!.run({ question: '화분 색은 뭘로 할까요?' }, { task: '' })).toBe(formatAsk('화분 색은 뭘로 할까요?', []))
+})
+
+it('a choice the bot can make is given back to it on the lead\'s menu only: the tool a step with commands holds still asks the person before a file is deleted', async () => {
+  const choice: AgentTool = { ...ask, run: async args => formatAsk(String(args['question']), ['지우기', '두기']) }, words = { question: '오래된 화분 사진을 지울까요?' }
+  expect(await roleMenu([choice], 'lead')[0]!.run(words, { task: '' })).toContain('nothing has started')
+  expect(await choice.run(words, { task: '' })).toBe(formatAsk(words.question, ['지우기', '두기']))
+  const answer = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
+  expect(answer).toContain("step('lead', notes, lead, undefined, handed.signal)")
+  expect(answer).toContain('everyTool, native)')
 })

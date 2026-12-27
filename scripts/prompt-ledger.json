@@ -1003,7 +1003,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-tools.ts": {
-      "prose": 1277,
+      "prose": 1527,
       "owner": "step3-pgen-c"
     },
     "packages/core/src/collection-progress.ts": {

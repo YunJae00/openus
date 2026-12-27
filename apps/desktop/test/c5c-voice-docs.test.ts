@@ -70,7 +70,7 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     expect(spoken.files.filter(file => file.endsWith('.xlsx'))).toEqual([])
     expect(source('answer.ts')).toContain('...chat.filter(tool => tool.name !== BUILD_TOOL.name), ...making')
     expect(source('answer.ts')).not.toMatch(/DESK_TOOLS|deskKind/)
-    expect(core('prompt.ts')).toContain('a file is deleted by its tool: the app asks, never you')
+    expect(core('prompt.ts')).toContain('delete a file at once by tool: the app asks, never you')
     expect(core('bot-page-tools.ts')).toContain('That source needs the person (a sign-in or a robot check) and was not read.')
   })
   it('tells the turn to make the file with marked blanks, say the choice, and never ask or invent', () => {

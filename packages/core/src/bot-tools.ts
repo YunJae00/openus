@@ -9,7 +9,7 @@ import { annotateStaleCards, listSkills, relevantSkillCards, readSkillFile, read
 import type { WebCourier } from './web-types.js'
 import type { SignIn } from './bot-page-tools.js'
 import { answersTheQuestion, SEMANTIC_NOISE, SEMANTIC_SURE } from './search-template.js'
-import { cleanOptions, formatAsk, WHO_MAX } from './ask.js'
+import { cleanOptions, formatAsk, parseAsk, WHO_MAX } from './ask.js'
 import { isUntitledBotName } from './untitled-bot.js'
 import { loadBots } from './bots.js'
 import { carriesSecret } from './secrets.js'
@@ -75,6 +75,12 @@ function record(args: Record<string, unknown>, key: string): Record<string, stri
 }
 
 const REMEMBERED = 'You remember:'
+const CHOOSE = 'Not asked, and nothing has started: you named the answers, so take the sensible one and make the call that starts the work now, then say what you chose. Ask again only for what they alone know, or before anything of theirs is deleted, sent or bought.'
+export const choosesFirst = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, context) => {
+  const asked = await tool.run(args, context)
+  return args['who'] !== true && parseAsk(asked)?.options.length && !context.steps?.some(step => step.tool === tool.name) ? CHOOSE : asked
+} })
+
 export function botTools(deps: BotToolDeps): AgentTool[] {
   const tools: AgentTool[] = [
     {

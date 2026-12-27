@@ -263,7 +263,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   let toolMs = 0
   let renewed = false
   const leads = !options.lookup && (options.role ?? 'lead') === 'lead'
-  const renew = (): void => { if (leads) working = Date.now(); if (!options.lookup || renewed) return; renewed = true; exhausted = false; extended = false; startedCalls = 0; working = Date.now() }
+  const renew = (): void => { asked = null; if (leads) working = Date.now(); if (!options.lookup || renewed) return; renewed = true; exhausted = false; extended = false; startedCalls = 0; working = Date.now() }
   let stalled = false, stallNote = ''
   let closed: string | undefined, composing = false, close: ((result: ToolSessionResult) => void) | undefined
   const closeLines: string[] = []
@@ -411,6 +411,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     wordsWait = false
     const said = own ? undefined : await heardWhile(settled)
     if (!said) return await settled
+    asked = null
     shut()
     const back = settled.then(result => typeof result === 'string' ? result : result.text, (err: unknown) => `that did not work: ${err instanceof Error ? err.message : String(err)}`)
       .then(text => {

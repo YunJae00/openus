@@ -27,6 +27,16 @@ describe('desk plan', () => {
     expect(invalid(plan([act({ do: 'key', key: 'Tab' }), act({ do: 'wait' }), act({ do: 'open', app: 'Notes' }), act({ do: 'find', text: 'Inbox' }), act({ do: 'scroll', name: 'Subject', role: 'Edit', key: 'ArrowDown' })]))).toBeUndefined()
   })
 
+  it('a plan with a field left out says which field that action needs, and the schema says it before the first plan', () => {
+    const needs = (action: DeskAction): string | undefined => { const out = parseDeskPlan(plan([action]), view); return 'invalid' in out ? out.needs : undefined }
+    expect(needs(act({ do: 'open', name: 'Notes' }))).toBe('open needs app')
+    expect(needs(act({ do: 'find', name: 'Inbox' }))).toBe('find needs text')
+    expect(needs(act({ do: 'press', text: 'Send' }))).toBe('press needs a listed control')
+    expect(needs(act({ do: 'press', id: 'c77' }))).toBeUndefined()
+    const { name, role, text, app } = DESK_PLAN_SCHEMA.properties.actions.items.properties as unknown as Record<string, { description?: string }>
+    for (const [field, does] of [[name, 'press'], [role, 'press'], [text, 'find'], [app, 'open']] as const) expect(field!.description).toContain(does)
+  })
+
   it('takes an id alone only on the first action, and only one in the view; a later action that also gives name and role is taken by those', () => {
     expect(invalid(plan([act({ do: 'press', id: 'c9' }), act({ do: 'press', id: 'c4' })]))).toBe('id_after_first')
     expect(invalid(plan([act({ do: 'press', id: 'c9' }), act({ do: 'press', id: 'c4', name: 'Subject' })]))).toBe('id_after_first')

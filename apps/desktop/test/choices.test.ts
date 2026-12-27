@@ -23,7 +23,7 @@ describe('a question\'s options are kept on its row', () => {
     let told = ''
     const engine = fake(async job => {
       told = job.system + job.opening + job.prompt
-      if (job.prompt.includes('보내줘')) { await job.tools.find(one => one.name === 'ask_person')!.run({ question: '언제 받으실래요?', options: ['오전', '오후'] }); return '' }
+      if (job.prompt.includes('보내줘')) { for (let asked = 0; asked < 2; asked++) await job.tools.find(one => one.name === 'ask_person')!.run({ question: '언제 받으실래요?', options: ['오전', '오후'] }); return '' }
       return '오후에 보낼게요.'
     })
     const dir = await mkdtemp(join(tmpdir(), 'choices-')); scratch.push(dir)

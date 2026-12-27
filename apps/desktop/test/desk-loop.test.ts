@@ -224,6 +224,13 @@ describe('desk loop', () => {
     expect(result).toMatchObject({ status: 'needs_person', question: 'Which thread should get the reply?' })
   })
 
+  it('a plan with a field left out is planned again with the field it needs named', async () => {
+    const desk = scriptedDesk([button('c2', 'Post')])
+    const run = inputs(desk, [plan([act({ do: 'find', name: 'Drafts' })]), plan([], { done: true })])
+    expect(await deskLoop(run)).toMatchObject({ status: 'done' })
+    expect(run.prompts[1]).toContain('facts: invalid: find needs text')
+  })
+
   it('two invalid plans in a row end blocked without a picture', async () => {
     const desk = scriptedDesk([button('c2', 'Post')])
     const run = inputs(desk, [plan([]), { say: null }])
@@ -749,7 +756,7 @@ describe('desk loop, a plan still arriving and no app named', () => {  it('carri
     const rest = unnamed(desk, [])
     await deskLoop(rest)
     expect(desk.calls).toEqual([])
-    expect(rest.prompts[0]).toContain('app "" window ""\nopen "Fixture" "Notes"')
+    expect(rest.prompts[0]).toContain('no app in the view yet: open one first\nopen "Fixture" "Notes"')
   })
 
   it('a first plan that gives the goal back ends as not app work with nothing done', async () => {

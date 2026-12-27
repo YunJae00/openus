@@ -43,7 +43,7 @@ const cut = (text: string, max: number): string => text.length > max ? `${text.s
 const line = (control: DeskControl): string =>
   `${control.id} ${control.role} ${JSON.stringify(control.name)} [${control.can}]${control.value === undefined ? '' : ` =${JSON.stringify(control.value)}`}${control.focused ? ' [focused]' : ''}`
 const head = (view: Pick<DeskView, 'app' | 'window' | 'open'>): string[] =>
-  [`app ${JSON.stringify(view.app)} window ${JSON.stringify(view.window)}`, ...view.open.length ? [`open ${view.open.map(name => JSON.stringify(name)).join(' ')}`] : []]
+  [view.app ? `app ${JSON.stringify(view.app)} window ${JSON.stringify(view.window)}` : 'no app in the view yet: open one first', ...view.open.length ? [`open ${view.open.map(name => JSON.stringify(name)).join(' ')}`] : []]
 
 export function compactView(observation: DeskObservation, app: string, open: readonly string[]): DeskView {
   const usable = observation.controls.filter(control => control.enabled && !control.offscreen && (control.can.set || control.can.press))

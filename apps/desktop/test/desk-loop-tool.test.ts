@@ -113,7 +113,7 @@ describe('use_app', () => {
     const off = scene(true, undefined, undefined, undefined, false)
     await off.tool.run({ goal: 'Add milk to the list' }, { task: 'Add milk to the list' })
     expect(off.calls).not.toContain('app_read')
-    expect(off.jobs[0]!.prompt).toContain('app "" window ""\nopen "Fixture"')
+    expect(off.jobs[0]!.prompt).toContain('no app in the view yet: open one first\nopen "Fixture"')
   })
 
   it('a run started nothing when it ended blocked before any step, whatever the reason, or was refused outright', () => {

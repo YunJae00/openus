@@ -455,6 +455,31 @@ describe('a tool session: the brain loops, the turn keeps the loop\'s shape', ()
     expect(result.options).toEqual(['A', 'B'])
   })
 
+  it.each([
+    ['the words end in work', async (book: () => Promise<string>) => { await book(); return '회의실 세 곳을 비교해 볼게요.' }, { answer: '회의실 세 곳을 비교해 볼게요.', booked: 1 }],
+    ['the words are answered with another question', async (_book: () => Promise<string>, ask: () => Promise<string>) => { await ask(); return '' }, { answer: '몇 시로 볼까요?', booked: 0, asked: true }],
+  ] as const)('words the person sends after a question open the tools again: %s', async (_name, next, want) => {
+    let booked = 0
+    const waiting: string[] = []
+    let arrived = (): void => {}
+    const said = new Promise<void>(go => { arrived = go })
+    const book: AgentTool = { name: 'book_room', effect: 'act', description: 'book', argsSchema: {}, run: async () => { booked++; return 'booked' } }
+    const engine = sessionBrain(async job => {
+      const call = (name: string, args: Record<string, unknown> = {}) => async () => String(await job.tools.find(tool => tool.name === name)!.run(args))
+      expect(await call('ask_person', { question: '어떤 회의실로 할까요?' })()).toContain('with the person')
+      expect(await call('book_room')()).toContain('already with the person')
+      const cut = new Promise<string>(take => job.onSteerable?.(async text => { take(text); return true }))
+      waiting.push('작은 방도 하나 넣어줘')
+      arrived()
+      expect(await cut).toContain('작은 방도 하나 넣어줘')
+      await Promise.resolve()
+      return { answer: await next(call('book_room'), call('ask_person', { question: '몇 시로 볼까요?' })) }
+    })
+    const steered = (signal: AbortSignal): Promise<void> => waiting.length ? Promise.resolve() : Promise.race([said, new Promise<void>(go => signal.addEventListener('abort', () => go(), { once: true }))])
+    const result = await runToolSession({ engine, workdir: WORKDIR, tools: [...tools, book] }, '다음 주 회의실 두 곳 잡아줘', { guided: false, takeSteer: () => waiting.splice(0), steered })
+    expect({ answer: result.answer, booked, ...(result.asked ? { asked: true } : {}) }).toEqual(want)
+  })
+
   it('a brain without a session, or a guided turn, goes through the step loop', async () => {
     const stepOnly = sessionBrain(async () => ({ answer: 'session answer' }))
     delete (stepOnly as { runTools?: unknown }).runTools

@@ -7,7 +7,7 @@ const KEYS = ['Enter', 'Escape', 'Tab', 'Shift+Tab', 'ArrowUp', 'ArrowDown', 'Ar
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
 export const DESK_ACTIONS = 6
 
-const text = (max: number): object => ({ type: ['string', 'null'], maxLength: max })
+const text = (max: number, description?: string): object => ({ type: ['string', 'null'], maxLength: max, ...description ? { description } : {} })
 export const DESK_PLAN_SCHEMA = {
   type: 'object', additionalProperties: false,
   required: ['actions', 'say', 'vision', 'done'],
@@ -20,12 +20,12 @@ export const DESK_PLAN_SCHEMA = {
         properties: {
           do: { type: 'string', enum: DOS },
           id: { type: ['string', 'null'], pattern: '^c[0-9]{1,5}$' },
-          name: text(512),
-          role: text(40),
-          text: text(2000),
+          name: text(512, 'press, set, key, scroll: the name of a listed control'),
+          role: text(40, 'press, set, key, scroll: the role of that control'),
+          text: text(2000, 'set: the whole text; find: the words'),
           reader: { type: ['string', 'null'], enum: ['people', 'app', null] },
           key: { type: ['string', 'null'], enum: [...KEYS, null] },
-          app: text(80),
+          app: text(80, 'open: the app'),
         },
       },
     },
@@ -67,6 +67,8 @@ function fieldsMissing(action: DeskAction): boolean {
   }
 }
 
+const NEEDS: Partial<Record<DeskDo, string>> = { press: 'a listed control', set: 'a listed control, text and reader', key: 'key', scroll: 'a listed control and an arrow key', open: 'app', find: 'text' }
+
 const later = (action: DeskAction): boolean => !!action.id && !(action.name && action.role)
 
 export function plannedSoFar(text: string, view: DeskView): DeskAction[] {
@@ -90,12 +92,12 @@ export function plannedSoFar(text: string, view: DeskView): DeskAction[] {
   return found
 }
 
-export function parseDeskPlan(raw: unknown, view: DeskView): { plan: DeskPlan } | { invalid: string } {
+export function parseDeskPlan(raw: unknown, view: DeskView): { plan: DeskPlan } | { invalid: string; needs?: string } {
   if (!record(raw) || !exact(raw, DESK_PLAN_SCHEMA.required)) return { invalid: 'shape' }
   const { say, actions, vision, done } = raw
   if (!nullable(say, 60) || typeof vision !== 'boolean' || typeof done !== 'boolean' || !Array.isArray(actions) || actions.length > DESK_ACTIONS || !actions.every(shaped)) return { invalid: 'shape' }
   const missing = actions.findIndex(fieldsMissing)
-  if (missing >= 0) return { invalid: `fields_${actions[missing]!.do}` }
+  if (missing >= 0) { const action = actions[missing]!.do; return { invalid: `fields_${action}`, needs: `${action} needs ${NEEDS[action]}` } }
   if (actions.slice(1).some(later)) return { invalid: 'id_after_first' }
   const first = actions[0]
   if (first?.id && 'miss' in resolveTarget(view, { id: first.id })) return { invalid: 'unknown_id' }
