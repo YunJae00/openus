@@ -190,7 +190,7 @@ describe('the lead\'s words stream as written, before and between tool calls', (
     const narration = '먼저 파일을 읽고, 그다음 표를 만들고, 마지막으로 합계를 하나씩 맞춰 본 다음에 정리해서 올릴게요. '.repeat(6)
     expect([...narration].length).toBeGreaterThan(200)
     const pieces = narration.match(/.{1,40}/g)!
-    expect(await streamed(pieces)).toEqual([pieces[0]! + pieces[1]!, ...pieces.slice(2)])
+    expect(await streamed(pieces)).toEqual([pieces.slice(0, 4).join(''), ...pieces.slice(4)])
     expect(await streamed(foreign.match(/.{1,40}/g)!)).toEqual([foreign])
     expect(await streamed(['지금 1달러에 1,385원이에요.'])).toEqual(['지금 1달러에 1,385원이에요.'])
   })

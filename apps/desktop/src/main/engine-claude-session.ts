@@ -254,7 +254,7 @@ class WarmSession {
             if (typeof progress === 'string' && progress.length > 0) this.turn?.onProgress?.()
             if (this.turn && delta?.type === 'input_json_delta' && typeof delta.partial_json === 'string') this.turn.job.onInput?.(this.turn.written += delta.partial_json)
           }
-          if (event?.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) this.turn?.onToken?.(event.delta.text)
+          if (event?.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) { if (!this.turn?.steers.length) this.turn?.onToken?.(event.delta.text) }
           else if (event?.type === 'content_block_start' && event.content_block?.type === 'tool_use') { this.turn?.onReset?.(event.content_block.name?.replace(`mcp__${TOOL_SERVER}__`, '')); this.turn?.job.onInput?.(this.turn.written = ''); this.noteBeforeCall() }
           continue
         }

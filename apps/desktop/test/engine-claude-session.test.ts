@@ -638,6 +638,43 @@ describe('a message said while the model is writing', () => {
     } finally { pool.closeAll() }
   })
 
+  it('hands on no text the cut call still writes after the message, before the call starts or mid-sentence, so the next call\'s words stand alone', async () => {
+    const users: string[] = [], heard: string[] = []
+    const sdk: SessionSdk = {
+      createSdkMcpServer: (options) => options,
+      tool: (name, description, shape, handler) => ({ name, description, shape, handler }),
+      query: ({ prompt }) => {
+        async function* run(): AsyncGenerator<{ type: string; [key: string]: unknown }> {
+          for await (const message of prompt) {
+            users.push(String(message.message.content))
+            if (users.length === 1) {
+              await new Promise(go => setTimeout(go, 5))
+              yield { type: 'stream_event', event: { type: 'message_start' } }
+              yield { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: '두 ' } } }
+              yield { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: '곳' } } }
+              yield { type: 'result', subtype: 'error_during_execution', result: '' }
+            } else {
+              yield { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: '목포도 볼게요.' } } }
+              yield { type: 'assistant', message: { content: [{ type: 'text', text: '목포도 볼게요.' }] } }
+              yield { type: 'result', subtype: 'success', result: '목포도 볼게요.' }
+            }
+          }
+        }
+        const stream = run() as AsyncGenerator<{ type: string }> & { interrupt(): Promise<unknown> }
+        stream.interrupt = async () => {}
+        return stream
+      },
+    }
+    const pool = new SessionPool()
+    let said = false
+    try {
+      const result = pool.run(job('군산 빵집 찾아줘', { onToken: text => heard.push(text), onSteerable: live => { if (live && !said) { said = true; void live('"목포도"') } } }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
+      expect(await result).toEqual({ answer: '목포도 볼게요.' })
+      expect(heard.join('')).toBe('목포도 볼게요.')
+      expect(users).toEqual(['군산 빵집 찾아줘', '"목포도"'])
+    } finally { pool.closeAll() }
+  })
+
   it('a second change said after a cut call returns but before the next call starts still cuts that next call, so the lead answers only the newest scope', async () => {
     let live = false, cutLive = 0, early = 0, steer: ((text: string) => Promise<boolean>) | null = null
     const users: string[] = [], written: string[] = []

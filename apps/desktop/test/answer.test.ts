@@ -687,9 +687,9 @@ describe('a delegating step keeps only its first line', () => {
       job.onToken?.(after)
       return after
     })
-    const done = await answer(await openWorld(await temp(), engine), '옥상 난간 견적 알아볼 사람 하나 만들어서 알아봐 줘', { tools: [team], onFirst: async () => undefined, onToken: text => { shown.push(text) }, takeSteer: () => typed.splice(0) })
+    const done = await answer(await openWorld(await temp(), engine), '옥상 난간 견적 알아볼 사람 하나 만들어서 알아봐 줘', { tools: [team], onFirst: async text => { shown.push(text) }, onToken: text => { shown.push(text) }, takeSteer: () => typed.splice(0) })
     expect(typed).toEqual([])
-    expect(shown.join('')).toBe(line)
+    expect(shown).toEqual([line])
     expect(done.result?.answer).toBe('')
     expect(done.delegated).toBe(true)
   })
@@ -812,13 +812,15 @@ describe('what a room has been shown stays: live text is always the start of the
     for (const one of seen) expect(rows[one.at]?.startsWith(one.text), `"${one.text}" was shown in row ${one.at} of ${JSON.stringify(rows)}`).toBe(true)
     return rows
   }
-  const short = '분갈이 흙부터 챙겨 볼게요.', long = '분갈이 흙부터 챙겨 볼게요. 화분 크기도 같이 적어 둘게요.', between = '흙은 배수가 잘 되는 걸로 골랐어요. 화분은 한 치수 큰 걸로 볼게요.', final = '흙 두 포대랑 한 치수 큰 화분이면 돼요. 주말에 같이 옮겨요.', parted = '흙은 배수가 잘 되는 걸로 골랐어요.\n\n화분은 한 치수 큰 걸로 볼게요.', foreign = 'The pots come first here, so I will size them before the soil.'
+  const short = '분갈이 흙부터 챙겨 볼게요.', longer = '분갈이 흙은 배수가 잘 되는 마사토를 섞은 걸로 두 포대 챙기고, 화분은 지금 것보다 한 치수 큰 토분으로 세 개 골라 둘게요. 물받침이랑 깔망도 화분 수만큼 같이 적어 두고, 주말 오전에 옮길 수 있게 신문지도 넉넉히 준비할게요.', long = '분갈이 흙부터 챙겨 볼게요. 화분 크기도 같이 적어 둘게요.', between = '흙은 배수가 잘 되는 걸로 골랐어요. 화분은 한 치수 큰 걸로 볼게요.', final = '흙 두 포대랑 한 치수 큰 화분이면 돼요. 주말에 같이 옮겨요.', parted = '흙은 배수가 잘 되는 걸로 골랐어요.\n\n화분은 한 치수 큰 걸로 볼게요.', foreign = 'The pots come first here, so I will size them before the soil.'
 
   it('holds for every shape of step, with an opening of one sentence and one that runs past it', async () => {
     expect(await room([[final]])).toEqual([final])
     expect(await room([[short]])).toEqual([short])
     expect(await room([[short, { tool: 'team' }, final]])).toEqual([final])
-    expect(await room([[long, { tool: 'team' }, final]])).toEqual([long, final])
+    expect(await room([[long, { tool: 'team' }, final]])).toEqual([final])
+    expect([...longer].length).toBeGreaterThan(120)
+    expect(await room([[longer, { tool: 'team' }, final]])).toEqual([longer, final])
     expect(await room([[short, { tool: 'search_web' }, final]])).toEqual([short, final])
     expect(await room([[long, { tool: 'search_web' }, final]])).toEqual([long, final])
     expect(await room([[short, { tool: 'search_web' }, short, { tool: 'search_web' }, final]])).toEqual([short, final])
@@ -890,7 +892,7 @@ describe('what a room has been shown stays: live text is always the start of the
     expect(shown.join('')).toBe(mixed)
     expect(shown.at(-1)).toBe(`${foreign}\n\n${between}`)
     const both = `${long}\n\n${between} ${final}`
-    expect(await room([[both, { tool: 'search_web' }, final]])).toEqual([both, final])
+    expect(await room([[both, { tool: 'search_web' }, final]])).toEqual([long, final])
   })
 
   it('a steer that changed the job ends the turn\'s words at its first bubble; a refused one leaves the round after it as the answer', async () => {

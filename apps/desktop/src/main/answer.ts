@@ -74,11 +74,11 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
 
 export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown; first?: string; delegated?: true; passed?: true }
 
-const OPENING_CHARS = 60
+const OPENING_CHARS = 120
 const REWRITES = 2
 const PAST_LINE = /\n\s*\S/
 const PARAGRAPH_END = /\n[ \t]*\n\s*/
-const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || /[.!?。…]\s+\S/.test(text) || PAST_LINE.test(text)
+const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || PAST_LINE.test(text)
 const PARTS_OUT = JSON.stringify({ refused: { reason: 'parts-out', work: 'the parts of this job are with the teammates and helpers now; their one result comes here by itself' } })
 const PASS_TOOL = { name: 'pass', description: 'Another member here is plainly the one this message is for: end your turn, and nothing of yours is shown.', argsSchema: { type: 'object', properties: {} } }
 
