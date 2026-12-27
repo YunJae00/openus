@@ -12,7 +12,7 @@ import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
-import { readCard } from '../../../packages/core/test/result-card.js'
+import { pages, readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
 
@@ -42,7 +42,7 @@ describe('stack-18: kept facts reach the sentence fallback (c18a keep → c18b h
     const got = handed(members(state as Partial<TeamMember>))
     expect(got.map(one => one.result)).toEqual([CHUNCHEON, WONJU])
     expect(got[0]!.result).toContain('news.example/chuncheon-snow')
-    expect(got.map(one => one.sources)).toEqual([[WEATHER.춘천, 'https://search.example/?q=%EC%B6%98%EC%B2%9C'], [WEATHER.원주]])
+    expect(got.map(one => pages(one.sources))).toEqual([[WEATHER.춘천, 'https://search.example/?q=%EC%B6%98%EC%B2%9C'], [WEATHER.원주]])
     expect(got.map(one => one.state)).toEqual(['done', 'done'])
     expect(JSON.stringify(got)).not.toMatch(/\|/)
     expect(got).toHaveLength(2)

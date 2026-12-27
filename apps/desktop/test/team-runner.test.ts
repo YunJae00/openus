@@ -1142,8 +1142,8 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const lines = (text: string) => text.split('\n').filter(line => line.startsWith('Landed on the job board: '))
     for (const who of ['서연', 'helper']) {
       expect(got[who]!.map(lines), who).toEqual([
-        ['Landed on the job board: 도윤 (주차): 부두 주차는 두 시간 무료예요. — https://pier.example/parking | sources: [example.com](https://example.com/%EB%8F%84%EC%9C%A4)'],
-        ['Landed on the job board: 지민 (배 시간): 첫 배는 7시 10분에 떠요. — https://pier.example/times | sources: [example.com](https://example.com/%EC%A7%80%EB%AF%BC)'],
+        ['Landed on the job board: 도윤 (주차): 부두 주차는 두 시간 무료예요. — https://pier.example/parking | sources: [example.com](https://example.com/도윤)'],
+        ['Landed on the job board: 지민 (배 시간): 첫 배는 7시 10분에 떠요. — https://pier.example/times | sources: [example.com](https://example.com/지민)'],
         [],
       ])
     }

@@ -6,7 +6,7 @@ import * as company from '../src/company-tools.js'
 import { partOutcome } from '../src/company-tools.js'
 import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
-import { readCard, type CardPart } from './result-card.js'
+import { pages, readCard, type CardPart } from './result-card.js'
 
 const run = JSON.parse(readFileSync(new URL('./fixtures/c10b-stack9-team.json', import.meta.url), 'utf8')) as Record<'it' | 'notion' | 'slack' | 'linear', { brief: string; result: string; sources: string[] }>
 const member = (over: Partial<TeamMember>): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '', state: 'done', sessionKey: 'k', hiredAt: '2026-11-17T08:46:21Z', lookup: true, botId: 'b1', ...over })
@@ -41,7 +41,7 @@ test('c10b fix 2 and 3 → k1: the three stored parts reach the lead in order, e
   for (const [i, day] of ['2026년 10월 19일', '2026년 11월 9일', '11월 12일'].entries()) {
     expect(out[i]!.result).toContain(day)
     expect(out[i]!.result).toMatch(/https:\/\/\S+$/)
-    expect(out[i]!.sources).toEqual(c3()[i]!.sources)
+    expect(pages(out[i]!.sources)).toEqual(pages(c3()[i]!.sources))
   }
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   expect(openRuleLines().join('\n')).not.toContain('A part still being worked on')

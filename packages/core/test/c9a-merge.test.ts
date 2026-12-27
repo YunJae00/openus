@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { continuationPrompt, isSearchPage, settleMember, type TeamMember } from '../src/index.js'
-import { readCard, type CardPart } from './result-card.js'
+import { pages, readCard, type CardPart } from './result-card.js'
 
 const r2 = JSON.parse(readFileSync(new URL('./fixtures/c9a-r2-helpers.json', import.meta.url), 'utf8')) as { members: TeamMember[] }
 const host = (url: string): string => new URL(url).hostname
@@ -20,7 +20,7 @@ test('c9a R2 → k1: the stored three helpers reach the lead as three results wi
   const out = await hired(r2.members)
   expect(out.map(m => [m.who, m.state])).toEqual(r2.members.map((_, i) => [`helper ${i + 1}`, 'done']))
   expect(out.map(m => m.result)).toEqual(r2.members.map(m => m.result))
-  expect(out.map(m => m.sources)).toEqual(r2.members.map(m => m.sources))
+  expect(out.map(m => pages(m.sources))).toEqual(r2.members.map(m => pages(m.sources)))
   const written = out.flatMap(m => m.result!.match(/https?:\/\/[^\s),]+/g) ?? [])
   expect(written).toContain('https://smartstore.naver.com/main/products/12990053235')
   expect(written).toContain('https://cafe.naver.com/appletouch/2303631')

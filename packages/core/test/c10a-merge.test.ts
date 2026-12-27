@@ -4,7 +4,7 @@ import { SPEAK_RULE } from '../src/prompt.js'
 import { judged, JUDGED, openRuleLines } from './rules.js'
 import * as hire from '../src/team-hire-tools.js'
 import { continuationPrompt, MEMBER_RULE, memberPersona, settleMember, type DelegatedTask, type TeamMember } from '../src/index.js'
-import { readCard, type CardPart } from './result-card.js'
+import { pages, readCard, type CardPart } from './result-card.js'
 
 const AT = '2026-11-17T00:00:00Z'
 const card = (members: TeamMember[]): CardPart[] => readCard(continuationPrompt({ id: 't', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: AT, updatedAt: AT, approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
@@ -23,7 +23,7 @@ test('c10a R2 (c12b: every value stays, labeled) → k1: the stored helpers reac
   const out = await hired(r2.members)
   expect(out.map(m => [m.who, m.state])).toEqual(r2.members.map((_, i) => [`helper ${i + 1}`, 'done']))
   expect(out.map(m => m.result)).toEqual(r2.members.map(m => m.result))
-  expect(out.map(m => m.sources)).toEqual(r2.members.map(m => m.sources))
+  expect(out.map(m => pages(m.sources))).toEqual(r2.members.map(m => pages(m.sources)))
   for (const figure of ['999달러', '187만원', '999유로', '199만 원']) expect(JSON.stringify(out)).toContain(figure)
 })
 

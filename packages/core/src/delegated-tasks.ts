@@ -34,11 +34,13 @@ export const handedText = (item: HandBackItem): string => item.date ? `${item.te
 const SOURCE_LINK = /^\[[^\]]*\]\((https?:\/\/\S+)\)$/
 const LINK_TITLE_CHARS = 60
 export const sourceAddress = (source: string): string | undefined => SOURCE_LINK.exec(source)?.[1] ?? (/^https?:\/\/\S+$/.test(source) ? source : undefined)
+const ESCAPED = /(?:%[89a-f][0-9a-f])+/gi
+const lettersOf = (address: string): string => address.replace(ESCAPED, run => { try { const text = decodeURIComponent(run); return /^[\p{L}\p{M}\p{N}]+$/u.test(text) ? text : run } catch { return run } })
 export function sourceLink(source: string, titles?: Titles): string {
   const address = sourceAddress(source)
   if (!address || address !== source) return source
   const title = Array.from((titles?.[address] ?? '').replace(/[[\]|\s]+/g, ' ').trim()).slice(0, LINK_TITLE_CHARS).join('').trim()
-  return `[${title || (URL.canParse(address) ? new URL(address).hostname.replace(/^www\./, '') : address)}](${address})`
+  return `[${title || (URL.canParse(address) ? new URL(address).hostname.replace(/^www\./, '') : address)}](${lettersOf(address)})`
 }
 export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; own?: true; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; peer?: { inbox: string; taskId?: string; note?: true }; state: MemberState; result?: string; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; cause?: PartCause; failing?: string; attempts?: { by: string; ended: PartReason }[]; helper?: true; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; askedAt?: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; ask?: string; told?: string[]; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }

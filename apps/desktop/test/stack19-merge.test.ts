@@ -16,7 +16,7 @@ import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
-import { readCard } from '../../../packages/core/test/result-card.js'
+import { pages, readCard } from '../../../packages/core/test/result-card.js'
 fakeClockEach()
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
@@ -193,7 +193,7 @@ describe('stack-19: a team answer goes through c19b\'s fence split and invariant
     const two = teammate('m1', '하람', `순천 첫차는 오전 5시 30분이에요. ${PAGE('순천')}\n순천 막차는 밤 11시예요. ${PAGE('순천')}`, PAGE('순천'))
     const got = handed([two])
     expect(got[0]!.result).toContain('막차는 밤 11시예요.')
-    expect(got[0]!.sources).toEqual([PAGE('순천')])
+    expect(pages(got[0]!.sources)).toEqual([PAGE('순천')])
     const draft = `하람이 보니 순천 첫차는 오전 5시 30분이에요. [순천 시간표](${PAGE('순천')})\n막차는 밤 11시예요. [순천 시간표](${PAGE('순천')})`
     const out = await posted(draft)
     expect(out).toBe(draft)

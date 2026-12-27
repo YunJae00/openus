@@ -10,7 +10,7 @@ import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
 import { fakeClock } from './helpers/fake-clock.js'
-import { readCard } from '../../../packages/core/test/result-card.js'
+import { pages, readCard } from '../../../packages/core/test/result-card.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -66,7 +66,7 @@ describe('c17a (B): one due for helpers on the merge path', () => {
     expect(members.map(m => [m.state, m.review, m.result])).toEqual(TOWNS.map(town => ['done', { ok: true, note: AUTO_REVIEW }, SAID(town)]))
     const back = handed(members)
     expect(back.map(one => one.result)).toEqual(TOWNS.map(SAID))
-    for (const [i, town] of TOWNS.entries()) expect(back[i]!.sources).toEqual([`${PAGE(town)}/1`])
+    for (const [i, town] of TOWNS.entries()) expect(pages(back[i]!.sources)).toEqual([`${PAGE(town)}/1`])
     expect(back).toHaveLength(TOWNS.length)
     expect(assign.closes).toBeUndefined()
     for (const m of (await listTasks(paths))[0]!.team!.members.filter(one => one.lookup)) { expect('proof' in m).toBe(false); expect(m.data).toBeUndefined() }

@@ -101,7 +101,7 @@ test('a speaker reads the room before the message, and the replies already given
   const made = await changeRooms(paths, (rooms, bots) => { const one = newRoom([ids['나래']!, ids['보미']!], bots); rooms.push(one); return one })
   const view = (await roomView(paths, made.ok ? made.value.id : ''))!
   const note = roomNote(view, ids['보미']!, seen.said)
-  expect(note).toContain('group room as 보미; its members are you, 나래, so each of you means them, and the person who writes there is no member and does none of the work.')
+  expect(note).toContain('group room as 보미; its members are you, 나래, so each of you means them: what is asked of each, every one of you does whole, whatever your roles, so you hand each of them their share, with yours, in one call; the person who writes there is no member and does none of the work.')
   expect(note).toContain('나래: 두부랑 파요.')
   expect(note).toContain("answer the person's message itself, as yourself, in a short chat message. Say")
   expect(note).toContain("Write @ and a member's name only when the person asked for that member's answer")
@@ -128,7 +128,7 @@ test('the room note gives a speaker its identity only: who is there and that it 
   for (const note of [group, guest]) expect(note).not.toMatch(/assign|steer|ask_/)
   expect(group).toContain('Say you will do work only when a tool call of this turn starts it.')
   expect(guest).toContain('answer this message as yourself, for your own part.')
-  const open = 'When this message names nothing to find or make and leaves open what to do, your whole reply is an idea you picked yourself'
+  const open = 'Looking for something to do together is chat, not a search: your whole reply is an idea you picked yourself'
   expect(group.split('\n').at(-1)).toContain(open)
   expect(roomNote((await roomView(paths, made.ok ? made.value.id : ''))!, a.id, [{ name: '담', text: '산책이요.' }]).split('\n').at(-1), 'the rule stays last, after what was said').toContain(open)
   expect(group).toMatch(/Call no tool for it, ask nothing/)
@@ -142,12 +142,13 @@ test('the room note says the room\'s name only when the person gave one, names n
   const id = made.ok ? made.value.id : ''
   const generated = (await roomView(paths, id))!
   const note = roomNote(generated, ids['보람']!, [])
-  expect(note).toContain('You are speaking in the group room as 보람; its members are you, 세찬, 이든, so each of you means them, and the person who writes there is no member and does none of the work.')
+  expect(note).toContain('You are speaking in the group room as 보람; its members are you, 세찬, 이든, so each of you means them: what is asked of each, every one of you does whole, whatever your roles, so you hand each of them their share, with yours, in one call; the person who writes there is no member and does none of the work.')
   expect(note).not.toContain('"')
   expect(note).not.toMatch(/your own job|for the room|addressed/)
   const queued = [{ botId: ids['세찬']!, room: id, kind: 'user' as const, state: 'queued' as const }, { botId: ids['이든']!, room: id, kind: 'user' as const, state: 'claimed' as const }, { botId: ids['보람']!, room: id, kind: 'user' as const, state: 'queued' as const }, { botId: ids['이든']!, room: 'elsewhere', kind: 'user' as const, state: 'queued' as const }, { botId: ids['이든']!, room: id, kind: 'bot' as const, state: 'queued' as const }]
   expect(stillToAnswer(queued, id, ids['보람']!)).toEqual([ids['세찬']])
   expect(roomNote(generated, ids['보람']!, [], true, [ids['세찬']!])).toContain('The person addressed this message to you and to 세찬: each of you answers it for yourself, in turn; an @ in it is that address, not a request to ask anyone. 세찬 answers after you, so no part of it is handed to them.')
+  expect(roomNote(generated, ids['보람']!, [], true, [ids['세찬']!])).not.toContain('hand each of them their share')
   const last = roomNote(generated, ids['이든']!, [{ name: '보람', text: '봄이요.' }, { name: '세찬', text: '가을이요.' }], true)
   expect(last).toContain('The person addressed this message to you and to 보람, 세찬: each of you answers it for yourself, in turn; an @ in it is that address, not a request to ask anyone.')
   expect(last).not.toContain('after you')

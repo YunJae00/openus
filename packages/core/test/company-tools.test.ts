@@ -822,15 +822,15 @@ test('a teammate taken off earlier and named in assign is back on the team with 
 
 test('a call that could start nothing comes back as facts with nothing started and a reason code, never as a thrown sentence: too many or no parts, no brief, a hand-over to the giver, a build with no job', async () => {
   const o = await office()
-  const five = Array.from({ length: 5 }, (_, n) => ({ who: '지민', brief: `온천 ${n + 1}번 요금` }))
+  const seven = Array.from({ length: 7 }, (_, n) => ({ who: '지민', brief: `온천 ${n + 1}번 요금` }))
   const none = (reason: string, more: Record<string, unknown> = {}) => ({ started: [], refused: [{ reason, ...more }] })
-  expect(facts(await o.assign({ ask: '온천 요금', parts: five }))).toEqual(none('parts-count', { min: 1, max: 4 }))
-  expect(facts(await o.assign({ ask: '온천 요금', parts: [] }))).toEqual(none('parts-count', { min: 1, max: 4 }))
+  expect(facts(await o.assign({ ask: '온천 요금', parts: seven }))).toEqual(none('parts-count', { min: 1, max: 6 }))
+  expect(facts(await o.assign({ ask: '온천 요금', parts: [] }))).toEqual(none('parts-count', { min: 1, max: 6 }))
   expect(facts(await o.assign({ ask: '온천 요금', parts: [{ who: '지민', brief: ' ' }] }))).toEqual(none('no-brief'))
   expect(facts(await o.assign({ ask: '온천 요금', parts: [{ brief: '노천탕 요금' }], then: { who: '서연', brief: '한 줄 소개' } }))).toEqual(none('then-needs-after'))
   expect(facts(await o.assign({ ask: '온천 요금', parts: [{ who: '서연', brief: '노천탕 요금' }], then: { who: '서연', brief: '한 줄 소개' } }))).toEqual(none('then-same-teammate', { who: '서연' }))
   o.steerable(true)
-  expect(facts(await o.steer({ ask: '온천 요금', add: five }))).toEqual(none('parts-count', { min: 1, max: 4 }))
+  expect(facts(await o.steer({ ask: '온천 요금', add: seven }))).toEqual(none('parts-count', { min: 1, max: 6 }))
   const build = companyTools.buildTool({ change: async work => work(o.task, []), later: async () => undefined, running: async () => [] })
   expect(facts(await build.run({ what: '  ' }, { task: '' }))).toEqual(none('no-what'))
   expect(o.task.team?.members ?? []).toEqual([])
@@ -1899,15 +1899,20 @@ test('a bot with an open part in the job gets no second one, a helper\'s part is
   expect(facts(await o.assign({ ask: '삼척 동굴', parts: [{ who: '지민', covers: '주차', brief: '동굴 주차장 찾아줘' }] })).started).toEqual([{ who: '지민', part: '주차' }])
 })
 
-test('the same words asked of two named teammates are two parts, each its own; the same label for both is two parts too; an unnamed helper with those words, or a second row for a label already open, is still the same part', async () => {
+test('the same words asked of two named teammates are two parts, each its own; the same label for both is two parts too, and so is the row of the lead itself or of one helper beside them, wherever it stands; a second helper with those words, or a row for a label already open, is still the same part', async () => {
   const o = await office(), brief = '소풍 도시락 메뉴를 하나 골라 이유와 함께 적어 주세요'
-  const out = facts(await o.assign({ ask: '소풍 도시락 메뉴를 각자 하나씩', parts: [{ who: '지민', covers: '지민 도시락', brief }, { who: '서연', covers: '서연 도시락', brief }, { covers: '도우미 도시락', brief }, { who: '도윤', covers: '지민 도시락', brief: '다른 말' }] }))
-  expect(out.started).toEqual([{ who: '지민', part: '지민 도시락' }, { who: '서연', part: '서연 도시락' }, { who: '도윤', part: '지민 도시락' }])
-  expect(out.refused).toEqual([{ part: '도우미 도시락', reason: 'same-part', owner: '지민' }])
+  const out = facts(await o.assign({ ask: '소풍 도시락 메뉴를 각자 하나씩', parts: [{ who: '지민', covers: '지민 도시락', brief }, { who: '서연', covers: '서연 도시락', brief }, { covers: '도우미 도시락', brief }, { covers: '또 다른 도시락', brief }, { who: '도윤', covers: '지민 도시락', brief: '다른 말' }] }))
+  expect(out.started).toEqual([{ who: '지민', part: '지민 도시락' }, { who: '서연', part: '서연 도시락' }, { part: '도우미 도시락' }, { who: '도윤', part: '지민 도시락' }])
+  expect(out.refused).toEqual([{ part: '또 다른 도시락', reason: 'same-part', owner: '엔그램' }])
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
   expect(facts(await o.assign({ ask: '소풍 도시락 메뉴를 각자 하나씩', parts: [{ who: '하린', covers: '서연 도시락' }] })).refused).toEqual([{ who: '하린', part: '서연 도시락', reason: 'same-part', owner: '서연' }])
-  expect(o.task.team!.members.map(m => [m.role, m.brief])).toEqual([['지민', brief], ['서연', brief], ['도윤', '다른 말']])
+  expect(o.task.team!.members.map(m => [m.role, m.brief])).toEqual([['지민', brief], ['서연', brief], ['helper', brief], ['도윤', '다른 말']])
+  for (const own of [{ who: '엔그램', covers: '산책길 한 곳' }, { covers: '산책길 한 곳' }]) {
+    const each = await office(), rows = [own, { who: '지민', covers: '산책길 한 곳' }, { who: '서연', covers: '산책길 한 곳' }]
+    const got = facts(await each.assign({ ask: '비 온 뒤 걷기 좋은 산책길을 저마다 하나씩', parts: rows }))
+    expect([got.started.length, got.refused]).toEqual([3, undefined])
+  }
 })
 
 test('a new name whose only part is refused as a duplicate does not join the team', async () => {
@@ -1928,14 +1933,13 @@ test('a part or a hand-over addressed to the person by their own name is refused
 
 import { jobBoard } from '../src/job-ledger.js'
 
-test('assign takes the ask once and a label per part: five parts with no brief start, each is told the ask through its board, and a part with words of its own gets them', async () => {
+test('assign takes the ask once and a label per part: five parts with no brief start in one call, each is told the ask through its board, and a part with words of its own gets them', async () => {
   const o = await office()
   const ask = '다섯 도시 주말 벼룩시장 일정, 도시마다 두 곳씩', cities = ['대전', '청주', '원주', '포항', '목포']
   const label = (city: string) => ({ covers: `${city} 벼룩시장` }), started = (from: string[]) => from.map(city => ({ part: `${city} 벼룩시장` }))
-  expect(facts(await o.assign({ ask, parts: cities.slice(0, 4).map(label) })).started).toEqual(started(cities.slice(0, 4)))
+  expect(facts(await o.assign({ ask, parts: cities.map(label) })).started).toEqual(started(cities))
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
-  expect(facts(await o.assign({ ask, parts: cities.slice(4).map(label) })).started).toEqual(started(cities.slice(4)))
   const parts = o.task.team!.members
   expect(parts.map(m => m.brief)).toEqual(cities.map(city => `${city} 벼룩시장`))
   for (const m of parts) expect(memberTask(m, o.task.goal, undefined, new Date(), {}, jobBoard(o.task, m.id))).toContain(`Ask card: ${ask}`)

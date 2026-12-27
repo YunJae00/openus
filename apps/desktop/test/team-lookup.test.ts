@@ -8,7 +8,7 @@ import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
 import { fakeClock } from './helpers/fake-clock.js'
-import { readCard } from '../../../packages/core/test/result-card.js'
+import { pages, readCard } from '../../../packages/core/test/result-card.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -162,7 +162,7 @@ it('hands the lead each member\'s hand-back with its page and does not wait for 
   ])
   expect('cited' in team).toBe(false)
   const back = readCard(continuationPrompt({ ...created, team: { members: stored, hires: stored.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
-  expect(back.map(one => [one.result, one.sources])).toEqual(stored.map(m => [m.result, m.sources]))
+  expect(back.map(one => [one.result, pages(one.sources)])).toEqual(stored.map(m => [m.result, pages(m.sources)]))
 })
 
 it('c6: results early leave the finish signal quiet and a second search runs; a result after the finish moment raises it in the same run, and the member ends done with its hand-back', async () => {

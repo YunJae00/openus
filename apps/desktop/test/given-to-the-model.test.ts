@@ -81,6 +81,13 @@ describe('a source is a ready link wherever the model reads it', () => {
     expect(sourceLink(words.sources[0]!, words.titles)).toBe(got[0])
   })
 
+  it('an address whose letters are escaped reaches the model with the letters themselves and opens the same page; an escaped sign, a space or a broken escape stays as it was', () => {
+    const page = 'https://tides.example/ko/%EB%AC%BC%EB%95%8C-%ED%91%9C/?q=a%20b%28c%29&n=%E2%80%A2&x=%EC%84'
+    const given = LINK.exec(sourceLink(page))![1]!
+    expect(given).toBe('https://tides.example/ko/물때-표/?q=a%20b%28c%29&n=%E2%80%A2&x=%EC%84')
+    expect(new URL(given).href).toBe(new URL(page).href)
+  })
+
   it('the titles come from the rows and pages the part itself read', async () => {
     const seen = new Set<string>(), read = new Map<string, string>()
     const search: AgentTool = { name: 'search_web', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => 'results for "tide" at https://find.example/?q=tide:\n- Mokpo tide times — https://tides.example/mokpo — high water twice a day — 2026-12-19\n' }

@@ -267,7 +267,6 @@ export function retryPart(task: DelegatedTask, part: string): { attempt: number 
 }
 
 
-const ASSIGN_MAX = 4
 const COVERS_CHARS = 40
 
 const partWords = (part: { covers?: string; brief: string }): string => part.covers || jobTitle(part.brief)
@@ -294,7 +293,7 @@ const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part
 const helperless = (who: string): string => fold(who) === UNNAMED ? '' : who
 const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
-const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate; a new name makes one. Empty: helper.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Leave out unless the ask lacks it.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True to make or change a file or act on a page.' } } } } as const
+const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate; a new name makes one. Empty: helper.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Leave out unless the ask lacks it.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True to make or change a file or act on a page.' } } } } as const
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return sayFirst({
@@ -309,7 +308,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const parts = rows(args['parts']).map(partOf).map(briefed)
       const given = object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
-      if ((!parts.length && !then) || parts.length > ASSIGN_MAX) return nothing('parts-count', { min: 1, max: ASSIGN_MAX })
+      if ((!parts.length && !then) || parts.length > TEAM_MAX_HIRES) return nothing('parts-count', { min: 1, max: TEAM_MAX_HIRES })
       const [open] = await host.running(), separate = args['separate'] === true, theirs = ownedBy(open?.owner ?? (separate ? open?.group : undefined))
       if (theirs) return theirs
       const job = separate ? undefined : open
@@ -351,8 +350,10 @@ const twoBots = (a: Work, b: Work): boolean => !!(a.who && b.who && fold(a.who) 
 export const sameWork = (a: Work, b: Work): boolean => !!a.covers && fold(a.covers) === fold(b.covers) || fold(a.brief) === fold(b.brief) && !twoBots(a, b)
 function doubled(held: Held[], rows: readonly Part[], lead: string): Map<Part, Twice> {
   const twice = new Map<Part, Twice>(), open = [...held]
+  const askedOfEach = (part: Part): boolean => new Set(rows.filter(one => one.who && sameWork(one, part)).map(one => fold(one.who))).size > 1
+  const apart = (one: Held, part: Part): boolean => twoBots(one, part) || fold(one.who) !== fold(part.who) && askedOfEach(part)
   for (const part of rows) {
-    const same = held.find(one => sameWork(one, part) && (open.includes(one) || !twoBots(one, part))), theirs = part.who ? held.find(one => one.who === part.who) : undefined, hit = same ?? theirs
+    const same = held.find(one => sameWork(one, part) && (open.includes(one) || !apart(one, part))), theirs = part.who ? held.find(one => one.who === part.who) : undefined, hit = same ?? theirs
     if (hit) twice.set(part, { ...(part.who ? { who: part.who } : {}), part: partWords(part), reason: same ? SAME_PART : HAS_PART, owner: hit.owner })
     else held.push({ who: part.who, covers: part.covers, brief: part.brief, owner: part.who || lead })
   }
@@ -593,7 +594,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
       const add = rows(args['add']).map(partOf).map(briefed), replacing = Array.isArray(args['replace']) || !!drop, swaps = rows(args['replace']).map(partOf), replace = swaps.filter(part => part.brief), bare = swaps.find(part => !part.brief)
       const tell = said(args['tell'], 300)
       if (!add.length && !replacing && !tell) return nothing('nothing-to-change')
-      if (add.length + replace.length > ASSIGN_MAX) return nothing('parts-count', { min: 1, max: ASSIGN_MAX })
+      if (add.length + replace.length > TEAM_MAX_HIRES) return nothing('parts-count', { min: 1, max: TEAM_MAX_HIRES })
       const jobs = await host.running(), given = said(args['job'], 60), row = bare?.who || bare?.covers || ''
       const name = drop || (given && (!row || jobs.some(one => one.parts.some(m => named(m, given)))) ? given : row)
       const fits = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs, job = (fits.length || add.length || replacing ? fits : jobs)[0]

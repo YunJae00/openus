@@ -177,7 +177,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const shortlist = whenReady(skills ? skills() : Promise.resolve(undefined))
   let firstRow: World['history'][number] | undefined
   let streamed = '', said = '', out = false, sent = 0, flowing = false, stuck = false, storing = false, seenAt: number | undefined, firstDone = false, result: AgentLoopResult | undefined, failure: unknown
-  let first: string | undefined, unread = false, firstKept: Promise<void> = Promise.resolve(), delegations = 0, nothingToAdd = false
+  let first: string | undefined, handedSay: string | undefined, unread = false, firstKept: Promise<void> = Promise.resolve(), delegations = 0, nothingToAdd = false
   let opening: { text: string; quiet: boolean } | undefined
   let opened = false, replying = false
   const openWith = (): void => {
@@ -207,10 +207,11 @@ export async function answer(world: World, message: string, options: AnswerOptio
     }
   }
   const workStarts = (): void => { if (opening?.quiet && !unheard) { opening.quiet = false; openWith() } }
-  const unheard = !!internal || !!teammate || !!resultRow || !!room && isGroupRoom(room.id)
+  const inGroup = !!room && isGroupRoom(room.id), unheard = !!internal || !!teammate || !!resultRow || inGroup
+  const sayOf = (words: unknown): string | undefined => { const text = typeof words === 'string' ? words.trim() : ''; return text && readsIn(text, language) ? text : undefined }
   const sayFirst = (words: unknown): void => {
-    const text = typeof words === 'string' ? words.trim() : ''
-    if (unheard || !text || opened && !replying || out || opening && !opening.quiet || !readsIn(text, language)) return
+    const text = sayOf(words)
+    if (unheard || !text || opened && !replying || out || opening && !opening.quiet) return
     if (!opened) {
       if (!firstRow) world.history.push(firstRow = { role: 'assistant', text: '', progress: true, ...(by ? { by } : {}) })
       trace.first = { text, ms: ms() }
@@ -221,6 +222,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     opening = { text, quiet: false }
     openWith()
   }
+  const groupSay = (): string | undefined => heard.length ? undefined : handedSay
   const handedOff = (): boolean => first !== undefined && (!heard.length || !replying) && delegations > 0
   const handing: Promise<void>[] = []
   const heard: string[] = []
@@ -232,7 +234,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
     const fact = tool.run(args, ctx)
-    if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; workStarts() }, () => undefined))
+    if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; if (inGroup && !internal) handedSay ??= sayOf(args['say']); workStarts() }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
   const changes: { read: Promise<JobChange | undefined>; since: number }[] = []
@@ -253,7 +255,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
   const owed = (): string | undefined => {
     const text = streamed.slice(sent).trim()
-    rewriting = !handOver.owes() && !handOver.unhanded() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && rewrites < REWRITES && !!text && !readsIn(text, language)
+    rewriting = !handOver.owes() && !handOver.unhanded() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && !groupSay() && rewrites < REWRITES && !!text && !readsIn(text, language)
     if (rewriting) {
       rewrites++
       rewrote = true
@@ -303,7 +305,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
           trace.first = { text: shown.split('\n')[0]!, ms: trace.first?.ms ?? ms() }
           firstDone = shown.includes('\n')
         }
-        if (handedOff()) return
+        if (handedOff() || groupSay()) return
         if (out || (opened ? PAST_LINE.test(shown) : pastOpening(shown)) && !storing && !(opening && !opening.quiet) && !handOver.owes()) flow()
       },
       onSay: words => { if (words) sayFirst(words); else workStarts() },
@@ -343,13 +345,14 @@ export async function answer(world: World, message: string, options: AnswerOptio
     }
     if (opening && !opening.quiet) openWith()
     await firstKept
-    if (streamed.slice(sent).trim() && !handedOff()) letOut(streamed.slice(sent))
+    if (groupSay()) delete trace.first
+    else if (streamed.slice(sent).trim() && !handedOff()) letOut(streamed.slice(sent))
     await Promise.all(handing)
     if (changesJob && !nothingToAdd) for (const { read, since } of changes) {
       const change = await read
       for (const args of change && !signal?.aborted ? jobChangeCalls(change, delegations > since) : []) { onStep?.(`steer: ${Object.values(args)[0]}`); await changesJob.run(args, { task: message, ...(signal ? { signal } : {}) }) }
     }
-    const draft = handedOff() ? '' : result.answer.trim() ? `${head}${result.answer}` : streamed.trim()
+    const draft = handedOff() ? '' : groupSay() ?? (result.answer.trim() ? `${head}${result.answer}` : streamed.trim())
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }
     trace.final = { text: result.answer, ms: ms() }
   } catch (cause) {

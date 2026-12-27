@@ -75,7 +75,7 @@ test('work handed to a name not on the team makes that bot, whose room opens wit
 
 test('work handed to a bot removed earlier brings it back with its earlier talk kept above the new request\'s log line', async () => {
   const world = await peerWorld('e2e-handoff-back', ['하람', '누리'], {
-    하람: [[{ say: '누리는 뺄게요.' }, { tool: 'team', args: { remove: ['누리'] } }], [{ say: '누리한테 맡길게요.' }, assign({ who: '누리', brief: '을지로 인쇄소 견적 찾기' })], [{ say: '누리가 찾아왔어요.' }]],
+    하람: [[{ tool: 'team', args: { remove: ['누리'] } }, { say: '누리는 뺄게요.' }], [{ say: '누리한테 맡길게요.' }, assign({ who: '누리', brief: '을지로 인쇄소 견적 찾기' })], [{ say: '누리가 찾아왔어요.' }]],
     누리: [[{ say: '인쇄소 볼게요.' }, handBack('을지로 인쇄소는 명함 백 장에 만 원이에요.')]],
   })
   const gone = world.bots['누리']!

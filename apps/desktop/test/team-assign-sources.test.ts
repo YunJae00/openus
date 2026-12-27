@@ -6,7 +6,7 @@ import { continuationPrompt, createBot, createTask, lateShown, LATE_CEILING_MS, 
 import { lively } from './helpers/fake-clock.js'
 import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
-import { readCard, type CardPart } from '../../../packages/core/test/result-card.js'
+import { pages, readCard, type CardPart } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
 import { fakeClockEach } from './helpers/fake-clock.js'
 
@@ -71,11 +71,11 @@ it('every agent near its time limit is told to finish in the run that did its re
   expect(back.reports.map(one => [one.who, one.part, one.state])).toEqual(TEAM.map(([who, topic]) => [who, `${topic} 신기능 조사`, 'done']))
   for (const [i, [, topic]] of TEAM.entries()) {
     expect(back.reports[i]!.result).toBe(`${topic}이 AI 요약 기능을 냈어요.`)
-    expect(back.reports[i]!.sources).toEqual([address(`${topic} 신기능`)])
+    expect(pages(back.reports[i]!.sources)).toEqual([address(`${topic} 신기능`)])
   }
   expect(answer).not.toContain('[네이버 검색](')
   expect(answer).toContain('source link')
-  expect((await w.task()).team!.members.map(m => m.sources)).toEqual(back.reports.map(one => one.sources))
+  expect((await w.task()).team!.members.map(m => m.sources)).toEqual(back.reports.map(one => pages(one.sources)))
   expect(TEAM_ANSWER_MS).toBe(28_000)
   expect(new Set(runs).size).toBe(TEAM.length)
   expect(runs).toHaveLength(TEAM.length)

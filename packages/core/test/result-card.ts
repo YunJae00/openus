@@ -1,6 +1,7 @@
 import { sourceLink } from '../src/delegated-tasks.js'
 
 export const link = (source: string): string => sourceLink(source)
+export const pages = (sources: readonly string[] = []): string[] => sources.map(source => URL.canParse(source) ? new URL(source).href : source)
 export interface CardPart { who: string; part?: string; state: string; missing?: number; notStarted?: string; result?: string; sources?: string[] }
 export interface Card { parts: CardPart[]; sources: string[]; ask: string; fact: string; alike?: string }
 const STATES: Record<string, string> = { 'still working': 'working', 'waiting on the person': 'asking', done: 'done', 'ended with part of what was asked; nobody is working on it': 'partial', 'found nothing; nobody is working on it': 'nothing', 'waiting for their bot; its answer comes here by itself': 'waiting for their bot; its answer comes here by itself' }

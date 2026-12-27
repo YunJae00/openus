@@ -1022,16 +1022,21 @@ describe('what a room has been shown stays: live text is always the start of the
     expect(await room([[{ tool: 'assign', args: { say: 'I will hand the soil over to her right now.', ...parts }, streams: true }, final]])).toEqual([final])
   })
 
-  it('in a group room a say is shown nowhere and stored nowhere', async () => {
-    const world = await openWorld(await temp(), play([[{ tool: 'assign', args: { say, ...parts }, streams: true }, final]]))
-    const ids = await Promise.all(['누리', '한울'].map(async name => (await createBot(world.paths, { name })).id))
-    const made = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom(ids, bots); rooms.push(one); return one })
-    if (!made.ok) throw new Error(made.reason)
-    const shown: string[] = [], group: typeof world = { ...world, botId: ids[0]!, room: { id: made.value.id, name: made.value.name, speaker: '누리' } }
-    const done = await answer(group, '베란다 화분 분갈이 준비 좀 챙겨줘', { tools: menu(changed), onToken: text => { shown.push(text) } })
-    expect(shown.join('')).not.toContain(say)
-    expect(group.history.map(row => row.text).join('\n')).not.toContain(say)
-    expect(done.first).toBeUndefined()
+  it('in a group room the say of a call that started work is the turn\'s one bubble, whatever is written after it; a call that started nothing leaves the later text, and a say in another script is not shown', async () => {
+    const invented = '| 맡은 이 | 고른 흙 |\n|---|---|\n| 한울 | 마사토 |'
+    const turn = async (words: string, after: string, tools = menu(changed)) => {
+      const world = await openWorld(await temp(), play([[{ tool: 'assign', args: { say: words, ...parts }, streams: true }, after]]))
+      const ids = await Promise.all(['누리', '한울'].map(async name => (await createBot(world.paths, { name })).id))
+      const made = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom(ids, bots); rooms.push(one); return one })
+      if (!made.ok) throw new Error(made.reason)
+      const shown: string[] = [], group: typeof world = { ...world, botId: ids[0]!, room: { id: made.value.id, name: made.value.name, speaker: '누리' } }
+      const done = await answer(group, '베란다 화분 분갈이 준비 좀 챙겨줘', { tools, onToken: text => { shown.push(text) } })
+      expect(done.first).toBeUndefined()
+      return { shown: shown.join(''), rows: group.history.filter(row => row.role === 'assistant').map(row => row.text), answer: done.result!.answer }
+    }
+    expect(await turn(say, invented)).toEqual({ shown: '', rows: [say], answer: say })
+    expect(await turn('I will hand the soil over to her right now.', final)).toEqual({ shown: final, rows: [final], answer: final })
+    expect((await turn(say, final, menu(changed).map(tool => tool.name === 'assign' ? { ...tool, run: async () => JSON.stringify({ started: [], refused: [{ reason: 'no-brief' }] }) } : tool))).rows).toEqual([final])
   })
 
   it('text goes out by paragraph, each checked: a paragraph in another language and all after it stay unseen, a tool of any kind stores only what was shown, and with no tool the answer is stored whole', async () => {
