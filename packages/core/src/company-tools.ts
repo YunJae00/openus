@@ -112,6 +112,7 @@ export interface AssignHost {
   person?(): string
   said?(): string
   toAnswer?(): Promise<string[]>
+  members?(): Promise<string[]>
   since?: string
   again?(who: string, part: { covers: string; brief: string }): Promise<{ ok: true } | { ok: false; reason: string } | undefined>
   peer(to: SentWho, part: { id: string; brief: string }, options?: { from?: SentWho; note?: true; job?: string }): Promise<EnqueueResult>
@@ -301,12 +302,13 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
     facts: true,
     description: 'A teammate\'s work is theirs: hand an ask\'s parts to teammates or helpers side by side, faster than you. then hands a part\'s result to another teammate. One merged result comes here.',
     argsSchema: {
-      type: 'object', additionalProperties: false, required: ['ask', 'parts'],
-      properties: { ask: { type: 'string', description: 'What was asked: count, period, every constraint, in their words.' }, separate: { type: 'boolean', description: 'True: not part of the job open here, its own job and result. Else it joins.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part; default first.' } } } },
+      type: 'object', additionalProperties: false, required: host.members ? ['allWord', 'each', 'ask'] : ['ask', 'parts'],
+      properties: { ...(host.members ? { allWord: { type: 'string', description: 'The word in their message that gives every member the same work, one meaning each, everyone or one per person, copied as they wrote it, untranslated. Empty when it names who does what, or has no such word.' }, each: { type: 'string', description: 'With allWord: what one member does, in a few words, and no parts, no then. Else empty.' } } : {}), ask: { type: 'string', description: 'What was asked: count, period, every constraint, in their words.' }, separate: { type: 'boolean', description: 'True: not part of the job open here, its own job and result. Else it joins.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part; default first.' } } } },
     },
     async run(args) {
-      const parts = rows(args['parts']).map(partOf).map(briefed)
-      const given = object(args['then'])
+      const word = said(args['allWord'], 60), each = host.members && word && host.said?.().includes(word) ? said(args['each'], COVERS_CHARS) : ''
+      const parts = (each ? (await host.members!()).map(name => ({ who: name, covers: each })) : rows(args['parts'])).map(partOf).map(briefed)
+      const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
       if ((!parts.length && !then) || parts.length > TEAM_MAX_HIRES) return nothing('parts-count', { min: 1, max: TEAM_MAX_HIRES })
       const [open] = await host.running(), separate = args['separate'] === true, theirs = ownedBy(open?.owner ?? (separate ? open?.group : undefined))

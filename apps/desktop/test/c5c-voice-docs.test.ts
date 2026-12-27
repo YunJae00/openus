@@ -157,7 +157,7 @@ describe('small talk never sounds like a help desk (Q1)', () => {
     expect((await turn('안녕하세요!\n\n좋은 하루 보내세요.', '안녕')).posted).toBe('안녕하세요!\n\n좋은 하루 보내세요.')
   })
   it('describes the pattern in the prompts, not one string, and the main model\'s small talk is posted as it wrote it', async () => {
-    expect(core('lead-turn.ts')).toMatch(/Chat, thanks, a complaint or a question about you gets a text back as a friend at work would send it: one or two short sentences/)
+    expect(core('lead-turn.ts')).toMatch(/Chat, thanks, complaints, questions about you or what to eat, read or do get a friend\\'s text: one or two short sentences/)
     expect(COLLEAGUE_RULE).not.toMatch(/small talk/)
     expect(BUILT).toContain('as that colleague would')
     expect(source('answer.ts')).not.toMatch(/smallTalkPrompt|SMALL_TALK/)

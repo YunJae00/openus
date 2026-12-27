@@ -1011,7 +1011,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/company-tools.ts": {
-      "prose": 181,
+      "prose": 386,
       "owner": "step3-10"
     },
     "packages/core/src/conflict.ts": {
@@ -1051,7 +1051,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/group-rooms.ts": {
-      "prose": 664,
+      "prose": 961,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-record.ts": {
@@ -1067,7 +1067,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/lead-turn.ts": {
-      "prose": 227,
+      "prose": 247,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/learning-tools.ts": {

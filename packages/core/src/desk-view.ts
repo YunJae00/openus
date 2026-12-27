@@ -46,7 +46,7 @@ const head = (view: Pick<DeskView, 'app' | 'window' | 'open'>): string[] =>
   [view.app ? `app ${JSON.stringify(view.app)} window ${JSON.stringify(view.window)}` : 'no app in the view yet: open one first', ...view.open.length ? [`open ${view.open.map(name => JSON.stringify(name)).join(' ')}`] : []]
 
 export function compactView(observation: DeskObservation, app: string, open: readonly string[]): DeskView {
-  const usable = observation.controls.filter(control => control.enabled && !control.offscreen && (control.can.set || control.can.press))
+  const usable = observation.controls.map(control => ({ ...control, can: { set: control.can.set, press: control.can.press && !!control.name.trim() } })).filter(control => control.enabled && !control.offscreen && (control.can.set || control.can.press))
   const ordered = [...usable.filter(control => control.focused), ...usable.filter(control => !control.focused)]
   const window = cut(observation.title, NAME)
   const others = open.filter(name => name !== app).slice(0, OPEN).map(name => cut(name, NAME))

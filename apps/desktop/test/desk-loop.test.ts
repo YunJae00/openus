@@ -203,6 +203,13 @@ describe('desk loop', () => {
     await Promise.resolve()
   })
 
+  it('a press planned on a text field reaches no app and asks nobody: the planner is told to set it, and the words land', async () => {
+    const desk = scriptedDesk([field('c1', '')])
+    const run = inputs(desk, [plan([act({ do: 'press', id: 'c1' })]), plan([act({ do: 'set', id: 'c1', text: '사과\n배', reader: 'people' })]), plan([], { done: true })])
+    expect(await deskLoop(run)).toMatchObject({ status: 'done', steps: [{ do: 'set', target: '', delivery: 'delivered' }] })
+    expect(desk.calls.map(one => one.name)).not.toContain('app_press')
+  })
+
   it('a consequential press the gate refuses ends blocked and nothing else is tried', async () => {
     const desk = scriptedDesk([button('c2', 'Send'), button('c3', 'Archive')], { app_press: () => ({ error: 'policy_denied', delivery: 'not_delivered' }) })
     const result = await deskLoop(inputs(desk, [plan([act({ do: 'press', id: 'c2' }), act({ do: 'press', name: 'Archive', role: 'Button' })])]))

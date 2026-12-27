@@ -27,7 +27,7 @@ describe('compact desk view', () => {
 
   it('works the same on the macOS recording, which has no parent or order fields', () => {
     const view = compactView(mac.observation, 'Fixture', [])
-    expect(view.controls.map(one => [one.id, one.role, one.can])).toEqual([['c2', 'AXTextField', 's'], ['c6', 'AXButton', 'p'], ['c7', 'AXButton', 'p']])
+    expect(view.controls.map(one => [one.id, one.role, one.can])).toEqual([['c2', 'AXTextField', 's'], ['c7', 'AXButton', 'p']])
     expect(viewText(view).split('\n')[1]).toBe('c2 AXTextField "Fixture message" [s] ="owned fixture initial" [focused]')
   })
 
@@ -44,6 +44,12 @@ describe('compact desk view', () => {
     expect(view.controls.length).toBeLessThanOrEqual(40)
     expect(view.more).toBe(600 - view.controls.length)
     expect(viewText(view).length).toBeLessThanOrEqual(VIEW_CHARS + 20)
+  })
+
+  it('lists no press of a control without a name: a nameless button is left out, a nameless text area can only be set, and nameless buttons alone are a bare view', () => {
+    const observation: DeskObservation = { title: '새 문서', snapshot: 'c'.repeat(32), controls: [control(1, { type: 'AXTextArea', name: '', can: { set: true, press: true } }), control(2, { name: ' ' }), control(3, { name: '저장' })] }
+    expect(compactView(observation, '메모', []).controls.map(one => [one.id, one.can])).toEqual([['c1', 's'], ['c3', 'p']])
+    expect(compactView({ ...observation, controls: [control(2, { name: '' })] }, '메모', []).bare).toBe(true)
   })
 
   it('is bare for a sparse tree or when nothing can be set or pressed', () => {

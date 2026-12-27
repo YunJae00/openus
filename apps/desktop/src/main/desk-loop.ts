@@ -141,6 +141,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       : resolveTarget(view, index === 0 ? action : { name: action.name, role: action.role })
     if ('miss' in found) return { fact: found.miss === 'ambiguous' ? `target_ambiguous: ${found.count} controls named ${JSON.stringify(action.name)}` : `target_missing: ${JSON.stringify(action.name ?? action.id ?? 'focused')}` }
     const control = found.control
+    if (action.do === 'press' && control.can === 's') return { fact: `not_pressable: ${control.role} ${JSON.stringify(control.name)} takes text; use set` }
     const base = { app: view.app, snapshot: view.snapshot, control: control.id }
     const observed = inputs.observation(view.snapshot)?.controls.find(one => one.id === control.id)
     if (observed?.secret) cacheable = false

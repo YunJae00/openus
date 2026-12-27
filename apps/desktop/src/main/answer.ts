@@ -188,6 +188,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (onFirst) { first = text; storing = true; firstKept = onFirst(text).finally(() => { storing = false }) }
     else if (!out) onToken?.(text)
   }
+  const heard: string[] = []
+  const reads = (text: string): boolean => readsIn(text, language, [message, ...history.filter(row => row.role === 'user').map(row => row.text), ...heard].join('\n'))
   const letOut = (text: string): void => { seenAt ??= ms(); onToken?.(text) }
   const flow = (): void => {
     while (!stuck) {
@@ -200,7 +202,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       } else {
         const paragraph = end ? rest.slice(0, end.index) : rest
         if (!end && !pastOpening(paragraph.trim())) return
-        if (readsIn(paragraph, language)) flowing = true
+        if (reads(paragraph)) flowing = true
         else if (end) stuck = true
         else return
       }
@@ -208,7 +210,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   }
   const workStarts = (): void => { if (opening?.quiet && !unheard) { opening.quiet = false; openWith() } }
   const inGroup = !!room && isGroupRoom(room.id), unheard = !!internal || !!teammate || !!resultRow || inGroup
-  const sayOf = (words: unknown): string | undefined => { const text = typeof words === 'string' ? words.trim() : ''; return text && readsIn(text, language) ? text : undefined }
+  const sayOf = (words: unknown): string | undefined => { const text = typeof words === 'string' ? words.trim() : ''; return text && reads(text) ? text : undefined }
   const sayFirst = (words: unknown): void => {
     const text = sayOf(words)
     if (unheard || !text || opened && !replying || out || opening && !opening.quiet) return
@@ -225,7 +227,6 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const groupSay = (): string | undefined => heard.length ? undefined : handedSay
   const handedOff = (): boolean => first !== undefined && (!heard.length || !replying) && delegations > 0
   const handing: Promise<void>[] = []
-  const heard: string[] = []
   let before = false
   const partsOut = async (): Promise<boolean> => { await Promise.all(handing); return delegations > 0 && !heard.length }
   const withOthers = (tool: AgentTool): boolean => !teammate && WEB_READS.has(tool.name)
@@ -255,7 +256,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
   const owed = (): string | undefined => {
     const text = streamed.slice(sent).trim()
-    rewriting = !handOver.owes() && !handOver.unhanded() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && !groupSay() && rewrites < REWRITES && !!text && !readsIn(text, language)
+    rewriting = !handOver.owes() && !handOver.unhanded() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && !groupSay() && rewrites < REWRITES && !!text && !reads(text)
     if (rewriting) {
       rewrites++
       rewrote = true
@@ -270,9 +271,9 @@ export async function answer(world: World, message: string, options: AnswerOptio
     head = ''
     goesOn = false
     const text = (out ? streamed.slice(0, sent) : streamed).trim()
-    const reads = readsIn(text, language), again = tool === undefined && (handOver.voided() || rewrote)
-    if (text && !said && !reads && !out) unread = true
-    if (out || text && reads && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out && before }
+    const ours = reads(text), again = tool === undefined && (handOver.voided() || rewrote)
+    if (text && !said && !ours && !out) unread = true
+    if (out || text && ours && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out && before }
     const settles = !out && tool !== undefined && SETTLES_AT_ONCE.has(tool)
     if (opening && settles) opening.quiet = true
     if (opening && !settles && (out || tool !== undefined || !text)) openWith()

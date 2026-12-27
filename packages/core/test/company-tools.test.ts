@@ -296,7 +296,7 @@ async function office(work: (member: TeamMember) => Work = member => ({ answer: 
     job: () => ({ change: async work => { await whileAttaching(); return work(away, [away, task]) }, later: async ids => { later.push(ids) } }),
   }
   const tool = assignTool(c.paths, host, c.changed), steer = steerTool(c.paths, host, c.changed)
-  return { ...c, task, away, later, rebriefed, told, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), steer: (args: Record<string, unknown>) => steer.run(args, { task: '' }), holding: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on }, finishing: (id: string) => finishing.add(id) }
+  return { ...c, host, task, away, later, rebriefed, told, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), steer: (args: Record<string, unknown>) => steer.run(args, { task: '' }), holding: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on }, finishing: (id: string) => finishing.add(id) }
 }
 interface Started { started: { who: string; part: string; thenTo?: string; from?: string }[]; addedToTeam?: string[]; handsOverWhenDone?: { from: string; to: string }[]; takenOff?: string[]; refused?: { who: string; reason: string }[]; runs?: string }
 const facts = (reply: string): Started => {
@@ -1913,6 +1913,20 @@ test('the same words asked of two named teammates are two parts, each its own; t
     const got = facts(await each.assign({ ask: '비 온 뒤 걷기 좋은 산책길을 저마다 하나씩', parts: rows }))
     expect([got.started.length, got.refused]).toEqual([3, undefined])
   }
+})
+
+test('in a group, work asked of each member is one share for all: every member of the room gets the same words, the lead as well, whatever parts, roles or tidying up the call also holds; a word the person never wrote makes no such share, so the parts stay as they were handed out, and outside a group there is no such choice', async () => {
+  const o = await office(), members = async () => ['엔그램', '지민', '서연']
+  const call = (host: AssignHost, args: Record<string, unknown>) => assignTool(o.paths, host, o.changed).run(args, { task: '' })
+  const same = facts(await call({ ...o.host, members, said: () => '비 올 때 갈 카페 저마다 하나씩 골라 줘' }, { allWord: '저마다', each: '비 올 때 갈 카페 한 곳', ask: '비 올 때 갈 카페 저마다 하나씩 골라 줘', parts: [{ who: '지민', covers: '카페 조사' }, { who: '서연', covers: '소개글 쓰기' }], then: { who: '서연', brief: '표로 모으기' } }))
+  expect([same.started, same.refused]).toEqual([[{ part: '엔그램: 비 올 때 갈 카페 한 곳' }, { who: '지민', part: '비 올 때 갈 카페 한 곳' }, { who: '서연', part: '비 올 때 갈 카페 한 곳' }], undefined])
+  const p = await office(), pair = facts(await assignTool(p.paths, { ...p.host, members: async () => ['엔그램', '지민'], said: () => '아침 메뉴 둘이 하나씩' }, p.changed).run({ allWord: '하나씩', each: '아침 메뉴 하나', ask: '아침 메뉴 둘이 하나씩' }, { task: '' }))
+  expect(pair.started).toHaveLength(2)
+  for (const allWord of ['', '저마다', 'each']) {
+    const s = await office(), split = facts(await assignTool(s.paths, { ...s.host, members, said: () => '지민은 속초 날씨, 서연은 여수 날씨' }, s.changed).run({ allWord, each: '날씨', ask: '속초와 여수 날씨', parts: [{ who: '지민', covers: '속초 날씨' }, { who: '서연', covers: '여수 날씨' }] }, { task: '' }))
+    expect(split.started, allWord).toEqual([{ who: '지민', part: '속초 날씨' }, { who: '서연', part: '여수 날씨' }])
+  }
+  expect(JSON.stringify(o.tool.argsSchema)).not.toContain('allWord')
 })
 
 test('a new name whose only part is refused as a duplicate does not join the team', async () => {
