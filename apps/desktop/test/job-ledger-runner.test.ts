@@ -193,7 +193,7 @@ describe('the due time and a part that lands after it', () => {
     const last = readCard(reports(s)[1]!.request.message)
     expect(last.parts.map(part => [part.who, part.state, part.told])).toEqual([['민수', 'done', true], ['가을', 'ended:timed-out', undefined]])
     expect(last.fact).toMatch(/^No part is running/)
-    expect(last.fact).toContain('This replaces your earlier result message where it stands')
+    expect(last.fact).toContain('This takes the place of your earlier result message')
     expect(jobState(task)).toBe('delivered')
     expect(closing(s)).toHaveLength(2)
     expect(await resultRows(s)).toHaveLength(1)

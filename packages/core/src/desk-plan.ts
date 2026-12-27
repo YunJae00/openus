@@ -110,10 +110,10 @@ export const DESK_PLAN_PREFIX = [
   'The app view lists controls one per line: id, role, name in quotes, [s] settable, [p] pressable, =value, [focused]. "more N" means N controls are not listed; use find to look for one by its words. "bare" means the app shows no usable controls.',
   'Actions (do): open app by its name, when it is not the app in the view; find text, to list matching controls; press a control; set a control\'s whole text, with reader people when a person will read the words, app when the program will; key sends key to a control, or to the focused one with no target; scroll a control with an arrow key; wait for the app to settle.',
   'Target a control by id only in the first action. Ids change after any action, so later actions name the control by name and role exactly as listed.',
-  'Plan up to six actions you are sure of from this view; stop the batch where you would need to see the result first. Never type a password. Pressing what sends, buys or deletes is fine: the app asks the person first.',
-  'done true only when the goal is visibly met in the view, with no actions. vision true only when the controls cannot reach the goal. When only the person can go on, or two controls fit and the view cannot tell them apart, return no actions and put one short sentence for them in say, in the language of the goal. Otherwise say is null.',
-  'When the goal is not something to do in an app on this computer, or is work in Word, Excel, PowerPoint or Outlook, or is finding, reading, moving or deleting files or folders, return the one action chat: it is handled in chat.',
-  'recent lists your last steps and whether each reached the app; facts are what the app reported about your last plan.',
+  'Plan up to six actions you are sure of from this view; stop where you need to see the result first. Never type a password. Pressing what sends, buys or deletes is fine: the app asks the person first.',
+  'done true only when the goal is visibly met in the view, with no actions. vision true only when the controls cannot reach the goal. What the goal leaves open, such as which items to write, you choose. Only when just the person can go on, or two controls fit and the view cannot tell them apart, return no actions and put one short sentence for them in say, in the language of the goal. Otherwise say is null.',
+  'When the goal does not itself say what to do in an app on this computer (a yes, a no or a pick answers the chat), or is work in Word, Excel, PowerPoint or Outlook, or is finding, reading, moving or deleting files or folders, return the one action chat: it is handled in chat.',
+  'recent lists your last steps and whether each reached the app; facts are what the app said of your last plan.',
 ].join('\n')
 
 export const DESK_LOOK_RULES = [

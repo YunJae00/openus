@@ -1,6 +1,6 @@
 export function readsKorean(text: string): boolean {
-  const prose = text.replace(/`[^`]*`|\[[^\]]*\]\([^)]*\)|https?:\/\/\S+|"[^"]*"|“[^”]*”/g, ' ')
-  return /[가-힣]/.test(text) && !/(?:[A-Za-z][A-Za-z'’-]*[\s,;:]+){3}[A-Za-z]/.test(prose)
+  const prose = text.replace(/`[^`]*`|\[[^\]]*\]\([^)]*\)|https?:\/\/\S+|"[^"]*"|“[^”]*”|「[^」]*」|『[^』]*』/g, ' ')
+  return /[가-힣]/.test(text) && !/(?:[A-Za-z][A-Za-z'’-]*[\s,;:]+){3}[A-Za-z]|(?<![A-Za-z])[A-Z][A-Za-z'’-]*(?:[\s,;:]+[a-z][a-z'’-]*(?![A-Za-z'’-])){2}/.test(prose)
 }
 
 export function readsIn(text: string, language: string): boolean {

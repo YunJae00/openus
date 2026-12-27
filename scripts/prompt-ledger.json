@@ -1027,7 +1027,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desk-plan.ts": {
-      "prose": 1598,
+      "prose": 1705,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desktop-quiet-tools.ts": {
@@ -1052,6 +1052,10 @@
     },
     "packages/core/src/group-rooms.ts": {
       "prose": 344,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/job-ledger.ts": {
+      "prose": 178,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/jobs/prompts.ts": {

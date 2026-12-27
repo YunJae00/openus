@@ -136,6 +136,8 @@ describe('a first sentence is stored as the first bubble only when it reads in t
     expect(readsIn('NVDA 시세를 `get_quote`로 볼게요.', 'Korean')).toBe(true)
     expect(readsIn('Asking 지민 and 서연 now.', 'English')).toBe(true)
     expect(readsIn('I will look at the note.', 'Korean')).toBe(false)
+    for (const mixed of ["She'll pass the 장부 to 도현 later.", '창고열쇠.md를 찾았어요. Moving it over now.', 'Meanwhile, the other 재고 목록은 그대로예요.']) expect(readsIn(mixed, 'Korean'), mixed).toBe(false)
+    for (const named of ['Visual Studio Code에서 열었어요.', 'npm run build로 확인했어요.', 'iPhone pro max 가격이에요.', 'Bank of Korea 자료예요.', 'Ok, 도현이 맡을게요.', '「The quiet harbour」도 좋아요.', '[How to pack](https://example.com/a)를 봤어요.']) expect(readsIn(named, 'Korean'), named).toBe(true)
     expect(readsIn('Je regarde la note tout de suite.', '')).toBe(true)
   })
 })

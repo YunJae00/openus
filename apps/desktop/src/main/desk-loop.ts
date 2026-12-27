@@ -86,7 +86,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
     clearTimeout(hold.timer)
     outer.removeEventListener('abort', stopping)
     const ended = run.cause === 'stop' || outer.aborted ? 'stopped' : run.cause === 'steer' ? 'interrupted' : status
-    return { status: ended, steps, screen: viewText(view), ...ended === status ? extra : {}, tiers: { ...tiers, ms: Math.round(performance.now() - started) } }
+    return { status: ended, steps, screen: viewText(view), ...ended === status ? extra : ended === 'interrupted' ? { reason: 'person_spoke: they are talking over this now, and what they say reaches you next; nothing is asked of them' } : {}, tiers: { ...tiers, ms: Math.round(performance.now() - started) } }
   }
 
   const call = async (name: string, args: Record<string, unknown>, epoch: number): Promise<string | undefined> => {

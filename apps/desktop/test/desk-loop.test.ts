@@ -186,7 +186,7 @@ describe('desk loop', () => {
     const running = deskLoop(inputs(desk, [], { said: () => new Promise(resolve => { heard = resolve }), plan: () => { asked(); return new Promise(() => undefined) } }))
     await thinking
     heard()
-    expect(await running).toMatchObject({ status: 'interrupted', steps: [] })
+    expect(await running).toMatchObject({ status: 'interrupted', steps: [], reason: expect.stringMatching(/^person_spoke: .*reaches you next; nothing is asked of them$/) })
     expect(desk.calls.map(one => one.name)).toEqual(['app_read'])
   })
 
