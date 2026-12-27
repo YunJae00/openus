@@ -397,6 +397,26 @@ test('helpers handed their own parts again with other words are told the new wor
   expect(facts(await o.assign({ ask: '분갈이 준비물 값', parts: [{ covers: '마사토', brief: '마사토 값, 오천 원 아래로' }] }))).toMatchObject({ started: [], refused: [{ reason: 'same-part' }] })
 })
 
+test('a part already taken off is off however it is asked for again: by off, by its label, by a replace row with no brief or with a line for everyone, the fact says it is off, nothing is refused and the others work on; a new part in the same call still starts', async () => {
+  const o = await office()
+  await o.assign({ ask: '옥상 텃밭 모종 값', parts: [{ who: '지민', covers: '상추', brief: '상추 모종 값 찾아줘' }, { who: '서연', covers: '고추', brief: '고추 모종 값 찾아줘' }, { who: '도윤', covers: '가지', brief: '가지 모종 값 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  o.task.team!.members[2]!.state = 'released'
+  const states = (): string[] => o.task.team!.members.slice(0, 3).map(m => m.state)
+  expect(facts(await o.steer({ ask: '옥상 텃밭 모종 값, 가지는 빼고', off: '도윤' }))).toEqual({ started: [], takenOff: ['가지'] })
+  expect(facts(await o.steer({ ask: '옥상 텃밭 모종 값', job: '가지', off: ' 가지 ' }))).toEqual({ started: [], takenOff: ['가지'] })
+  expect(facts(await o.steer({ ask: '옥상 텃밭 모종 값', replace: [{ who: '도윤' }] }))).toEqual({ started: [], takenOff: ['가지'] })
+  const told = JSON.parse(await o.steer({ ask: '옥상 텃밭 모종 값', off: '가지', tell: '유기농만' })) as { takenOff: string[]; told: string[]; refused?: unknown }
+  expect([told.takenOff, told.told, told.refused]).toEqual([['가지'], ['m1', 'm2'], undefined])
+  expect(states()).toEqual(['working', 'working', 'released'])
+  const added = facts(await o.steer({ ask: '옥상 텃밭 모종 값, 가지 대신 깻잎', off: '가지', add: [{ covers: '깻잎', brief: '깻잎 모종 값 찾아줘' }] }))
+  expect(added.refused).toBeUndefined()
+  expect(o.task.team!.members.map(m => m.title)).toContain('깻잎')
+  expect(states()).toEqual(['working', 'working', 'released'])
+  expect(JSON.parse(await o.steer({ ask: '옥상 텃밭 모종 값', off: '오이' }))).toMatchObject({ started: [], refused: [{ reason: 'no-such-part' }] })
+})
+
 test('off takes the part it names off, by teammate or by label, whatever job holds and with nothing else in the call; the others work on, a line for everyone in the same call reaches only them, and a name that fits no part is refused with the parts that can be named', async () => {
   const o = await office()
   await o.assign({ ask: '김장 재료 값 알아보기', parts: [{ who: '지민', covers: '절임 배추', brief: '절임 배추 값 찾아줘' }, { who: '서연', covers: '고춧가루', brief: '고춧가루 값 찾아줘' }, { who: '도윤', covers: '새우젓', brief: '새우젓 값 찾아줘' }] })

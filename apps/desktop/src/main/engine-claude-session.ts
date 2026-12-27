@@ -481,7 +481,12 @@ export class SessionPool {
     if (this.table.busy(key)) {
       const once: WarmSession = new WarmSession(spec, job, () => this.table.forget(undefined, once))
       this.table.keep(undefined, once)
-      return once.run(job).finally(() => once.close())
+      return once.run(job).finally(() => {
+        if (once.stale || this.table.busy(key)) { once.close(); return }
+        this.table.forget(undefined, once)
+        this.table.closeOne(key)
+        this.table.keep(key, once)
+      })
     }
     let session = this.table.reuse(key, signatureOf(job), job.fresh, one => one.matches(spec))
     if (session && !session.turns) flog('engine-claude', `${key} takes its warm session`)

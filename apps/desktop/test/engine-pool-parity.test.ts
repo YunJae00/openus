@@ -119,6 +119,22 @@ describe.each([['Claude', claude], ['Codex', codex]] as const)('one session tabl
     expect(adapter.opened()).toBe(2)
   })
 
+  it('a turn that began while its key was working keeps its session once the key is free, so the next round under its rules opens no other', async () => {
+    adapter = make()
+    const hello = gate('Greet the night shift'), turn = gate('Weigh the grain sacks')
+    const first = adapter.run({ key: 'dock', prompt: 'Greet the night shift' })
+    await vi.waitFor(() => expect(adapter.opened()).toBe(1))
+    const second = adapter.run({ key: 'dock', prompt: 'Weigh the grain sacks', system: 'scale rules' })
+    await vi.waitFor(() => expect(adapter.opened()).toBe(2))
+    hello()
+    await first
+    turn()
+    expect(await second).toBe('answered Weigh the grain sacks')
+    expect(await adapter.run({ key: 'dock', prompt: 'None was weighed yet', system: 'scale rules' })).toBe('answered None was weighed yet')
+    expect(adapter.opened()).toBe(2)
+    await vi.waitFor(() => expect(adapter.alive()).toBe(1))
+  })
+
   it('new rules for a key replace its session', async () => {
     adapter = make()
     await adapter.run({ key: 'dock', prompt: 'Which pier?' })

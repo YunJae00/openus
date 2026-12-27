@@ -466,7 +466,8 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
     const turn = current.run(job, fresh)
     release()
     const { resend, reopen, ...result } = await turn
-    if (!pooled) current.close()
+    if (!pooled && (!key || current.stale || sessions.busy(key))) current.close()
+    else if (!pooled) { sessions.forget(undefined, current); sessions.closeOne(key!); sessions.keep(key, current) }
     if (reopen !== undefined && !job.signal?.aborted) return runCodexNative({ ...job, fresh: true, prompt: `${job.prompt}\n\n${reopen}` }, spec)
     if (resend && !resent && !job.signal?.aborted) {
       flog('engine-codex', `the runtime ended before a tool ran; ${key ?? 'one turn'} is sent again on a fresh session`)

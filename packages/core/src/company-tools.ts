@@ -374,7 +374,13 @@ function attachTo(task: DelegatedTask, id: string, then: NonNullable<TeamMember[
 }
 
 async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean, swap: readonly Part[] = []): Promise<AssignPlan | string> {
-  if (job && off && !job.parts.some(m => jobPart(m) && m.state !== 'released' && off(m))) return nothing('no-such-part', { parts: nameable(job.parts) })
+  const fits = off
+  if (job && fits && !job.parts.some(m => jobPart(m) && m.state !== 'released' && fits(m))) {
+    const gone = swap.length ? [] : job.parts.filter(m => jobPart(m) && fits(m))
+    if (!gone.length) return nothing('no-such-part', { parts: nameable(job.parts) })
+    if (!parts.length) return JSON.stringify({ started: [], takenOff: gone.map(m => m.title || partName(m)) })
+    off = undefined
+  }
   const on = job ?? host
   if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) return nothing('no-brief')
   const giver = then && (then.after || parts.find(part => part.who)?.who), receiver = then?.who, handed = then?.brief ?? ''

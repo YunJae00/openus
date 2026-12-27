@@ -530,7 +530,7 @@ describe('team hire tools', () => {
 
   it('a hand-back source that is neither a web address nor something this part read is refused', async () => {
     const tool = handBackTool(part('m1', '빵집', { lookup: true }), () => 0, () => undefined, new Set(['장부 메모']))
-    expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "예전 기억". Give the address, or the name as your tool returned it.' })
+    expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "예전 기억". Give the address, or the name as your tool returned it. With nothing found, hand back status nothing with no items.' })
     const bare = handBackTool(part('m1', '빵집', { lookup: true }), () => 0, () => undefined)
     expect(JSON.parse(await bare.run({ items: [{ text: '창고 선반 목록은 못 찾았어요', sources: ['메모 검색: 선반 (없음)'] }], status: 'partial' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "메모 검색: 선반 (없음)". No note, chat or file was read here, so only a web address can be a source. With nothing found, hand back status nothing with no items.' })
     expect(JSON.parse(await bare.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: true, status: 'nothing', missing: 0 })
