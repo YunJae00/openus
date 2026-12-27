@@ -182,7 +182,7 @@ export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
   return [
     running ? `Still running: ${running}. Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.` : `No part is running; nothing more will arrive${asking ? ' by itself' : ''}. Promise no later result${alike ? '' : '; a part that ended without a result gets a row saying so plainly'}.`,
     asking ? `Not running, waiting on the person's answer: ${asking}. Its row says what it needs from them; nothing from it comes until they answer.` : '',
-    alike ? `Every part ended the same way: ${alike}: ${parts.map(label).join('; ')}. Say that once, in a sentence; there is no row and no table.` : '',
+    alike ? `Every part ended the same way: ${alike}: ${parts.map(label).join('; ')}. Your whole message is one sentence that says so; nothing follows it, no row and no table.` : '',
     told.length ? `Conditions the person added while the job ran: ${told.length}: ${told.map(line => JSON.stringify(line)).join('; ')}. The result answers each one from what was found, or says plainly that it could not be checked.` : '',
     counted.length ? `Items asked for in all: ${want}; short of that${back.length < counted.length ? ' so far' : ''}: ${short}.` : '',
     rewrite ? 'This takes the place of your earlier result message, which is gone from their screen: write the whole result again, every part.' : '',

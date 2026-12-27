@@ -207,7 +207,10 @@ function finishedTail(tail: string): string {
   const kept = lines.slice(0, heldTable(lines))
   let last = kept.length - 1
   while (last >= 0 && !kept[last]!.trim()) last--
-  if (last >= 0 && !TABLE_ROW.test(kept[last]!)) kept[last] = closedLine(kept[last]!)
+  if (last >= 0) {
+    const line = kept[last]!, cell = TABLE_ROW.test(line) ? line.lastIndexOf('|') + 1 : 0
+    kept[last] = line.slice(0, cell) + closedLine(line.slice(cell))
+  }
   return kept.join('\n')
 }
 

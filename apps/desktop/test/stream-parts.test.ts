@@ -61,3 +61,14 @@ it('holds a streaming table back until its delimiter row has ended', () => {
   expect(answerHtml(streamParts('| Boat | Leaves |\n|---|---|\n').tail)).toContain('>Boat</th>')
   expect(streamParts('| a |\n| b |\n| c').tail).toBe('| a |\n| b |\n| c')
 })
+
+it('closes what is still open in the cell a table row is being written in, and leaves the cells before it alone', () => {
+  const head = '| Harbour | Source |\n|---|---|\n'
+  const row = (text: string): string => streamParts(head + text).tail.slice(head.length)
+  expect(row('| Oban | [ferry times](https://exa')).toBe('| Oban | [ferry times]()')
+  expect(row('| Oban | [a](https://a.example), [ferry ti')).toBe('| Oban | [a](https://a.example), [ferry ti]()')
+  expect(row('| Oban | **late')).toBe('| Oban | **late**')
+  expect(row('| 5 *star | plain')).toBe('| 5 *star | plain')
+  expect(row('| Oban | [a](https://a.example) |')).toBe('| Oban | [a](https://a.example) |')
+  expect(answerHtml(streamParts(head + '| Oban | [ferry times](https://exa').tail)).not.toContain('https://exa')
+})

@@ -25,6 +25,7 @@ const DONE_LINES = 40, DONE_CHARS = 300, NEXT_CHARS = 600, ACTIONS = 40, RECENT 
 const RECORD_FIELDS: readonly string[] = ['done', 'done.*.at', 'done.*.kind', 'done.*.text', 'at', 'request', 'next', 'plan', 'plan.phases', 'plan.completed', 'actions', 'actions.*.tool', 'actions.*.args', 'recent', 'recent.*.tool', 'recent.*.observation', 'last', 'collection', 'unread', 'resumes', 'resumedAt']
 export const TURN_STARTED = 'Turn started; inspect current state before resuming.'
 const JOB_ENDED = 'No pending work: that job ended. A later request is new work, even in the same words.'
+export const JOB_STOPPED = 'Nothing: the person stopped that job, nobody works on it and it is over. It goes on only if they ask for it again.'
 export const TURN_INTERRUPTED = 'Interrupted work may have changed the app. Verify before repeating any action.'
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max

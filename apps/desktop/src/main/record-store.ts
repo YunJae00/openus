@@ -1,6 +1,6 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameWithRetry, changeTasks, dropUnread, latestRecord, listTasks, noteAction, notePlan, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type AgentLoopResult, type AgentLoopStep, type DelegatedTask, type JobPlan, type VaultPaths } from 'core'
+import { renameWithRetry, changeTasks, dropUnread, latestRecord, listTasks, noteAction, notePlan, noteTurn, readableRecord, resumeText, JOB_STOPPED, TURN_INTERRUPTED, TURN_STARTED, type AgentLoopResult, type AgentLoopStep, type DelegatedTask, type JobPlan, type VaultPaths } from 'core'
 import { flog } from './flog.js'
 
 const OPEN = ['queued', 'running', 'waiting']
@@ -43,7 +43,8 @@ async function moveCheckpoints(paths: VaultPaths): Promise<void> {
 export async function readResume(paths: VaultPaths, botId: string, history: readonly { role: string; text: string }[], room?: string): Promise<{ resume: string; lastJob: string; unread: string[]; plan?: JobPlan }> {
   await checkpointsMoved(paths)
   const tasks = (await listTasks(paths)).filter(t => t.room === room), unread = unreadOf(tasks, botId), plan = currentJob(tasks, botId)?.record?.plan
-  return { ...resumeText(latestRecord(tasks, botId)?.record, unread, history), unread, ...(plan ? { plan } : {}) }
+  const last = latestRecord(tasks, botId), record = last?.state === 'stopped' ? { ...last.record!, next: JOB_STOPPED } : last?.record
+  return { ...resumeText(record, unread, history), unread, ...(plan ? { plan } : {}) }
 }
 
 export function turnRecord(paths: VaultPaths, botId: string, request: string, room?: string) {

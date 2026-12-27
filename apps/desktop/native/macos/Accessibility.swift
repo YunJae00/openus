@@ -198,8 +198,9 @@ func appIdentity(url: URL?) -> String {
 
 func appAliases(url: URL?) -> [String] {
     guard let url = url, let bundle = Bundle(url: url) else { return [] }
+    let names = ["CFBundleDisplayName", "CFBundleName"]
     var values = [bundle.bundleIdentifier ?? "", url.deletingPathExtension().lastPathComponent]
-    for key in ["CFBundleDisplayName", "CFBundleName", "CFBundleExecutable"] {
+    for key in names + ["CFBundleExecutable"] {
         values.append(bundle.infoDictionary?[key] as? String ?? "")
         values.append(bundle.localizedInfoDictionary?[key] as? String ?? "")
     }
@@ -207,7 +208,12 @@ func appAliases(url: URL?) -> [String] {
         guard let path = bundle.path(forResource: "InfoPlist", ofType: "strings", inDirectory: nil, forLocalization: locale),
               let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
               let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { continue }
-        for key in ["CFBundleDisplayName", "CFBundleName"] { values.append(info[key] as? String ?? "") }
+        for key in names { values.append(info[key] as? String ?? "") }
+    }
+    if let table = bundle.url(forResource: "InfoPlist", withExtension: "loctable"),
+       let data = try? Data(contentsOf: table),
+       let locales = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+        for case let info as [String: Any] in locales.values { for key in names { values.append(info[key] as? String ?? "") } }
     }
     return Array(Set(values.filter { !$0.isEmpty }))
 }

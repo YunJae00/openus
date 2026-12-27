@@ -237,7 +237,7 @@ describe('the facts handed to the result step', () => {
     const whole = job([found('a', { want: 3, handBack: { items: two, status: 'partial' } }), found('b', { want: 2, handBack: { items: two, status: 'done' } })])
     expect(resultFacts(whole)).toContain('Items asked for in all: 5; short of that: 1.')
     const failed = job([part('a', 'done', { ended: 'timed-out', want: 2 }), part('b', 'done', { ended: 'timed-out', want: 2 }), part('c', 'done', { ended: 'timed-out', want: 2 })])
-    expect(resultFacts(failed)).toContain('Every part ended the same way: it ran out of time: mate a; mate b; mate c. Say that once, in a sentence; there is no row and no table.')
+    expect(resultFacts(failed)).toContain('Every part ended the same way: it ran out of time: mate a; mate b; mate c. Your whole message is one sentence that says so; nothing follows it, no row and no table.')
     expect(resultFacts(failed)).toContain('Items asked for in all: 6; short of that: 6.')
     expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' }), part('b', 'done', { ended: 'error' })]))).not.toContain('ended the same way')
     expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' })]))).not.toContain('ended the same way')
@@ -570,7 +570,7 @@ describe('why a part ended, and sending it again', () => {
 
   it('parts that all ended for one reason code give the lead that as one fact, whatever way each ended', () => {
     const down = (id: string, more: Partial<TeamMember> = {}): TeamMember => part(id, 'failed', { ended: 'error', cause: 'page-tool', ...more })
-    expect(resultFacts(job([down('a'), down('b'), down('c', { ended: 'no-result' }), down('d')]))).toContain('Every part ended the same way: web pages could not be opened: mate a; mate b; mate c; mate d. Say that once, in a sentence; there is no row and no table.')
+    expect(resultFacts(job([down('a'), down('b'), down('c', { ended: 'no-result' }), down('d')]))).toContain('Every part ended the same way: web pages could not be opened: mate a; mate b; mate c; mate d. Your whole message is one sentence that says so; nothing follows it, no row and no table.')
     expect(resultFacts(job([down('a'), down('b', { cause: 'usage-limit' })]))).not.toContain('ended the same way')
     expect(resultFacts(job([down('a', { cause: 'sign-in' }), down('b', { cause: 'sign-in' })]))).toContain('ended the same way: the AI is signed out: mate a; mate b.')
   })

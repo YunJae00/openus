@@ -112,3 +112,16 @@ it('a turn in a group room reads and writes only the jobs of that room, and a 1:
   expect(alone).toContain('부산')
   expect(alone).not.toContain('회식')
 })
+
+it('a job the person stopped is told as over and keeps what it already sent, while one that was cut is told with what is left', async () => {
+  const task = await running('fern', 'Water plan for the greenhouse')
+  const turn = turnRecord(paths, 'fern', 'Water plan for the greenhouse')
+  await turn.start()
+  await turn.observe('press_send', 'Sent', { to: 'gardener' })
+  const left = async (): Promise<string> => (await readResume(paths, 'fern', [])).resume
+  expect(await left()).toContain('"remaining":"Interrupted work')
+  await updateTask(paths, task.id, t => { t.state = 'stopped' })
+  expect(await left()).toContain('"remaining":"Nothing: the person stopped that job')
+  expect(await left()).not.toContain('Interrupted work')
+  expect(await left()).toContain('"committedActions":[{"tool":"press_send","args":{"to":"gardener"}}]')
+})
