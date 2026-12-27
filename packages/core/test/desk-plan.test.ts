@@ -113,6 +113,7 @@ describe('desk plan', () => {
     expect(invalid(plan([act({ do: 'chat' })]))).toBeUndefined()
     expect(plannedSoFar(JSON.stringify(plan([act({ do: 'chat' })])), view)).toEqual([act({ do: 'chat' })])
     expect(DESK_PLAN_PREFIX).toContain('return the one action chat')
+    expect(DESK_PLAN_PREFIX).toMatch(/finding, reading, moving or deleting files or folders, return the one action chat/)
   })
 
   it('plans on the small tier', () => {

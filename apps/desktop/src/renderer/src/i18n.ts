@@ -1160,7 +1160,7 @@ const isMac = typeof window !== 'undefined' && window.engram?.platform === 'darw
 
 export const SHORTCUT_MODS = isMac ? ['⇧', '⌘'] : ['Ctrl', 'Shift']
 
-export type Translate = (key: StringKey, vars?: Record<string, string | number>) => string
+export type Translate = ((key: StringKey, vars?: Record<string, string | number>) => string) & { readonly lang: 'ko' | 'en' }
 
 export function tIn(lang: 'ko' | 'en', key: StringKey, vars?: Record<string, string | number>): string {
   let template: string = (lang === 'en' ? en : ko)[key]
@@ -1170,4 +1170,4 @@ export function tIn(lang: 'ko' | 'en', key: StringKey, vars?: Record<string, str
   return template.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match))
 }
 
-export const t: Translate = (key, vars) => tIn(uiLanguage(), key, vars)
+export const t: Translate = Object.defineProperty(((key, vars) => tIn(uiLanguage(), key, vars)) as Translate, 'lang', { get: uiLanguage })

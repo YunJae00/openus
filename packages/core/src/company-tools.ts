@@ -7,8 +7,8 @@ import { changeLinks } from './staff-link-policy.js'
 import { recordFacts } from './bot-memory.js'
 import { recordSent, type SentWho } from './sent-record.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
-import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
-import { settleMember, TAKEN_OFF, type Teammate } from './team-hire-tools.js'
+import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { settleMember, takeOff, withTheirs, type Teammate } from './team-hire-tools.js'
 import { partView, backToWork, jobParts, markTold, oneOfEach, PART_RETRIES, partRetry, transitionJob, type PartCause } from './job-ledger.js'
 import { BUILD_TOOL } from './prompt.js'
 import { sayFirst } from './team-tools.js'
@@ -442,8 +442,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const matched = off ? (task.team?.members ?? []).filter(m => jobPart(m) && m.state !== 'released' && off(m)) : []
     const inPlace = matched.filter(m => !m.friend && (m.state === 'hired' || m.state === 'working' && !!job?.steerable(m.id)))
     const pairs = parts.filter(part => swap.includes(part)).flatMap(part => { const at = Math.max(inPlace.findIndex(m => isPart(m, part)), part.who || !inPlace.length ? -1 : 0); return at < 0 ? [] : [{ m: inPlace.splice(at, 1)[0]!, part }] })
-    const taken = matched.filter(m => !pairs.some(pair => pair.m === m))
-    for (const m of task.team?.members ?? []) if (m.state !== 'released' && m.givenBy?.task === task.id && !taken.includes(m) && taken.some(one => one.id === m.givenBy!.part)) taken.push(m)
+    const taken = withTheirs(task, matched.filter(m => !pairs.some(pair => pair.m === m)))
     const lead = active.find(bot => bot.id === task.botId)?.name.trim() || task.botId, owner = (m: TeamMember): string => m.botId || m.friend ? m.role : lead
     const open = (task.team?.members ?? []).filter(m => jobPart(m) && memberOpen(m) && !taken.includes(m))
     const asked = parts.filter(part => !pairs.some(pair => pair.part === part)), theirs = asked.filter(part => answering.has(part.who)), misfits = asked.filter(part => !theirs.includes(part) && elsewhere(part.who, rootOf(task)))
@@ -461,7 +460,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const ended = ENDED.includes(task.state), wanted = wish(last, rows)
     if (count > 0 && !ended) (task.team ??= newTeam()).hires += count
     const at = new Date().toISOString()
-    for (const m of taken) { if (memberOpen(m)) m.ended = 'stopped'; releaseMember(m, at); m.review = { ok: false, note: TAKEN_OFF }; delete m.result; delete m.data; delete m.handBack }
+    takeOff(taken, at)
     for (const { m, part } of ended ? [] : pairs) rebrief(m, part)
     const moved = ended ? [] : pairs.map(pair => pair.m)
     if (moved.length) job?.rebrief(structuredClone(moved))

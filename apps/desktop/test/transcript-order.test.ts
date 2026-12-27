@@ -83,3 +83,26 @@ it('shows a reloaded room exactly the rows the live room showed: the kept first 
   expect(await paged.loadEarlier('5', async (_id, before, limit) => stored.slice(Math.max(0, stored.length - before - limit), stored.length - before))).toBe(1)
   expect(paged.thread('5').messages.slice(0, 3).map(message => message.text)).toEqual(shownLive)
 })
+
+it('reads words sent mid-work back where they were stored, above the bubble that answered them, however many bubbles the turn wrote after them', async () => {
+  const at = (turn: ChatTurnDto, n: number, key: string): ChatTurnDto => ({ ...turn, key, id: key, at: `2026-11-20T02:00:${String(n).padStart(2, '0')}.000Z` })
+  const saved = [
+    at(user('화분 이름표 여섯 개 적어줘'), 0, 'inbox:1'), at(answer('이름표부터 적을게요.'), 2, 'first:1'), at(answer(''), 3, 'card:1'),
+    at(user('다섯 개만', true), 5, 'inbox:2'), at(answer('네, 다섯 개만 적을게요.'), 6, 'first:2'), at(user('글씨는 크게', true), 8, 'inbox:3'), at(answer('크게 적을게요.'), 9, 'first:3'), at(answer('다섯 개 다 적었어요.'), 20, 't-1:lead'),
+  ]
+  expect(texts(askOrder(saved))).toEqual(texts(saved))
+  const job = [at(user('모종 가게 세 곳 비교해줘'), 0, 'inbox:4'), at(answer(''), 1, 'sent:t-2:b'), at(user('한 곳 더', true), 3, 'inbox:5'), at(answer('한 곳 더 볼게요.'), 4, 'first:4'), at(answer('넷이 보고 있어요.'), 6, 't-2:lead'), at(answer('네 곳 비교예요.'), 30, 't-2:result')]
+  expect(texts(askOrder(job))).toEqual(texts(job))
+  expect(texts(askOrder(job, []))).toEqual(texts(job))
+  const own = [at(user('다섯까지 세줘'), 0, 'inbox:6'), at(user('삼 곱하기 칠은?', true), 1, 'inbox:7'), at(answer('일, 이, 삼, 사, 오'), 3, 't-3:lead'), at(answer('이십일이에요.'), 5, 't-4:lead')]
+  expect(texts(askOrder(own))).toEqual(['다섯까지 세줘', '일, 이, 삼, 사, 오', '삼 곱하기 칠은?', '이십일이에요.'])
+  const store = createBotThreads()
+  store.load('9', saved)
+  const drawn = (): string[] => store.thread('9').messages.map(message => message.text).filter(Boolean)
+  expect(drawn()).toEqual(texts(saved).filter(Boolean))
+  const newer = Array.from({ length: 400 }, (_, n) => at(n % 2 ? answer(`답 ${n}`) : user(`질문 ${n}`), 30, `later:${n}`))
+  const all = [...saved, ...newer], paged = createBotThreads()
+  paged.load('9', all.slice(-400))
+  await paged.loadEarlier('9', async (_id, before, limit) => all.slice(Math.max(0, all.length - before - limit), all.length - before))
+  expect(paged.thread('9').messages.slice(0, saved.length).map(message => message.text)).toEqual(texts(saved))
+})

@@ -983,7 +983,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/agent-session.ts": {
-      "prose": 379,
+      "prose": 666,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/agents-template.ts": {
@@ -1027,7 +1027,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desk-plan.ts": {
-      "prose": 1537,
+      "prose": 1598,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desktop-quiet-tools.ts": {

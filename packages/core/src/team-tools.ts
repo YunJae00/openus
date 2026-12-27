@@ -26,7 +26,9 @@ export const ENDS_WORDS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD
 export const HAND_OFFS: ReadonlySet<string> = new Set([...ENDS_WORDS, 'ask_peer'])
 export const SAYS: ReadonlySet<string> = new Set(['assign', BUILD, 'ask_teammate', 'ask_peer', 'use_app'])
 const SAY_CHARS = 400
-export function saidFirst(written: string): string | undefined {
+export function saidFirst(tool: string, written: string): string | undefined {
+  if (tool === 'team') return /"now"\s*:\s*"[^"\s]/.test(written) ? '' : undefined
+  if (!SAYS.has(tool)) return undefined
   const whole = /^\s*\{\s*"say"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(written.slice(0, SAY_CHARS))
   try { return whole ? String(JSON.parse(whole[1]!)) : undefined } catch { return undefined }
 }

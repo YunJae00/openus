@@ -246,17 +246,22 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       const replayed = 'ok' in first && inputs.app && inputs.skills && await replay(inputs.skills)
       if (replayed) return replayed
     }
+    const tried: string[] = []
     let invalid = 0, last = '', escalate = false
     const mayLook = (): boolean => canLook && !!view.app && !tiers.t2
     while (true) {
       if (signal.aborted) return finish('stopped')
       if (tiers.t1 + tiers.t2 >= DESK_MAX_CALLS) return finish('out_of_budget', { reason: 'calls' })
       const epoch = run.epoch
-      const looking = mayLook() && (escalate || view.bare)
-      escalate = false
       await unheld()
       if (signal.aborted) return finish('stopped')
       const prompt = deskPlanPrompt({ goal: inputs.goal, recent: steps, facts, view })
+      const place = `${steps.filter(one => one.do !== 'open').length} ${prompt}`
+      tried.push(place)
+      const stuck = tried.filter(one => one === place).length > 2
+      if (stuck && !mayLook()) return finish('blocked', { reason: 'no_progress' })
+      const looking = mayLook() && (escalate || view.bare || stuck)
+      escalate = false
       if (looking) tiers.t2++
       else tiers.t1++
       const seen = view

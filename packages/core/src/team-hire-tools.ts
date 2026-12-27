@@ -1,7 +1,7 @@
 import type { AgentTool, AgentToolContext, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, handedFrom, handedText, hireCap, jobPart, partName, releaseMember, releaseMembers, sourceAddress, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, handedFrom, handedText, hireCap, jobPart, memberOpen, partName, releaseMember, releaseMembers, sourceAddress, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
@@ -233,3 +233,11 @@ export function teamNote(team: TaskTeam | undefined): string {
 }
 
 export const TAKEN_OFF = 'Taken off: the person changed the ask while it worked.'
+export const withTheirs = (task: DelegatedTask, parts: readonly TeamMember[]): TeamMember[] => {
+  const taken = [...parts]
+  for (const m of task.team?.members ?? []) if (m.state !== 'released' && m.givenBy?.task === task.id && !taken.includes(m) && taken.some(one => one.id === m.givenBy!.part)) taken.push(m)
+  return taken
+}
+export function takeOff(parts: readonly TeamMember[], at: string): void {
+  for (const m of parts) { if (memberOpen(m)) m.ended = 'stopped'; releaseMember(m, at); m.review = { ok: false, note: TAKEN_OFF }; delete m.result; delete m.data; delete m.handBack }
+}

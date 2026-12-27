@@ -55,6 +55,22 @@ it('previews a saved last message in its own language before the thread is opene
   }
 })
 
+it('says a bot\'s step at work in the list and in its spoken label in the language of the app, for every kind of step', async () => {
+  const { rowLabel, rowLine } = await import('../src/renderer/src/list/rowLine.js')
+  const { WORK_KO } = await import('../src/renderer/src/lib/threadLangKo.js')
+  const { followSettings } = await import('../src/renderer/src/i18n.js')
+  const speak = (uiLanguage: string) => followSettings({ onEvent: () => () => undefined, settingsGet: async () => ({ uiLanguage }) } as never)
+  try {
+    await speak('ko')
+    for (const step of [...Object.keys(WORK_KO).map(name => `${name}: 화분`), 'desk_find: Finder', 'unheard_of: 화분']) {
+      const row = { room: 'r', kind: 'bot' as const, name: '지민', line: '', lang: 'ko' as const, mine: false, unread: 0, working: true, step }
+      for (const shown of [rowLine(row), rowLabel(row)]) { expect(shown, step).toMatch(/[가-힣]/); expect(shown.replace(/Finder|PowerPoint|Word|Excel|Outlook/, ''), step).not.toMatch(/[A-Za-z]{4}/) }
+    }
+  } finally {
+    await speak('en')
+  }
+})
+
 it('shows the error card in the language of the conversation', async () => {
   const { createElement } = await import('react')
   const { renderToStaticMarkup } = await import('react-dom/server')

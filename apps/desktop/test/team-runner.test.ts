@@ -1186,6 +1186,26 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(handed(await w.task()).map(one => `${one.who}: ${one.result!.split(' ')[0]}`)).toEqual(['지민: 수영장', '도윤: 체육관'])
   })
 
+  it('a teammate removed from the team after it handed its part back is off the job too: what it found is in no result, whatever the others are still doing', async () => {
+    let go!: () => void
+    const gate = new Promise<void>(resolve => { go = resolve })
+    const w = await staffed(turn => new Promise((resolve, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))); const place = /(\S+) 입장료 확인해/.exec(turn.prompt)?.[1]; void (place === '식물원' ? Promise.resolve() : gate).then(() => resolve(found(`${place} 입장료예요.`, 'https://ticket.example/fee'))) }))
+    const part = (who: string, place: string) => ({ who, covers: `${place} 입장료`, brief: `${place} 입장료 확인해줘` })
+    await w.assign({ ask: '박물관, 식물원, 전망대 입장료', parts: [part('지민', '박물관'), part('서연', '식물원'), part('도윤', '전망대')] })
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['working', 'done', 'working']))
+    await w.team.turnEnded('bot-b1')
+    const { teamTool } = await import('core')
+    let taken: Promise<void> | undefined
+    expect(JSON.parse(await teamTool(w.paths, (_made, removed) => { taken = w.team.gone(removed) }).run({ remove: ['서연'] }, { task: '' }))).toMatchObject({ removed: ['서연'] })
+    await taken
+    const off = (await w.members())[1]!
+    expect([off.state, off.result, off.handBack, off.review?.ok]).toEqual(['released', undefined, undefined, false])
+    go()
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
+    expect(handed(await w.task()).map(one => `${one.who}: ${one.result!.split(' ')[0]}`)).toEqual(['지민: 박물관', '도윤: 전망대'])
+  })
+
   it('a second assign while the thread\'s job is open joins that job: no second job is made, a change finds the part it names there, and one result is owed', async () => {
     let go!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })

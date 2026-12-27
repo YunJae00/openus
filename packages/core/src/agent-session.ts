@@ -5,7 +5,7 @@ import type { AgentLoopDeps, AgentLoopOptions, AgentLoopResult, AgentLoopStep } 
 import { withinBudget, toolBudgetMs, ToolOverBudget } from './tool-budget.js'
 import { sessionMenu } from './session-menu.js'
 import { runAgentLoop, said, toldOf } from './agent-loop.js'
-import { SAYS, saidFirst } from './team-tools.js'
+import { saidFirst } from './team-tools.js'
 import { parseAsk } from './ask.js'
 import { readGate } from './read-gate.js'
 import { classifyEngineError, DESKTOP_TOOL_ISOLATION_MESSAGE, EngineCallError, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
@@ -68,6 +68,7 @@ const LATE_STEER_ROUNDS = 3
 const OWED_ROUNDS = 3
 const UNSAID_NOTE = 'The person has not seen what you wrote before your last step. Call no more tools and write your answer now.'
 const STILL_RUNNING = 'That call is still running; its result will be given to you when it is ready, so do not call it again.'
+const UNPRESSED = 'That call has not run: it waits for the person to press an answer on the card they see. Words in the chat do not press it, so nothing is agreed or done yet. If their words answer the card, ask them to press it there. Its result will be given to you once they do, so do not call it again.'
 const LANDED_HEAD = ' call that was still running has finished:\n'
 const landedResult = (name: string, text: string): string => `The ${name}${LANDED_HEAD}${text}`
 const NOT_RUN = 'That call was not run.'
@@ -102,9 +103,9 @@ const NATIVE_MARGIN = 48_000
 const PAGED = /\.(pdf|docx?|pptx?|xlsx?|key|pages|numbers)$/i
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i
 export const EMITTERS: readonly { row: EmitterRow; texts: readonly string[]; charge: 'class' | 'bytes' | 'message' | 'start' }[] = [
-  { row: 'waiting', texts: [STILL_RUNNING, LANDED_HEAD, OUT_OF_CALLS, ANSWER_NOW], charge: 'class' },
+  { row: 'waiting', texts: [STILL_RUNNING, LANDED_HEAD, OUT_OF_CALLS, ANSWER_NOW, UNPRESSED], charge: 'class' },
   { row: 'refusal', texts: [OUT_OF_CALLS, ANSWER_NOW, HAND_OVER_NOW, ANSWER_FROM_THIS], charge: 'bytes' },
-  { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN, CUT_SHOWN, CUT_COMMAND], charge: 'message' },
+  { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN, CUT_SHOWN, CUT_COMMAND, UNPRESSED], charge: 'message' },
   { row: 'landed', texts: [LANDED_HEAD], charge: 'bytes' },
   { row: 'step', texts: [RETRY_STEP, COMMANDS_ALLOWED], charge: 'bytes' },
   { row: 'once', texts: [BUDGET_WARNING], charge: 'start' },
@@ -134,7 +135,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const runTools = pacedTools(engine.id, engine.runTools.bind(engine))
   const steps: AgentLoopStep[] = []
   let cutCall: ((text: string) => Promise<boolean>) | null = null
-  let shown = false, spoke = false, hosts = 0, writing = 0, wordsWait = false, saying = false
+  let shown = false, spoke = false, hosts = 0, writing = 0, wordsWait = false, saying = ''
   const unread: string[] = []
   const line = options.lookup ? LINES.reading : LINES.lead
   const part = options.role === 'teammate' || options.role === 'build'
@@ -422,7 +423,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       })
     detached.add(back)
     void back.finally(() => detached.delete(back))
-    return steerText(STILL_RUNNING, said)
+    return steerText(waitingForPerson() ? UNPRESSED : STILL_RUNNING, said)
   }
   const hostCall = (call: ToolSessionCall, args: Record<string, unknown>): Promise<Outcome> => { hosts++; callWritten(); return new Promise<Outcome>((answer, fail) => {
     const response = current(), at = Date.now()
@@ -583,8 +584,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     maxCalls: options.maxCalls ?? (browser ? CALL_CEILING : planned ? 120 : SESSION_MAX_CALLS),
     onToken: (text: string) => { if (!text || closed !== undefined) return; callText += text; spoke = true; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
     onSteerable: (next) => { cutCall = next; if (next) ready(); options.onSteerable?.(next) },
-    onInput: written => { if (!written) writing++; const say = saying ? saidFirst(written) : undefined; if (say === undefined || closed !== undefined) return; saying = false; if (held) held.push(() => options.onSay?.(say)); else options.onSay?.(say) },
-    onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { spoke = false; saying = args[0] !== undefined && SAYS.has(args[0]); if (closed !== undefined || !options.onReset) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset(...args) },
+    onInput: written => { if (!written) writing++; const say = saidFirst(saying, written); if (say === undefined || closed !== undefined) return; saying = ''; if (held) held.push(() => options.onSay?.(say)); else options.onSay?.(say) },
+    onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { spoke = false; saying = args[0] ?? ''; if (closed !== undefined || !options.onReset) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset(...args) },
     signal: AbortSignal.any([signal, runEnd.signal]),
     ...(options.session && spent.delete(options.session) ? { fresh: true } : {}),
   }
@@ -679,6 +680,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     const takeLate = async (): Promise<boolean> => {
       let took = false
       while ((lateLeft > 0 || detached.size || finished.length) && closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked) {
+        if (detached.size && spoke) options.onReset?.('')
         const quiet = new AbortController()
         await Promise.race([Promise.all(detached), ended, ...(lateLeft > 0 && detached.size && steered ? [steered(AbortSignal.any([listening, quiet.signal]))] : [])]).finally(() => quiet.abort())
         const late = takeSteer(), back = finished.splice(0)

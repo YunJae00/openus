@@ -63,7 +63,7 @@ const fileName = (arg: string): string => {
 export function stepLabel(t: Translate, line: string, page = ''): string {
   const match = /^([A-Za-z_]+): ([^]*)$/.exec(line)
   if (!match) return line
-  const work = ((t as { lang?: string }).lang === 'ko' && WORK_KO[match[1]!]) || WORK[match[1]!]
+  const work = (t.lang === 'ko' && WORK_KO[match[1]!]) || WORK[match[1]!]
   if (work) return typeof work === 'string' ? work : match[2]!.trim() ? work(match[2]!) : t('bots.working')
   const named = NAMED_PAGE[match[1]!] && pageName((match[1] === 'read_open_page' && page) || match[2]!.trim())
   if (named) return t(NAMED_PAGE[match[1]!]!, { arg: named })
@@ -83,5 +83,5 @@ export function activityLabel(t: Translate, lines: readonly string[], awaiting =
   const page = lines.filter(one => one.startsWith('open_page: ')).at(-1)?.slice('open_page: '.length).trim()
   if (line === undefined || awaiting) return name ? t('bots.typing', { name }) : t('bots.thinking')
   const label = stepLabel(t, line, page)
-  return (t as { lang?: string }).lang === 'ko' && !readsKorean(label) ? t('bots.working') : label
+  return t.lang === 'ko' && !readsKorean(label) ? t('bots.working') : label
 }

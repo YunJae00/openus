@@ -247,11 +247,33 @@ describe('desk loop', () => {
     expect(spent).toMatchObject({ status: 'out_of_budget', reason: 'actions' })
     expect(many.calls.filter(one => one.name === 'app_press')).toHaveLength(DESK_MAX_ACTIONS)
     const waiting = scriptedDesk([button('c2', 'Next')])
+    let shown = 0
+    const read = waiting.tools.find(tool => tool.name === 'app_read')!, scan = read.run
+    read.run = async (args, context) => { const text = await scan(args, context); waiting.observation(/snapshot ([a-f0-9]{32})/.exec(String(text))![1]!)!.controls[0]!.name = `Next ${++shown}`; return text }
     const plans = Array.from({ length: 20 }, () => plan([act({ do: 'wait' })]))
     const planner = vi.fn(async () => plans.shift())
     const talked = await deskLoop(inputs(waiting, [], { plan: planner }))
     expect(talked).toMatchObject({ status: 'out_of_budget', reason: 'calls' })
     expect(planner).toHaveBeenCalledTimes(DESK_MAX_CALLS)
+  })
+
+  it('a plan asked for the third time from the same words, steps and view is not asked again: with no picture to take the run ends blocked, and with one it is taken then', async () => {
+    const planner = () => vi.fn(async () => plan([act({ do: 'find', text: 'Seed list' })]))
+    const plain = planner(), stuck = await deskLoop(inputs(scriptedDesk([button('c2', 'Next')]), [], { plan: plain }))
+    expect(stuck).toMatchObject({ status: 'blocked', reason: 'no_progress', steps: [] })
+    expect(plain).toHaveBeenCalledTimes(2)
+    const seeing = planner(), look = vi.fn(async () => plan([], { done: true }))
+    expect(await deskLoop(inputs(scriptedDesk([button('c2', 'Next')]), [], { plan: seeing, look }))).toMatchObject({ status: 'done', tiers: { t1: 2, t2: 1 } })
+    expect(look).toHaveBeenCalledTimes(1)
+  })
+
+  it('opening the same app again and again is no progress, and pressing the same control again is', async () => {
+    const again = scriptedDesk([])
+    expect(await deskLoop(inputs(again, Array.from({ length: 12 }, () => plan([act({ do: 'open', app: 'Fixture' })]))))).toMatchObject({ status: 'blocked', reason: 'no_progress' })
+    expect(again.calls.filter(one => one.name === 'open_app').length).toBeLessThan(DESK_MAX_CALLS / 2)
+    const louder = scriptedDesk([button('c1', 'Louder')])
+    expect(await deskLoop(inputs(louder, Array.from({ length: 6 }, () => plan([act({ do: 'press', id: 'c1' })]))))).toMatchObject({ status: 'done' })
+    expect(louder.calls.filter(one => one.name === 'app_press')).toHaveLength(6)
   })
 
   it('opens an app by its name when none was given, then reads it', async () => {

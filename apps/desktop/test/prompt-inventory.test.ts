@@ -77,6 +77,7 @@ const UNREACHABLE: Record<string, string> = {
   'work-guide.retry': 'apps/desktop/src/main/work-guide-learn.ts:ask',
   'session.unsaid': 'packages/core/src/agent-session.ts:UNSAID_NOTE',
   'session.still-running': 'packages/core/src/agent-session.ts:STILL_RUNNING',
+  'session.unpressed': 'packages/core/src/agent-session.ts:UNPRESSED',
   'session.landed': 'packages/core/src/agent-session.ts:landedResult',
   'session.cut': 'packages/core/src/agent-session.ts:cutText',
   'session.out-of-calls': 'packages/core/src/agent-session.ts:runToolSession',

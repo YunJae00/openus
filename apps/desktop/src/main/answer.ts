@@ -204,6 +204,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       }
     }
   }
+  const workStarts = (): void => { if (opening?.quiet && !unheard) { opening.quiet = false; openWith() } }
   const unheard = !!internal || !!teammate || !!resultRow || !!room && isGroupRoom(room.id)
   const sayFirst = (words: unknown): void => {
     const text = typeof words === 'string' ? words.trim() : ''
@@ -229,7 +230,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
     const fact = tool.run(args, ctx)
-    if (!standing && (ENDS_WORDS.has(tool.name) || tool.name === 'team')) handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; if (opening?.quiet && !unheard) { opening.quiet = false; openWith() } }, () => undefined))
+    if (!standing && (ENDS_WORDS.has(tool.name) || tool.name === 'team')) handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; workStarts() }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
   const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); unmet = jobAsked && handOver.jobAsWas() ? [...unmet, ...words] : words; handOver.newWords(); jobAsked ||= jobOpen || delegations > 0; if (standing) { standing = false; reset() } } return words })
@@ -292,7 +293,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
         if (handedOff()) return
         if (out || (opened ? PAST_LINE.test(shown) : pastOpening(shown)) && !storing && !(opening && !opening.quiet) && !handOver.owes()) flow()
       },
-      onSay: sayFirst,
+      onSay: words => { if (words) sayFirst(words); else workStarts() },
       onReset: tool => { if (!standing) reset(tool) },
     })
   }

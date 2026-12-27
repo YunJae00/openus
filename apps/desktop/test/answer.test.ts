@@ -943,6 +943,46 @@ describe('what a room has been shown stays: live text is always the start of the
     }
   })
 
+  it('a sentence before the team call is shown as soon as the call being written carries work for someone, and before the call has run; a call that only changes the team shows none', async () => {
+    const shownAt = async (args: Record<string, unknown>): Promise<{ rows: string[]; before: string[] }> => {
+      const rows: string[] = []
+      let before: string[] = []
+      const tools = menu(changed).map(tool => tool.name === 'team' ? { ...tool, run: async () => { before = [...rows]; return JSON.stringify({ added: ['수련'] }) } } : tool)
+      await answer(await openWorld(await temp(), play([[short, { tool: 'team', args, streams: true }, final]])), '베란다 화분 분갈이 준비 좀 챙겨줘', { tools, onFirst: async text => { rows.push(text) } })
+      return { rows, before }
+    }
+    expect((await shownAt({ add: [{ name: '수련', role: '화분', now: '흙 고르기' }] })).before).toEqual([short])
+    expect(await shownAt({ add: [{ name: '수련', role: '화분', now: '' }] })).toEqual({ rows: [], before: [] })
+    expect(await shownAt({ rename: [{ name: '모란', to: '"now": "수련"' }] })).toEqual({ rows: [], before: [] })
+  })
+
+  it('a reply to words sent while a call waits is its own bubble at once, before the call has its result, and the result is told after it', async () => {
+    for (const opens of [short, '']) {
+      const waiting: string[] = [], rows: string[] = [], wakes = new Set<() => void>()
+      let press = (): void => {}, open = false, whileOpen: string[] = []
+      const tool: AgentTool = { name: 'delete_file', description: 'Delete a file', argsSchema: { type: 'object' }, acts: false, run: () => { open = true; return new Promise<string>(go => { press = () => { whileOpen = [...rows]; open = false; go('{"deleted":true}') } }) } }
+      let round = 0
+      const reply = '카드에서 눌러 주시면 바로 치울게요.', ending = '심은 날짜 메모를 치웠어요.'
+      const engine = fake(async job => {
+        if (round++) { job.onToken?.(ending); return ending }
+        if (opens) job.onToken?.(opens)
+        job.onReset?.('delete_file')
+        setTimeout(() => { waiting.push('응 그래'); for (const go of [...wakes]) go() }, 20)
+        await job.tools[0]!.run({}, { task: '' })
+        job.onToken?.(reply)
+        setTimeout(() => press(), 200)
+        return reply
+      })
+      const done = await answer(await openWorld(await temp(), engine), '심은 날짜 메모 치워줘', {
+        tools: [tool], waitingForPerson: () => open, takeSteer: () => waiting.splice(0), onFirst: async text => { rows.push(text) },
+        steered: signal => new Promise<void>(go => { const wake = (): void => { wakes.delete(wake); go() }; wakes.add(wake); signal.addEventListener('abort', wake, { once: true }) }),
+      })
+      expect(whileOpen).toEqual([...opens ? [opens] : [], reply])
+      expect(rows).toEqual(whileOpen)
+      expect(done.result!.answer).toBe(ending)
+    }
+  })
+
   it('a say adds no bubble to a step that already has its first one, and a say in another script than the room\'s is not shown', async () => {
     expect(await room([[short, { tool: 'assign', args: { say, ...parts }, streams: true }, final]])).toEqual([short])
     expect(await room([[long, { tool: 'assign', args: { say, ...parts } }, final]])).toEqual([long])

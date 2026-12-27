@@ -543,6 +543,34 @@ test('steer changes handed-off work that is still running even after its turn en
   expect(o.task.state).toBe('waiting')
 })
 
+test('every shape of taking one part off ends the same way, whether the part is at work or has handed back: it is off with nothing left of what it found, it is on no result, and the others keep theirs', async () => {
+  const shapes: Record<string, Record<string, unknown>> = {
+    'off by teammate': { off: '서연' },
+    'off by label': { off: '접이식 의자' },
+    'off while job names another part': { job: '랜턴', off: '서연' },
+    'an empty replace under its label': { job: '접이식 의자', replace: [] },
+    'a row with its teammate and no brief': { replace: [{ who: '서연' }] },
+    'a row with its label and no brief': { job: '캠핑 장비 값', replace: [{ covers: '접이식 의자' }] },
+    'off beside a line for everyone': { off: '서연', tell: '중고는 빼고' },
+  }
+  for (const home of [false, true]) for (const [shape, change] of Object.entries(shapes)) {
+    const o = await office()
+    await o.assign({ ask: '캠핑 장비 값', parts: [{ who: '지민', covers: '랜턴', brief: '랜턴 값 찾아줘' }, { who: '서연', covers: '접이식 의자', brief: '접이식 의자 값 찾아줘' }, { who: '도윤', covers: '버너', brief: '버너 값 찾아줘' }] })
+    for (const m of o.task.team!.members) m.state = 'working'
+    o.steerable(true)
+    o.finish(['m1', ...home ? ['m2'] : []])
+    const kept = o.task.team!.members[0]!.result, at = `${shape}, ${home ? 'home' : 'at work'}`
+    expect(kept, at).toBeTruthy()
+    expect((JSON.parse(await o.steer({ ask: '캠핑 장비 값', ...change })) as { takenOff?: string[] }).takenOff, at).toEqual(['접이식 의자'])
+    const [first, gone, last] = o.task.team!.members
+    expect([first!.state, first!.result, last!.state], at).toEqual(['done', kept, 'working'])
+    expect(gone, at).toMatchObject({ state: 'released', review: { ok: false, note: TAKEN_OFF } })
+    expect([gone!.result, gone!.data, gone!.handBack], at).toEqual([undefined, undefined, undefined])
+    expect(o.task.team!.members.map(partView), at).toEqual(['done', 'stopped', 'running'])
+    expect(readCard(continuationPrompt(o.task, 'report')).parts, at).not.toContain('의자')
+  }
+})
+
 test('a part that has already handed back can still be taken off: a refusal names every part of the job, and the part is found by its label whatever the spacing or case', async () => {
   const o = await office()
   await o.assign({ ask: '집들이 준비', parts: [{ who: '지민', covers: 'LED 조명 값', brief: 'LED 조명 값 알아보기' }, { who: '서연', covers: '떡집 예약', brief: '떡집 예약 알아보기' }] })

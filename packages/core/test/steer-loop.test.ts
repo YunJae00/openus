@@ -108,6 +108,35 @@ describe('a message at any point of a turn is read at once, in one result, and n
   }
 })
 
+it('words sent while a call waits for the person to press a card are answered from the fact that the call has not run and that words do not press it; the call\'s own result still arrives after the press', async () => {
+  const UNPRESSED = EMITTERS.find(row => row.row === 'message')!.texts.at(-1)!
+  const waiting: string[] = [], inputs: string[] = [], wakes = new Set<() => void>()
+  let press = (): void => {}, open = false
+  const pressed = new Promise<string>(go => { press = () => { open = false; go('moved to the bin') } })
+  const tool: AgentTool = { name: 'delete_file', effect: 'act', description: 'Delete a file', argsSchema: {}, run: async () => { open = true; return pressed } }
+  const engine: Engine = {
+    id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: () => { throw new Error('not used') },
+    runTools: async job => {
+      inputs.push(job.prompt)
+      if (inputs.length > 1) return { answer: '지웠어요.' }
+      setTimeout(() => { waiting.push('어 그래'); for (const go of [...wakes]) go() }, 100)
+      inputs.push(String(await job.tools[0]!.run({})))
+      setTimeout(press, 500)
+      await pause(1_000)
+      return { answer: '카드에서 눌러 주세요.' }
+    },
+  }
+  await runToolSession({ engine, workdir: '/w' as EngineCwd, tools: [tool] }, '모종 목록 파일 지워 줘', {
+    guided: false, session: 'card-words', waitingForPerson: () => open, takeSteer: () => waiting.splice(0),
+    steered: signal => new Promise<void>(go => { const done = (): void => { wakes.delete(done); go() }; wakes.add(done); signal.addEventListener('abort', done, { once: true }) }),
+  })
+  expect(inputs[1]!.startsWith(UNPRESSED)).toBe(true)
+  expect(inputs[1]).toContain('어 그래')
+  expect(UNPRESSED).toMatch(/has not run/)
+  expect(UNPRESSED).toMatch(/ask them to press it/)
+  expect(unwrapped(inputs.at(-1)!)).toContain('moved to the bin')
+})
+
 it('a cut tells the model that nothing after the shown words was said or run, so undone work is carried on instead of written up as done or in progress', () => {
   expect(CUT_SHOWN).toMatch(/nothing after it was said or run/)
   expect(CUT_SHOWN).toMatch(/carry on .*: do what is undone, then write the whole result once/)
