@@ -24,7 +24,7 @@ export const RUNTIME_TOOLS_OFF = [
   'skill_mcp_dependency_install', 'view_image', 'hooks', 'sleep_tool', 'workspace_dependencies',
   'multi_agent_v2', 'artifact', 'standalone_web_search', 'in_app_local_automation', 'worktrees',
   'code_mode', 'code_mode_only', 'shell_snapshot', 'shell_snapshot_v2', 'request_permissions_tool',
-].map(feature => `features.${feature}=false`).concat('include_apply_patch_tool=false', 'web_search="disabled"')
+].map(feature => `features.${feature}=false`).concat('include_apply_patch_tool=false', 'web_search="disabled"', 'project_doc_max_bytes=0')
 const TOOL_SERVER = 'engram_tools'
 const TOKEN_ENV = 'ENGRAM_BOT_TOOL_TOKEN'
 const endpointOf = (server: ToolServer): string => `{url=${JSON.stringify(server.url)},bearer_token_env_var="${TOKEN_ENV}",tool_timeout_sec=900,default_tools_approval_mode="approve",supports_parallel_tool_calls=true,omit_tools_from=["deferred"]}`

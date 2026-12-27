@@ -163,7 +163,7 @@ describe('a native command that prints a lot reaches the model within NATIVE_OUT
   })
 })
 
-async function codexToolsShown(server: string[]): Promise<number> {
+async function codexToolsShown(server: string[], rulebook = ''): Promise<{ tools: number; request: string }> {
   const binary = codexBinary()
   if (!binary) throw new Error('the pinned codex runtime is not installed')
   const endpoint = await modelEndpoint('openai', () => ({ text: 'done', input: 10 }))
@@ -171,6 +171,7 @@ async function codexToolsShown(server: string[]): Promise<number> {
   const tools = await toolServer(names.map(name => ({ name, run: () => 'ok' })), endpoint.mark)
   open.push(endpoint, tools)
   const cwd = mkdtempSync(join(tmpdir(), 'rb-')), home = mkdtempSync(join(tmpdir(), 'rb-home-')), catalog = join(home, 'catalog.json')
+  if (rulebook) writeFileSync(join(cwd, 'AGENTS.md'), rulebook)
   writeFileSync(catalog, JSON.stringify({ models: [{ slug: 'probe-model', display_name: 'Probe', description: 'probe', base_instructions: 'You are a probe.', default_reasoning_level: 'medium', supported_reasoning_levels: [{ effort: 'medium', description: 'medium' }], shell_type: 'unified_exec', visibility: 'list', supported_in_api: true, priority: 1, additional_speed_tiers: [], service_tiers: [], availability_nux: null, upgrade: null, include_skills_usage_instructions: false, include_plugin_usage_instructions: false, include_apps_usage_instructions: false, default_reasoning_summary: 'none', support_verbosity: true, default_verbosity: 'low', apply_patch_tool_type: 'freeform', web_search_tool_type: 'text_and_image', truncation_policy: { mode: 'tokens', limit: 10_000 }, supports_image_detail_original: true, context_window: 272_000, max_context_window: 272_000, comp_hash: '3000', effective_context_window_percent: 95, experimental_supported_tools: [], input_modalities: ['text'], supports_search_tool: true, supports_experimental_context: true, use_responses_lite: true, node_repl_auto_review_required: false, node_repl_disabled: false, tool_mode: 'code_mode_only', multi_agent_version: 'v2' }] }))
   const config = ['model_provider="probe"', 'model_providers.probe.name="probe"', `model_providers.probe.base_url="${endpoint.url}/v1"`, 'model_providers.probe.env_key="PROBE_KEY"', 'model_providers.probe.wire_api="responses"', 'model="probe-model"', `model_catalog_json=${JSON.stringify(catalog)}`, `mcp_servers.probe.url="${tools.url}"`, 'mcp_servers.probe.default_tools_approval_mode="approve"', ...server.map(entry => `mcp_servers.probe.${entry}`), ...RUNTIME_TOOLS_OFF]
   const child = spawn(binary, ['app-server', ...config.flatMap(entry => ['-c', entry])], { cwd, env: { ...process.env, CODEX_HOME: home, PROBE_KEY: 'x' } })
@@ -195,15 +196,20 @@ async function codexToolsShown(server: string[]): Promise<number> {
   await Promise.race([finished, new Promise(go => setTimeout(go, 30_000))])
   if (!endpoint.bodies.length) throw new Error('codex sent no model request')
   const first = JSON.stringify(endpoint.bodies[0])
-  return names.filter(name => first.includes(name)).length
+  return { tools: names.filter(name => first.includes(name)).length, request: first }
 }
 
 describe('every bot tool is in the model\'s first request on a codex model that searches and runs tools in code', () => {
   it('codex 0.155.1 shows none of a server\'s tools without omit_tools_from, so a model finds a tool only if its search hits it', async () => {
-    expect(await codexToolsShown([])).toBe(0)
+    expect((await codexToolsShown([])).tools).toBe(0)
   })
   it('codex 0.155.1 shows all of them with the adapter\'s server entry', async () => {
-    expect(await codexToolsShown(['omit_tools_from=["deferred"]'])).toBe(30)
+    expect((await codexToolsShown(['omit_tools_from=["deferred"]'])).tools).toBe(30)
+  })
+  it('codex 0.155.1 hands the model no rulebook that lies in its folder, so a chat never answers in the form a background job writes', async () => {
+    const { request } = await codexToolsShown([], '# Rules\nAnswer every harbour question with one JSON object named tideCard.\n')
+    expect(request).toContain('go')
+    expect(request).not.toContain('tideCard')
   })
 })
 

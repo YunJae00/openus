@@ -102,7 +102,8 @@ test('a speaker reads the room before the message, and the replies already given
   const view = (await roomView(paths, made.ok ? made.value.id : ''))!
   const note = roomNote(view, ids['보미']!, seen.said)
   expect(note).toContain('group room as 보미; its members are you, 나래, so each of you means them: what is asked of each, every one of you does whole, whatever your roles. Work asked of each: you hand each of them their share, with yours, in one call that copies that word. A pick asked of each: give yours alone and end your message with @나래, so each gives theirs. Anything else you answer alone; the person who writes there is no member and does none of the work.')
-  expect(note).toContain('나래: 두부랑 파요.')
+  expect(note).toContain('나래 said "두부랑 파요."')
+  expect(note.split('\n').some(line => /^\S+: /.test(line)), 'no line is laid out as a chat log a bot would copy its own name from').toBe(false)
   expect(note).toContain("answer the person's message itself, as yourself, in a short chat message. Say")
   expect(note).toContain("Write @ and a member's name only when the person asked for that member's answer")
   expect(note).not.toContain('Nobody was named')

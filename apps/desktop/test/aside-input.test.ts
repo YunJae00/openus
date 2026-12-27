@@ -247,8 +247,8 @@ it('cuts the running model call at once for a message said mid-work and gives th
     expect(await handlers.get('chat:say')!({}, channel, '아 순천도 끼워 줘')).toMatchObject({ ok: true })
     const result = await run
     expect(heard).toHaveLength(1)
-    expect(heard[0]).toContain('"아 순천도 끼워 줘"')
-    expect(heard[0]).toContain('Answer them in one short line')
+    expect(heard[0]).toContain('"광주 맛집 다섯 곳 찾아줘", then "아 순천도 끼워 줘"')
+    expect(heard[0]).toContain('Take them as one message')
     expect(result.answer).toContain('순천')
     expect(takeFollowUps(channel)).toEqual([])
     expect((await readBotTranscript(paths, 'live')).map(turn => turn.role)).toEqual(['user'])
@@ -470,6 +470,7 @@ it('answers words said mid-work in one short line written by the running model, 
   let open = (): void => {}
   const opened = new Promise<void>(go => { open = go })
   const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
+    job.onToken?.('펜션부터 찾아볼게요. ')
     const said = new Promise<string>(take => job.onSteerable?.(async words => { take(words); return true }))
     open()
     const words = await said
@@ -484,7 +485,7 @@ it('answers words said mid-work in one short line written by the running model, 
     const said = await handlers.get('chat:say')!({}, channel, '인원은 네 명이에요') as { reply?: string }
     expect(said.reply).toBeUndefined()
     expect((await run).answer).toBe('네 명 기준으로 다시 볼게요.')
-    expect(streamed).toEqual(['네 명 기준으로 다시 볼게요.'])
+    expect(streamed).toEqual(['펜션부터 찾아볼게요. ', '네 명 기준으로 다시 볼게요.'])
     expect((await readBotTranscript(paths, 'own-line')).map(turn => turn.role)).toEqual(['user'])
   } finally { closeFollowUps(channel); await done() }
 })

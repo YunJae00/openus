@@ -21,6 +21,7 @@ import { pacedTools } from './engine/pace.js'
 import { TASK_TOKEN_BUDGET } from './delegated-tasks.js'
 import { ANSWER_FROM_THIS, LEAD_ALWAYS } from './team-hire-tools.js'
 import { closedCut, delivered } from './outside.js'
+import { contextExcerpt } from './context-excerpt.js'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { WALL_UNREAD } from './bot-page-tools.js'
@@ -42,9 +43,10 @@ function summarizeArgs(args: Record<string, unknown>): string {
   return typeof first === 'string' ? first.slice(0, 80) : ''
 }
 
+const quoted = (said: string[]): string => said.map(line => JSON.stringify(line)).join(', then ')
 export function withSteer(text: string, said: string[]): string {
   if (!said.length) return text
-  return `${text ? `${text}\n\n` : ''}${STEER_HEAD}${said.map(line => JSON.stringify(line)).join(', then ')}${STEER_TAIL}`
+  return `${text ? `${text}\n\n` : ''}${STEER_HEAD}${quoted(said)}${STEER_TAIL}`
 }
 
 export const STEP_IDLE_MS = 25_000
@@ -76,6 +78,8 @@ const OUT_OF_CALLS = 'No more calls. Say what is done and what is not, and claim
 const BUDGET_WARNING = 'Little is left of this job\'s budget. Stop exploring, finish with what you have, and say what is not verified.'
 const STEER_HEAD = 'The person just wrote, while you work: '
 const STEER_TAIL = '. Answer them in one short line, then go on with it taken into account; if it changes or stops the job, do that.'
+const STEER_BOTH = 'The person wrote these one after the other before you had done anything: '
+const STEER_START = '. Take them as one message, where the later words add to, change or take back the earlier ones, and act on it now.'
 const CUT_SHOWN = 'Cut at their message: what is shown stays; nothing after it was said or run. After your one line, carry on with their words taken in: do what is undone, then write the whole result once.'
 const CUT_HELD = '(Cut by the clock: this is what had arrived.)'
 const CUT_EMPTY = 'Cut by the clock before anything arrived.'
@@ -105,7 +109,7 @@ const PICTURE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i
 export const EMITTERS: readonly { row: EmitterRow; texts: readonly string[]; charge: 'class' | 'bytes' | 'message' | 'start' }[] = [
   { row: 'waiting', texts: [STILL_RUNNING, LANDED_HEAD, OUT_OF_CALLS, ANSWER_NOW, UNPRESSED], charge: 'class' },
   { row: 'refusal', texts: [OUT_OF_CALLS, ANSWER_NOW, HAND_OVER_NOW, ANSWER_FROM_THIS], charge: 'bytes' },
-  { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN, CUT_SHOWN, CUT_COMMAND, UNPRESSED], charge: 'message' },
+  { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN, CUT_SHOWN, CUT_COMMAND, STEER_BOTH, STEER_START, UNPRESSED], charge: 'message' },
   { row: 'landed', texts: [LANDED_HEAD], charge: 'bytes' },
   { row: 'step', texts: [RETRY_STEP, COMMANDS_ALLOWED], charge: 'bytes' },
   { row: 'once', texts: [BUDGET_WARNING], charge: 'start' },
@@ -140,7 +144,10 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const line = options.lookup ? LINES.reading : LINES.lead
   const part = options.role === 'teammate' || options.role === 'build'
   const steered = options.steered
-  const steerText = part ? (text: string, said: string[]): string => [text, ...said].filter(Boolean).join('\n\n') : withSteer
+  const wanted: string[] = [contextExcerpt(task, 600)]
+  let touched = false
+  const steerText = part ? (text: string, said: string[]): string => [text, ...said].filter(Boolean).join('\n\n')
+    : (text: string, said: string[]): string => text || touched || steps.length || !said.length ? withSteer(text, said) : `${STEER_BOTH}${quoted([...wanted, ...said])}${STEER_START}`
   let callText = ''
   type Response = { calls: number; waiting: boolean; started: boolean; applied: number; own?: number; ownAt: number; late: boolean; from: number; bytes: number; pictures: number; timer?: ReturnType<typeof setTimeout>; wakes: (() => void)[]; turned: Set<() => void> }
   const responses: Response[] = []
@@ -582,7 +589,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     onContextReset: () => { compactPage() },
     onStart: () => { working = Date.now(); options.onStart?.() },
     maxCalls: options.maxCalls ?? (browser ? CALL_CEILING : planned ? 120 : SESSION_MAX_CALLS),
-    onToken: (text: string) => { if (!text || closed !== undefined) return; callText += text; spoke = true; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
+    onToken: (text: string) => { if (!text || closed !== undefined) return; callText += text; spoke = true; if (text.trim()) shown = touched = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
     onSteerable: (next) => { cutCall = next; if (next) ready(); options.onSteerable?.(next) },
     onInput: written => { if (!written) writing++; const say = saidFirst(saying, written); if (say === undefined || closed !== undefined) return; saying = ''; if (held) held.push(() => options.onSay?.(say)); else options.onSay?.(say) },
     onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { spoke = false; saying = args[0] ?? ''; if (closed !== undefined || !options.onReset) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset(...args) },
@@ -643,7 +650,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       const said = takeSteer()
       if (!said.length) continue
       const back = finished.splice(0)
-      if (await cutCall!(cutText(said, back)).catch(() => false)) renew()
+      if (await cutCall!(cutText(said, back)).catch(() => false)) { wanted.push(...said); renew() }
       else { unread.push(...said); finished.unshift(...back) }
     }
   }

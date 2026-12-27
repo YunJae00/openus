@@ -24,6 +24,36 @@ it('asks the brain itself to answer an addition, a replacement and a remark in o
   expect(withSteer('', ['목포도 끼워 줘']).startsWith('The person just wrote, while you work: "목포도 끼워 줘".')).toBe(true)
 })
 
+for (const id of ['claude', 'codex'] as const) {
+  it(`words that come before the ${id} lead wrote or called anything reach it with the request they belong to, as one message, a second time too; once it has written or called, they come as words to answer on the way`, async () => {
+    const run = async (task: string, words: string[], first: 'nothing' | 'text' | 'call'): Promise<string[]> => {
+      const queue: string[] = [], given: string[] = [], wakes = new Set<() => void>()
+      const look: AgentTool = { name: 'read_notes', description: 'notes', argsSchema: { type: 'object', properties: {} }, effect: 'read', run: async () => '화분 다섯 개' }
+      const runTools = async (job: ToolSessionJob): Promise<ToolSessionResult> => {
+        job.onResponseStart?.()
+        if (first === 'text') job.onToken?.('바로 알아볼게요. ')
+        if (first === 'call') await job.tools[0]!.run({})
+        for (const one of words) given.push(await new Promise<string>(take => { job.onSteerable?.(async text => { take(text); return true }); queue.push(one); for (const go of [...wakes]) go() }))
+        job.onSteerable?.(null)
+        job.onToken?.('알겠어요.')
+        return { answer: '알겠어요.' }
+      }
+      await runToolSession({ engine: { id, runTools } as unknown as Engine, workdir: '/w' as EngineCwd, tools: [look] }, task, { takeSteer: () => queue.splice(0), steered: signal => new Promise<void>(go => { if (queue.length) go(); wakes.add(go); signal.addEventListener('abort', () => go(), { once: true }) }) })
+      return given
+    }
+    for (const [task, words, more] of [['온실 난방기 견적 세 군데 비교해줘', '아 전기식으로만', '설치비도'], ['등대 사진전 포스터 문구 써줘', '아니다 됐어', '아니 그냥 써줘'], ['Book a boat for Sunday', 'and one for Monday', 'not the red one']] as const) {
+      const [once, twice] = await run(task, [words, more], 'nothing')
+      expect(once).toContain(`${JSON.stringify(task)}, then ${JSON.stringify(words)}. Take them as one message`)
+      expect(twice).toContain(`${JSON.stringify(task)}, then ${JSON.stringify(words)}, then ${JSON.stringify(more)}. Take them as one message`)
+      expect(once).not.toContain('Answer them in one short line')
+      for (const first of ['text', 'call'] as const) for (const later of await run(task, [words, more], first)) {
+        expect(later, first).toContain('Answer them in one short line')
+        expect(later, first).not.toContain(JSON.stringify(task))
+      }
+    }
+  })
+}
+
 for (const where of ['model call', 'host tool'] as const) {
   it(`a steer said during the ${where} reaches the running session once, in that same session, on both engine shapes`, async () => {
     const run = async (id: 'claude' | 'codex') => {

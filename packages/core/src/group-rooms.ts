@@ -110,7 +110,7 @@ export function roomNote(room: RoomView, speaker: string, said: readonly { name:
   const how = room.group
     ? `It is a chat room: answer the person's message itself, as yourself, in a short chat message. Say you will do work only when a tool call of this turn starts it. Never speak for another member. Write @ and a member's name only when the person asked for that member's answer: it makes that member reply, so never to greet, agree or hand a turn on.${whose}`
     : 'Everyone there reads your reply: answer this message as yourself, for your own part.'
-  return [`You are speaking in ${where}. ${how}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : [], ...room.group ? [OPEN_MESSAGE] : []].join('\n')
+  return [`You are speaking in ${where}. ${how}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name} said ${JSON.stringify(one.text)}`)] : [], ...room.group ? [OPEN_MESSAGE] : []].join('\n')
 }
 
 export function replyNote(target: Pick<BotTurn, 'role' | 'text' | 'by'>, self: string): string {
