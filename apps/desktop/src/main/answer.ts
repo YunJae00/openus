@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { contextExcerpt, renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, endsWords, ENDS_WORDS, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { contextExcerpt, renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -16,6 +16,8 @@ import { spokenIn } from './task-closing.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import type { MakeJob, teamRunner } from './team-runner.js'
 import { partStep } from './turn-state.js'
+import { flog } from './flog.js'
+import { inCallerSlot } from './worker-pool.js'
 
 type LoopOptions = NonNullable<Parameters<typeof runBot>[2]>
 
@@ -233,7 +235,18 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; workStarts() }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
-  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim() } return words })
+  const changes: { read: Promise<JobChange | undefined>; since: number }[] = []
+  const readChange = (said: string): void => {
+    if (internal && !heard.length || scheduled || resultRow || teammate) return
+    const before = world.history.filter(row => row.role === 'assistant' && !row.progress).at(-1)?.text
+    changes.push({ since: delegations, read: (async () => {
+      const job = openJobOf(await listTasks(paths), room?.id ?? botId)
+      if (!job) return undefined
+      const read = await inCallerSlot(() => collectResult(engine, { prompt: jobChangePrompt(job, { message: said, language, ...(before ? { before } : {}) }), tier: MODEL_TIER.lead, jsonSchema: jobChangeSchema(job), workdir: engineCwd(paths), ...(signal ? { signal } : {}) }))
+      return readJobChange(extractJson(read), job)
+    })().catch(error => { if (!signal?.aborted) flog('job-change', error); return undefined }) })
+  }
+  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); readChange(words.join('\n')) } return words })
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
   const handOver = handOverFirst(!teammate)
@@ -299,7 +312,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
   }
   try {
     memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
-    const jobs = await listTasks(paths)
+    const jobs = await listTasks(paths), changesJob = everyTool.find(tool => tool.name === 'steer')
+    readChange(message)
     if (waits && !resultRow && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
     const bots = await loadBots(paths)
     const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
@@ -331,6 +345,10 @@ export async function answer(world: World, message: string, options: AnswerOptio
     await firstKept
     if (streamed.slice(sent).trim() && !handedOff()) letOut(streamed.slice(sent))
     await Promise.all(handing)
+    if (changesJob && !nothingToAdd) for (const { read, since } of changes) {
+      const change = await read
+      for (const args of change && !signal?.aborted ? jobChangeCalls(change, delegations > since) : []) { onStep?.(`steer: ${Object.values(args)[0]}`); await changesJob.run(args, { task: message, ...(signal ? { signal } : {}) }) }
+    }
     const draft = handedOff() ? '' : result.answer.trim() ? `${head}${result.answer}` : streamed.trim()
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }
     trace.final = { text: result.answer, ms: ms() }

@@ -790,15 +790,15 @@ describe('a change of an open job and the line about it are one call, and a repl
   const steer = (facts: object[]): AgentTool => ({ name: 'steer', description: 'steer', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify(facts.shift() ?? {}) })
   type Round = (job: ToolSessionJob) => Promise<string>
   const words = (text: string): Round => async job => { job.onToken?.(text); return text }
-  const turn = async (rounds: Round[], tools: AgentTool[], message: string, options: Parameters<typeof answer>[2] = {}) => {
-    const prompts: string[] = [], shown: string[] = [], firsts: string[] = []
-    const world = await openWorld(await temp(), fake(async job => { prompts.push(job.prompt); return rounds.shift()!(job) }))
+  const turn = async (rounds: Round[], tools: AgentTool[], message: string, options: Parameters<typeof answer>[2] = {}, read = async (): Promise<string> => '{"off":[],"swap":[],"condition":null}') => {
+    const prompts: string[] = [], shown: string[] = [], firsts: string[] = [], reads: string[] = []
+    const world = await openWorld(await temp(), { ...fake(async job => { prompts.push(job.prompt); return rounds.shift()!(job) }), run: async function* (call) { reads.push(call.prompt); yield { type: 'result', text: await read() } } })
     const part = (id: string, title: string) => ({ id, title, role: 'helper', brief: `${title} 심는 때`, background: true, state: 'working', parentId: null, depth: 1, sessionKey: `part-${id}`, hiredAt: new Date().toISOString() })
     const job = { id: 't-garden', goal: '구근 세 가지 심는 때 알아봐줘', botId: world.botId, state: 'waiting', turns: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), approvals: [], log: [], awaitingEmployees: true, team: { members: [part('m1', '튤립'), part('m2', '수선화'), part('m3', '크로커스')], ask: '구근 세 가지', hires: 3, maxHires: 8, maxDepth: 2, big: false } }
     await writeFile(join(world.paths.cache, 'tasks.json'), JSON.stringify({ version: 2, tasks: [job] }))
     const done = await answer(world, message, { tools, onToken: text => shown.push(text), onFirst: async text => { firsts.push(text) }, ...options })
     expect(rounds, 'every round was used').toEqual([])
-    return { done, prompts, shown: shown.join(''), firsts }
+    return { done, prompts, shown: shown.join(''), firsts, reads }
   }
 
   it.each(['고마워, 천천히 해', '장갑 어디 뒀더라?', '왜 이리 굼뜬 거야', '튤립은 이제 됐어'])('%s, answered in words, is one model call', async message => {
@@ -826,6 +826,56 @@ describe('a change of an open job and the line about it are one call, and a repl
     const got = await turn([async job => { job.onReset?.('steer'); await job.tools.find(tool => tool.name === 'steer')!.run({ ask: '' }, { task: '' }); job.onToken?.('네, 뺐어요.'); return '네, 뺐어요.' }, words(honest)], [steer([{ started: [], reason: 'no-such-part' }])], '튤립은 이제 됐어')
     expect(got.done.result!.answer).toBe(honest)
     expect(got.shown).toBe(honest)
+  })
+
+  const recorded = (facts: (args: Record<string, unknown>) => object = args => typeof args['off'] === 'string' ? { takenOff: [args['off']] } : { told: ['m1', 'm2', 'm3'] }) => {
+    const calls: Record<string, unknown>[] = []
+    return { calls, tool: { ...steer([]), run: async (args: Record<string, unknown>) => { calls.push(args); return JSON.stringify(facts(args)) } } }
+  }
+  const change = (said: object) => async (): Promise<string> => JSON.stringify({ off: [], swap: [], condition: null, ...said })
+  const calling = (name: string, args: Record<string, unknown>, line: string): Round => async job => { await job.tools.find(tool => tool.name === name)!.run(args, { task: '' }); return line }
+  const refusing: AgentTool = { name: 'assign', description: 'assign', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify({ started: [], refused: [{ reason: 'has-part' }] }) }
+
+  it.each<[string, Round[], number]>([
+    ['words that say it is done, and no call', [words('튤립은 빼고 정리할게요.')], 0],
+    ['words that say the part is still running and will be ignored', [words('튤립은 아직 찾고 있어서 결과는 빼고 볼게요.')], 0],
+    ['a line for everyone that names the part', [calling('steer', { say: '튤립은 빼 달라고 전할게요.', ask: '', job: '튤립', tell: '튤립은 빼 주세요' }, '')], 1],
+    ['a hand-off that is refused', [calling('assign', { ask: '튤립 빼고', parts: [{ covers: '수선화' }] }, '뺄게요.'), words('튤립은 뺄게요.')], 0],
+    ['its own call that takes the part off', [calling('steer', { say: '튤립은 뺄게요.', ask: '', off: '튤립' }, '')], 1],
+  ])('a part they no longer want comes off whatever the reply does: %s', async (_shape, rounds, own) => {
+    const desk = recorded()
+    const got = await turn(rounds, [desk.tool, refusing], '튤립은 됐고 둘만 봐줘', {}, change({ off: ['튤립'] }))
+    expect(desk.calls.slice(own)).toEqual([{ off: 'm1' }])
+    expect(got.reads).toHaveLength(1)
+    expect(got.reads[0]).toContain('튤립은 됐고 둘만 봐줘')
+    expect(got.reads[0]).not.toContain('뺄게요')
+  })
+
+  it('a replacement and a condition are carried out when the reply only spoke, and not a second time when the turn changed the work itself', async () => {
+    const read = change({ swap: [{ part: '수선화', to: '히아신스' }], condition: '화분에서 키울 수 있는 것만' })
+    const spoke = recorded(), did = recorded()
+    await turn([words('네, 그렇게 볼게요.')], [spoke.tool], '수선화 말고 히아신스로, 다 화분용으로', {}, read)
+    expect(spoke.calls).toEqual([{ job: 'm2', replace: [{ covers: '히아신스', brief: '히아신스' }] }, { tell: '화분에서 키울 수 있는 것만' }])
+    await turn([calling('steer', { say: '바꿀게요.', ask: '', job: '수선화', replace: [{ covers: '히아신스', brief: '히아신스' }] }, '')], [did.tool], '수선화 말고 히아신스로, 다 화분용으로', {}, read)
+    expect(did.calls).toHaveLength(1)
+  })
+
+  it('words sent while the turn runs are read as well', async () => {
+    const desk = recorded(), typed = ['튤립은 됐어']
+    const reads = [change({}), change({ off: ['튤립'] })]
+    const got = await turn([words('튤립은 이번 주가 좋대요.'), words('튤립은 뺄게요.')], [desk.tool], '어디까지 봤어?', { takeSteer: () => typed.splice(0) }, () => reads.shift()!())
+    expect(got.reads.map(prompt => /Their message: (.*)/.exec(prompt)![1])).toEqual(['어디까지 봤어?', '튤립은 됐어'])
+    expect(desk.calls).toEqual([{ off: 'm1' }])
+  })
+
+  it('an aside changes nothing, a reading that fails or names no part changes nothing, and a turn the app started is not read', async () => {
+    for (const read of [change({}), change({ off: ['라일락'] }), async () => 'not json', async () => { throw new Error('busy') }]) {
+      const desk = recorded()
+      const got = await turn([words('천만에요.')], [desk.tool], '고마워', {}, read)
+      expect(desk.calls).toEqual([])
+      expect(got.done.result!.answer).toBe('천만에요.')
+    }
+    for (const options of [{ internal: true }, { scheduled: true }]) expect((await turn([words('네.')], [recorded().tool], '이어서 해', options)).reads).toEqual([])
   })
 })
 

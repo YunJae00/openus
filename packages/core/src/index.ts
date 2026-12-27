@@ -97,6 +97,7 @@ export { whatStarted, endsWords, ENDS_WORDS, SAYS, saidFirst, sayFirst, startedL
 export { addressable, changeLinks, linkDecision, linkRoster, readLinks, LINK_PER_DAY, LINK_PER_HOUR, type Asker, type LinkDecision, type LinkExchange, type LinkRule, type Mate, type StaffLinks } from './staff-link-policy.js'
 export * from './company-tools.js'
 export * from './job-ledger.js'
+export * from './job-change.js'
 export * from './sent-record.js'
 export * from './bot-inbox.js'
 export * from './group-rooms.js'

@@ -175,3 +175,12 @@ test('no hand-off tool throws a sentence at the model: the code of assign, steer
   expect(body(source('team-hire-tools.ts'), 'export function askTeammateTool')).not.toMatch(/\bthrow\b/)
   expect(body(source('friend-tools.ts'), 'export function askPeerTool')).not.toMatch(/\bthrow\b/)
 })
+
+test('a team call that started the parts is the hand-over, so a repeated hand-off that is refused after it is owed no round', async () => {
+  const hold = handOverFirst(), context = { task: '' }
+  const team = hold(stub('team', () => ({ added: [{ name: 'Pine' }, { name: 'Alder' }], started: [{ who: 'Pine', part: 'rooms' }, { who: 'Alder', part: 'ferries' }] })))
+  const assign = hold(stub('assign', () => ({ started: [], refused: [{ who: 'Pine', reason: 'has-part' }] })))
+  await team.run({ add: [{ name: 'Pine', now: 'rooms' }, { name: 'Alder', now: 'ferries' }] }, context)
+  await assign.run({ ask: 'rooms and ferries', parts: [{ who: 'Pine', brief: 'rooms' }] }, context)
+  expect([hold.owed(), hold.voided()]).toEqual([undefined, false])
+})

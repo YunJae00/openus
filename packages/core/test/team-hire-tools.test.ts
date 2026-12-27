@@ -309,7 +309,7 @@ describe('team hire tools', () => {
     await tool('search_web', 'the search for "부산 날씨" did not run: the results page could not be loaded').run({ query: '부산 날씨' }, { task: '' })
     await tool('open_page', 'page "부산 날씨":\n비 14도').run({ url: 'https://weather.naver.com/today/08' }, { task: '' })
     await tool('open_page', 'https://walled.example needs the person (a sign-in, a robot check, or a setting only they have) and was not read.').run({ url: 'https://walled.example' }, { task: '' })
-    await tool('open_page', 'https://gone.example answered 404 (no such page)\n\npage "404":').run({ url: 'https://gone.example' }, { task: '' })
+    await tool('open_page', 'https://gone.example has no such page\n\npage "404":').run({ url: 'https://gone.example' }, { task: '' })
     await tool('read_pages', `that did not work: ${JSON.stringify({ completed: 0, requested: 2, pages: [{ url: 'https://slow.example/a', ready: false }] })}`).run({ pages: [] }, { task: '' })
     await tool('read_pages', JSON.stringify({ completed: 1, requested: 2, pages: [{ url: 'https://kma.go.kr/busan', ready: true }, { url: 'https://slow.example/b', ready: false }] })).run({ pages: [] }, { task: '' })
     const memory = { name: 'search_memory', effect: 'read' as const, description: '', argsSchema: {}, run: async () => 'https://not-a-source.example' }

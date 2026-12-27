@@ -92,7 +92,7 @@ describe('a warm session: one process, many turns', () => {
       await pool.run(job('Personal', { sessionKey: 'system:chat' }), { ...base, env: { CLAUDE_CONFIG_DIR: 'personal' } })
       await pool.run(job('Work', { sessionKey: 'work:chat' }), { ...base, env: { CLAUDE_CONFIG_DIR: 'work' } })
       expect(processes()).toBe(2)
-      expect(optionsSeen.map(options => options['env'])).toEqual([{ CLAUDE_CONFIG_DIR: 'personal', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' }, { CLAUDE_CONFIG_DIR: 'work', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' }])
+      expect(optionsSeen.map(options => options['env'])).toEqual([{ CLAUDE_CONFIG_DIR: 'personal', CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: '1', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' }, { CLAUDE_CONFIG_DIR: 'work', CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: '1', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' }])
       pool.closeMatching('chat')
       await pool.run(job('New personal', { sessionKey: 'system:chat' }), base)
       await pool.run(job('New work', { sessionKey: 'work:chat' }), base)
@@ -482,7 +482,7 @@ describe('a spare session for the next bot', () => {
       const next = pool.claimWorkFolder('bot-c', join(work, 'bot-c'))
       await pool.run(job('Another account', { sessionKey: 'c', native: hands(next) }), { ...base, env: { CLAUDE_CONFIG_DIR: 'another-profile' } })
       expect(processes()).toBe(4)
-      expect(optionsSeen[3]!['env']).toEqual({ CLAUDE_CONFIG_DIR: 'another-profile', BASH_MAX_OUTPUT_LENGTH: '8000', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' })
+      expect(optionsSeen[3]!['env']).toEqual({ CLAUDE_CONFIG_DIR: 'another-profile', BASH_MAX_OUTPUT_LENGTH: '8000', CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: '1', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' })
       expect(pool.spareReady).toBe(false)
     } finally { pool.closeAll() }
   })

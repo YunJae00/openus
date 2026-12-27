@@ -2,7 +2,7 @@ import type { AgentTool, AgentToolContext } from './agent-loop.js'
 import type { BotToolDeps } from './bot-tools.js'
 import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, inPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 import { namedTarget, resolveResultLinks } from './search-links.js'
-import { findOf, linkReport, pageReport, partOf, passagesFor, readingReport, str } from './page-report.js'
+import { findOf, linkReport, notThere, pageReport, partOf, passagesFor, readingReport, str } from './page-report.js'
 import { pageTools, pastWall, readPastWall, WALL_UNREAD } from './bot-page-tools.js'
 import { browserReadBatch } from './browser-read-batch.js'
 import { measuredCourier } from './harness-metrics.js'
@@ -112,7 +112,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
               page = await openOnce(url, context)
             } catch (again) {
               if (host) slow.add(host)
-              throw new Error(`${host} did not answer in time (${again instanceof Error ? again.message.slice(0, 160) : String(again)}). It may be slow or busy: take another route to the same thing, or come back to it later in the turn.`)
+              throw new Error(`${host} did not answer in time. It may be slow or busy: take another route to the same thing, or come back to it later in the turn.`, { cause: again })
             }
           }
           const passed = await pastWall(page, deps.signIn, () => openOnce(url, context), context)
@@ -123,9 +123,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             insisted.add(url)
             return `${pageReport(page, partOf(args), findOf(args))}\n\nThis page is mostly links: if the text above does not hold the answer, open one of the links, or search instead; if the whole list is wanted, call open_page again with the same address`
           }
-          const refused = page.status && page.status >= 400
-            ? `${url} answered ${page.status}${page.status === 404 || page.status === 410 ? ' (no such page)' : ''}: this address does not hold what was asked. Reach the right page from the site's own menus or search rather than guessing another address.\n\n`
-            : ''
+          const gone = notThere(url, page.status), refused = gone ? `${gone} Reach the right page from the site's own menus or search rather than guessing another address.\n\n` : ''
           const report = refused + (near ? readingReport(page, near) : pageReport(page, partOf(args), findOf(args)))
           if (!refused && page.text.trim() && !page.faults?.length && !findOf(args) && !(shape && isResultsPage(page.url, shape))) {
             context.onObservedAfterAction?.()
@@ -185,7 +183,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
           const links = picked.map((one, index) => ({ ...one, url: behind[index]?.url ?? one.url }))
           const found = [page.text, ...links.map((one) => `${one.title} ${one.url}`)].join(' ')
           if (links.length === 0 && !page.text.trim())
-            return `the search for "${query}" returned an empty page: no results and no text${page.status ? ` (the search site answered ${page.status})` : ''}. The results did not load, which is not the same as nothing existing — search again once in other words, or open a site that would hold it with open_page`
+            return `the search for "${query}" returned an empty page: no results and no text. The results did not load, which is not the same as nothing existing — search again once in other words, or open a site that would hold it with open_page`
           if (!answersTheQuestion(found, query))
             return `nothing that came back has anything to do with "${query}" — search again in other words, or open a site that would hold it; ask the person only if the request does not say what to work on`
           if (links.length === 0 && page.text.trim().length < PAGE_TEXT_MIN)

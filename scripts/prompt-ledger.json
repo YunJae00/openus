@@ -1169,7 +1169,7 @@
       "owner": "carrier"
     },
     "apps/desktop/src/main/answer.ts#answer": {
-      "calls": 1,
+      "calls": 2,
       "owner": "step3-pgen-b"
     },
     "apps/desktop/src/main/bot-memory.ts#rememberTurn": {

@@ -53,7 +53,7 @@ export const WARM_ROOMS = 3
 const NEXT_TURN = '\n\nHuman:'
 const THINKING_OFF = { thinking: { type: 'disabled' } } as const
 export const claudeEffort = (effort?: ToolSessionJob['effort']): { effort?: Exclude<ToolSessionJob['effort'], 'none'>; thinking?: { type: 'disabled' } } => effort === 'none' ? THINKING_OFF : effort ? { effort } : {}
-export const claudeEnv = (env: NodeJS.ProcessEnv | undefined, effort?: ToolSessionJob['effort']): NodeJS.ProcessEnv => ({ ...(env ?? process.env), CLAUDE_CODE_EXTRA_BODY: JSON.stringify({ stop_sequences: [NEXT_TURN], ...(effort === 'none' ? THINKING_OFF : {}) }) })
+export const claudeEnv = (env: NodeJS.ProcessEnv | undefined, effort?: ToolSessionJob['effort']): NodeJS.ProcessEnv => ({ ...(env ?? process.env), CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: '1', CLAUDE_CODE_EXTRA_BODY: JSON.stringify({ stop_sequences: [NEXT_TURN], ...(effort === 'none' ? THINKING_OFF : {}) }) })
 
 export function textOf(content: unknown): string {
   if (typeof content === 'string') return content

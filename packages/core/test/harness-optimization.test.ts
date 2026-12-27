@@ -122,3 +122,12 @@ it('does not accept a model completion claim after a stopped batch', async () =>
   expect(result.incomplete).toContain('batch stopped')
   expect(result.answer).toBe('Everything is complete')
 })
+
+it('a batch says in words that an address did not open, with no code of the site beside it', async () => {
+  for (const [status, said] of [[403, 'did not open'], [404, 'has no such page']] as const) {
+    const batch = browserReadBatch({ fetchPage: async url => ({ ...page(), url, status }) })
+    const out = await batch.run({ pages: [{ url: 'https://example.com/moss', ready: 'Row' }] }, { task: 'Read' })
+    expect(out).toContain(`https://example.com/moss ${said}`)
+    expect(out).not.toContain(String(status))
+  }
+})

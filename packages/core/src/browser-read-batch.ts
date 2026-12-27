@@ -1,13 +1,13 @@
 import type { AgentTool } from './agent-loop.js'
 import type { WebCourier } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
-import { pageReport, readingReport } from './page-report.js'
+import { notThere, pageReport, readingReport } from './page-report.js'
 import { checkPage } from './work-evidence.js'
 import { pastWall, WALL_UNREAD, type SignIn } from './bot-page-tools.js'
 
 const NOT_READY = 'The page loaded but its ready text was not found; it is read as it is.'
 
-export function parseReadBatch(observation: string): { completed: number; requested: number; pages: { url: string; ready: boolean; observation: string; status?: number }[] } | undefined {
+export function parseReadBatch(observation: string): { completed: number; requested: number; pages: { url: string; ready: boolean; observation: string }[] } | undefined {
   try {
     const result = JSON.parse(observation.replace(/^that did not work: /, ''))
     if (!Array.isArray(result.pages) || !Number.isInteger(result.requested) || result.requested < 1 || result.requested > 4
@@ -47,7 +47,7 @@ export function browserReadBatch(courier: WebCourier, signIn?: SignIn, emit?: (m
         if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error('Only HTTP(S) URLs without embedded credentials are allowed')
         return { url: parsed.href, ready, find: typeof find === 'string' ? find : '' }
       })
-      const reports: { url: string; ready: boolean; status?: number; observation: string }[] = []
+      const reports: { url: string; ready: boolean; observation: string }[] = []
       let completed = 0
       try {
         for (const request of requests) {
@@ -60,9 +60,9 @@ export function browserReadBatch(courier: WebCourier, signIn?: SignIn, emit?: (m
             return `${completed ? '' : 'that did not work: '}${JSON.stringify({ summary: `Batch stopped: ${completed}/${requests.length} readiness checks passed. ${WALL_UNREAD}`, completed, requested: requests.length, pages: reports })}`
           }
           const destinationMatches = normalizedUrl(page.url) === normalizedUrl(request.url) || page.requestedUrl === request.url
-          const failed = !destinationMatches || page.dialog && !page.text.trim() || page.status && page.status >= 400 || page.faults?.length
+          const gone = notThere(request.url, page.status), failed = !destinationMatches || page.dialog && !page.text.trim() || gone || page.faults?.length
           const ready = !failed && checkPage(page, { id: `page-${completed + 1}`, url: page.url, ready: request.ready }).status === 'passed'
-          reports.push({ url: page.url, ready, ...(page.status ? { status: page.status } : {}), observation: `${ready || failed ? '' : `${NOT_READY}\n\n`}${context.reading && !request.find ? readingReport(page, context.reading) : pageReport(page, 1, request.find)}` })
+          reports.push({ url: page.url, ready, observation: `${gone ? `${gone}\n\n` : ready || failed ? '' : `${NOT_READY}\n\n`}${context.reading && !request.find ? readingReport(page, context.reading) : pageReport(page, 1, request.find)}` })
           if (failed) {
             return `${completed ? '' : 'that did not work: '}${JSON.stringify({ summary: `Batch stopped: ${completed}/${requests.length} readiness checks passed. Inspect the failed page; do not repeat completed reads.`, completed, requested: requests.length, pages: reports })}`
           }

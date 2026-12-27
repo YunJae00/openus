@@ -34,6 +34,8 @@ test('a four-part job at work draws no card: one status line above the input nam
   const theirs = await roomWindow(app, world.bots['모과']!.id)
   await expect(theirs.getByTestId('request-brief')).toHaveText('옥상 화분 1번 줄 물 준 날 확인')
   await expect(theirs.getByTestId('request-answer')).toHaveText('1번 줄은 그저께 줬어요.')
+  const [brief, said] = await Promise.all([theirs.getByTestId('request-brief').boundingBox(), theirs.getByTestId('request-answer').boundingBox()])
+  expect(said!.y - brief!.y - brief!.height).toBeGreaterThanOrEqual(4)
   await expect(theirs.getByTestId('request-outcome')).toHaveCount(0)
   await expect(theirs.getByText('물뿌리개 기록부터 볼게요.')).toHaveCount(0)
   for (const name of NAMES) await expect(list.locator('.list-row').filter({ has: list.locator('.list-row-name', { hasText: new RegExp(`^${name}$`) }) }).getByTestId('list-unread')).toHaveCount(0)

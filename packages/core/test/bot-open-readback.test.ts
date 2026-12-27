@@ -64,7 +64,7 @@ it('does not certify the note after a host fails twice, and lets it be tried aga
   try {
     const fetchPage = vi.fn(async () => { throw new Error('timed out') })
     const open = botTools({ paths, retrieve: async () => [], courier: { fetchPage } }).find(tool => tool.name === 'open_page')!
-    const failed = expect(open.runRich!({ url }, context)).rejects.toThrow('timed out')
+    const failed = expect(open.runRich!({ url }, context)).rejects.toThrow(/^example\.test did not answer in time\. It may/)
     await vi.runAllTimersAsync()
     await failed
     const outcome = await open.runRich!({ url, observedAfterAction: true }, context)
@@ -72,7 +72,7 @@ it('does not certify the note after a host fails twice, and lets it be tried aga
     expect(outcome.observedAfterAction).toBeUndefined()
     expect(fetchPage).toHaveBeenCalledTimes(2)
     const observed = vi.fn()
-    const again = expect(open.run({ url }, { ...context, onObservedAfterAction: observed })).rejects.toThrow('another route')
+    const again = expect(open.run({ url }, { ...context, onObservedAfterAction: observed })).rejects.toThrow(/did not answer in time\. It may be slow or busy: take another route/)
     await vi.runAllTimersAsync()
     await again
     expect(observed).not.toHaveBeenCalled()
@@ -114,11 +114,13 @@ it.each([false, true])('preserves host receipts from automatic reads and clears 
 })
 
 it('says first that an address answered with an error, and does not count it as a reading', async () => {
-  const open = openTool({ status: 404, text: 'Sorry, we could not find that page.' })
-  const outcome = await open.runRich!({ url }, context)
-  expect(outcome.text.split('\n')[0]).toContain('answered 404 (no such page)')
-  expect(outcome.text).toContain('rather than guessing another address')
-  expect(outcome.observedAfterAction).toBeUndefined()
+  for (const [status, said] of [[404, 'has no such page'], [410, 'has no such page'], [403, 'did not open'], [503, 'did not open']] as const) {
+    const outcome = await openTool({ status, text: 'Sorry, this is not here.' }).runRich!({ url }, context)
+    expect(outcome.text.split('\n')[0]).toContain(`${url} ${said}`)
+    expect(outcome.text).not.toContain(String(status))
+    expect(outcome.text).toContain('rather than guessing another address')
+    expect(outcome.observedAfterAction).toBeUndefined()
+  }
 })
 
 it('shows each search result with the words beside it and leaves the choice to the reader', async () => {

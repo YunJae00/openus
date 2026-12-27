@@ -1919,3 +1919,13 @@ test('assign takes the ask once and a label per part: five parts with no brief s
   await own.assign({ ask, parts: [{ covers: '울산 벼룩시장', brief: '울산은 태화강 둔치 쪽만 봐 줘' }] })
   expect(own.task.team!.members.map(m => [m.title, m.brief])).toEqual([['울산 벼룩시장', '울산은 태화강 둔치 쪽만 봐 줘']])
 })
+
+test('a part taken off by its id goes, one that already handed back and one already off included, and a second call for it is no refusal', async () => {
+  const o = await office()
+  await o.assign({ ask: '옥상 텃밭 준비물', parts: ['상토', '지지대', '비료'].map(covers => ({ covers, brief: `${covers} 값 찾아줘` })) })
+  const members = o.task.team!.members
+  members[0]!.state = 'working'; members[1]!.state = 'done'; members[2]!.state = 'working'
+  const desk = twoJobHost(o, [o.task], turnTask(o, 't2', '다음 말'))
+  for (const [id, title] of [['m1', '상토'], ['m2', '지지대'], ['m1', '상토']]) expect(facts(await desk.steer({ off: id })).takenOff).toEqual([title])
+  expect(members.map(m => m.state)).toEqual(['released', 'released', 'working'])
+})

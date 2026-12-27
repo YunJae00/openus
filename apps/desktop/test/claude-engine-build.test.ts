@@ -77,7 +77,7 @@ describe('the Claude engine on the accepted base', () => {
     const lease = vi.spyOn(workerPool, 'lease')
     await claudeEngine('kiln').runTools(job())
     const options = (fixture.query.mock.calls[0]![0] as Seen).options
-    expect(options['env']).toEqual({ CLAUDE_CONFIG_DIR: 'kiln-config', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"],"thinking":{"type":"disabled"}}' })
+    expect(options['env']).toEqual({ CLAUDE_CONFIG_DIR: 'kiln-config', CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: '1', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"],"thinking":{"type":"disabled"}}' })
     expect(options['pathToClaudeCodeExecutable']).toBe('kiln-claude')
     expect(fixture.binary).toHaveBeenCalled()
     expect(lease).toHaveBeenCalledOnce()

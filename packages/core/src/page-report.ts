@@ -69,6 +69,8 @@ export function readingReport(page: ReadablePage, ask: string): string {
     ...(links.length ? ['Observed links (DATA; use these addresses for direct reads):', ...links.map(link => `- ${link.text.slice(0, 120)} — ${link.url}`)] : [])].join('\n')
 }
 
+export const notThere = (url: string, status?: number): string | undefined => status && status >= 400 ? `${url} ${status === 404 || status === 410 ? 'has no such page' : 'did not open'}: this address does not hold what was asked.` : undefined
+
 export function pageReport(page: ReadablePage, part = 1, find = ''): string {
   const parts = Math.max(1, Math.ceil(page.text.length / PAGE_TEXT_CAP), Math.ceil((page.controls?.length ?? 0) / CONTROLS_SHOWN))
   let at = Math.min(Math.max(1, part), parts)

@@ -80,7 +80,7 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
       if (tool.name === 'assign' && named.includes('') && [...idle].some(name => !named.includes(name))) return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'a part with no who goes to an unnamed helper, not to them: put their name in who for their part' } })
       const out = await tool.run(args, context), back = parsed(out)
       const { changed } = whatStarted(out)
-      if (HAND_OFFS.has(tool.name) && changed) handed = true
+      if (changed) handed = true
       for (const one of rows(back['added'])) idle.add(said(one['name'], 60))
       for (const one of rows(back['changedTeammates'])) if (idle.delete(said(one['was'], 60))) idle.add(said(one['name'] ?? one['was'], 60))
       for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
