@@ -162,6 +162,7 @@ it('a typed answer takes a parked task over and the parked item is closed', asyn
   await world.chat('역삼점으로 해 줘')
   expect((await listTasks(world.paths)).map(one => [one.id, one.state, one.result])).toEqual([[task.id, 'done', '역삼점으로 잡았어요.']])
   expect(world.sent[1]!.extra?.context).toContain('This message answers your question')
+  expect(world.sent.map(one => one.extra?.answers)).toEqual([undefined, true])
   await vi.waitFor(async () => expect(await queued(world)).toEqual([]))
   const file = JSON.parse(await readFile(inboxFile(world.paths, BOT), 'utf8')) as { items: { id: string; state: string; taskId?: string }[] }
   expect(file.items.map(item => [item.state, item.taskId])).toEqual([['done', task.id], ['done', task.id]])

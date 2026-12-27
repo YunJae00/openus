@@ -24,7 +24,7 @@ const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_
 
 export const ENDS_WORDS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD, 'ask_teammate'])
 export const HAND_OFFS: ReadonlySet<string> = new Set([...ENDS_WORDS, 'ask_peer'])
-export const SAYS: ReadonlySet<string> = new Set(['assign', BUILD, 'ask_teammate', 'ask_peer', 'use_app'])
+export const SAYS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD, 'ask_teammate', 'ask_peer', 'use_app'])
 const SAY_CHARS = 400
 export function saidFirst(tool: string, written: string): string | undefined {
   if (tool === 'team') return /"now"\s*:\s*"[^"\s]/.test(written) ? '' : undefined
@@ -53,10 +53,10 @@ export function whatStarted(fact: string): { started: boolean; changed: boolean 
 export const endsWords = (tool: string, fact: string): boolean => whatStarted(fact)[tool === 'steer' ? 'changed' : 'started']
 export const startedLines = (steps: readonly { tool: string; observation: string }[]): string[] => steps.filter(step => HAND_OFFS.has(step.tool)).map(step => { const { started, changed } = whatStarted(step.observation); return `${step.tool}: ${started ? 'started work' : changed ? 'changed work already handed out' : 'started nothing'}` })
 
-export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; owes(): boolean; unhanded(): boolean; voided(): boolean; newWords(): void; jobAsWas(): boolean } {
+export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; owes(): boolean; unhanded(): boolean; voided(): boolean } {
   const idle = new Set<string>()
   const refused = new Set<string>()
-  let told = false, handed: boolean | undefined, voided = false, jobAsWas = true
+  let told = false, handed: boolean | undefined, voided = false
   const owes = (): boolean => !told && claims && !idle.size && handed === false
   const owed = (): string | undefined => {
     if (told) return undefined
@@ -81,13 +81,12 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
       const out = await tool.run(args, context), back = parsed(out)
       const { changed } = whatStarted(out)
       if (HAND_OFFS.has(tool.name) && changed) handed = true
-      if (changed || tool.name === 'stop' || names(back['removed']).length) jobAsWas = false
       for (const one of rows(back['added'])) idle.add(said(one['name'], 60))
       for (const one of rows(back['changedTeammates'])) if (idle.delete(said(one['was'], 60))) idle.add(said(one['name'] ?? one['was'], 60))
       for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
       return out
     },
-  }, { owed, owes, unhanded: () => idle.size > 0, voided: () => { const now = voided; voided = false; return now }, newWords: () => { jobAsWas = true }, jobAsWas: () => jobAsWas })
+  }, { owed, owes, unhanded: () => idle.size > 0, voided: () => { const now = voided; voided = false; return now } })
 }
 
 const NOT_WORK = 'Not for work asked now: assign adds a new teammate.'

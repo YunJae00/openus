@@ -27,6 +27,8 @@ export function cleanOptions(raw: unknown, most = OPTIONS_MAX): string[] {
   return kept.length >= OPTIONS_MIN ? kept : []
 }
 
+export const awaitsReply = (last?: { role: 'user' | 'assistant'; text: string; options?: string[] }): boolean => last?.role === 'assistant' && (!!last.options?.length || /[?？]\s*$/.test(last.text))
+
 const ASK_HEAD = 'ASK: '
 const OPTIONS_HEAD = 'OPTIONS: '
 

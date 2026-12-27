@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { botTools, continuationPrompt, handBackTool, jobBoard, jobFacts, keepSources, KEPT_UNSAID, landedLine, RESULT_TABLE, sourceLink, resultFacts, searchChatsTool, teamContext, wordsBack, type AgentTool, type DelegatedTask, type HandBack, type TeamMember, type VaultPaths } from 'core'
+import { botTools, continuationPrompt, handBackTool, jobBoard, jobFacts, keepSources, landedLine, RESULT_TABLE, sourceLink, resultFacts, searchChatsTool, teamContext, wordsBack, type AgentTool, type DelegatedTask, type HandBack, type TeamMember, type VaultPaths } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { learningTools } from '../src/main/learning-wiring.js'
@@ -23,7 +23,7 @@ async function vault(): Promise<VaultPaths> {
 }
 
 describe('a job whose parts all ended the same way is one fact, not a table', () => {
-  it.each([2, 5])('%i parts that could open no page: no row, no table sentence, the cause in plain words and the retry fact', count => {
+  it.each([2, 5])('%i parts that could open no page: no row, no table sentence, the cause in plain words and no word about a button', count => {
     const task = job(Array.from({ length: count }, (_, at) => pagesDown(`p${at}`))), input = continuationPrompt(task, 'report')
     expect(input.split('\n').filter(line => line.startsWith('- '))).toEqual([])
     expect(input).not.toContain('Results:')
@@ -31,7 +31,7 @@ describe('a job whose parts all ended the same way is one fact, not a table', ()
     expect(input).not.toMatch(/\btable, a row\b|gets a row/)
     expect(input).toContain('Every part ended the same way: web pages could not be opened: ')
     for (const m of task.team!.members) expect(input).toContain(`${m.role} (${m.title})`)
-    expect(input).toContain("The card of each part has a button that tries it again; the person can press it. Say whose card, never where on the screen.")
+    expect(input).not.toMatch(/button|on the screen/)
     expect(input).not.toMatch(/\btool\b/)
     expect(input).not.toContain('the reading browser did not start')
     expect(resultFacts(task)).toBe(input.split('\n').find(line => line.startsWith('No part is running')))
@@ -44,7 +44,7 @@ describe('a job whose parts all ended the same way is one fact, not a table', ()
     expect(input.split('\n')[0]).toContain(RESULT_TABLE)
     expect(input).toContain('a part that ended without a result gets a row saying so plainly')
     expect(input).not.toContain('ended the same way')
-    expect(input).toContain("The card of mate a (tide a); mate b (tide b) has a button that tries it again")
+    expect(input).not.toMatch(/button|on the screen/)
   })
 
   it('parts still open, a single part and parts already sent again are not that one fact', () => {
@@ -52,7 +52,7 @@ describe('a job whose parts all ended the same way is one fact, not a table', ()
     expect(continuationPrompt(job([pagesDown('a')]), 'report')).toContain('Results:')
     const tried = job([pagesDown('a'), pagesDown('b')].map(m => ({ ...m, attempts: [{ by: m.role, ended: 'error' as const }] })))
     expect(continuationPrompt(tried, 'report')).toContain('Every part ended the same way')
-    expect(continuationPrompt(tried, 'report')).not.toContain('tries it again')
+    expect(continuationPrompt(tried, 'report')).not.toMatch(/button|on the screen/)
   })
 })
 
@@ -136,7 +136,7 @@ describe('keep_in_mind returns what is kept now', () => {
   const keeper = (paths: VaultPaths) => learningTools(paths, 'bot-kiln', () => '').find(tool => tool.name === 'keep_in_mind')!
   it('a second fact of a kind returns both lines, a correction with replaces returns one', async () => {
     const paths = await vault(), tool = keeper(paths)
-    expect(JSON.parse(await tool.run({ kind: 'profile', facts: ['The studio closes on Thursdays'] }, { task: '' }))).toEqual({ kept: ['The studio closes on Thursdays'], unsaid: KEPT_UNSAID })
+    expect(JSON.parse(await tool.run({ kind: 'profile', facts: ['The studio closes on Thursdays'] }, { task: '' }))).toEqual({ kept: ['The studio closes on Thursdays'] })
     await tool.run({ kind: 'how', facts: ['Glaze orders go out by courier'] }, { task: '' })
     expect(JSON.parse(await tool.run({ kind: 'profile', facts: ['The kiln holds forty cups'] }, { task: '' })).kept).toEqual(['The studio closes on Thursdays', 'The kiln holds forty cups'])
     const fixed = JSON.parse(await tool.run({ kind: 'profile', facts: ['The studio closes on Mondays'], replaces: ['The studio closes on Thursdays'] }, { task: '' }))

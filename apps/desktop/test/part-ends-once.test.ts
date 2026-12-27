@@ -324,8 +324,9 @@ it('a part that makes something has no way to wait for the person either: on a t
 })
 
 it('a choice the bot can make is given back to it on the lead\'s menu only: the tool a step with commands holds still asks the person before a file is deleted', async () => {
-  const choice: AgentTool = { ...ask, run: async args => formatAsk(String(args['question']), ['지우기', '두기']) }, words = { question: '오래된 화분 사진을 지울까요?' }
-  expect(await roleMenu([choice], 'lead')[0]!.run(words, { task: '' })).toContain('nothing has started')
+  const choice: AgentTool = { ...ask, run: async args => formatAsk(String(args['question']), ['지우기', '두기']) }, words = { question: '오래된 화분 사진을 지울까요?', why: 'a choice' }, led = roleMenu([choice], 'lead')[0]!
+  expect(JSON.parse(await led.run(words, { task: '' }))).toMatchObject({ asked: false, started: false })
+  expect(await led.run({ ...words, why: 'before a delete, send or buy' }, { task: '' })).toBe(formatAsk(words.question, ['지우기', '두기']))
   expect(await choice.run(words, { task: '' })).toBe(formatAsk(words.question, ['지우기', '두기']))
   const answer = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
   expect(answer).toContain("step('lead', notes, lead, undefined, handed.signal)")

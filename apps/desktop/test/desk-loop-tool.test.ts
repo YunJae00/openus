@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { DESK_LOOK_RULES, DESK_PLAN_SCHEMA, MEMBER_BLOCKED, MODEL_TIER, type AgentTool, type DeskSkills, type Engine, type EngineCwd, type EngineJobInput, type ToolSessionJob } from 'core'
 import { DESK_LOOK_CALLS } from '../src/main/desk-loop.js'
@@ -165,4 +166,9 @@ describe('use_app', () => {
     expect(JSON.parse(await plain.run({ app: 'Canvas', goal: 'Circle the tallest bar' }, { task: 'chart' }))).toMatchObject({ status: 'blocked', reason: 'needs_vision' })
     expect(sessions).toHaveLength(1)
   })
+})
+
+it('a pill message that comes while the bot has asked something goes to the lead, before any app is planned', () => {
+  const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
+  expect(ipc).toContain('const appFirst = request.pill && turn && !turn.answers && !awaitsReply(savedHistory.at(-1)) && !recovery && !peer ?')
 })

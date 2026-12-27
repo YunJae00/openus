@@ -113,8 +113,8 @@ describe('desk plan', () => {
     expect(invalid(plan([act({ do: 'chat' })]))).toBeUndefined()
     expect(plannedSoFar(JSON.stringify(plan([act({ do: 'chat' })])), view)).toEqual([act({ do: 'chat' })])
     expect(DESK_PLAN_PREFIX).toContain('return the one action chat')
-    expect(DESK_PLAN_PREFIX).toContain('When the goal does not itself say what to do in an app on this computer (a yes, a no or a pick answers the chat)')
-    expect(DESK_PLAN_PREFIX).toContain('What the goal leaves open, such as which items to write, you choose.')
+    expect(DESK_PLAN_PREFIX).toContain('When the goal does not itself say what to do in an app on this computer, or is work')
+    expect(DESK_PLAN_PREFIX).toContain('What the goal leaves open, you choose.')
     expect(DESK_PLAN_PREFIX).toMatch(/finding, reading, moving or deleting files or folders, return the one action chat/)
   })
 

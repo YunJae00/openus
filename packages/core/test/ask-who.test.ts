@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseAsk, formatAsk } from '../src/ask.js'
+import { awaitsReply, parseAsk, formatAsk } from '../src/ask.js'
 import { botTools, choosesFirst } from '../src/bot-tools.js'
 import { createBot, readBotTranscript } from '../src/bots.js'
 import { teamTool } from '../src/team-tools.js'
@@ -13,7 +13,8 @@ async function crew(names: string[]) {
   await createBot(paths, { name: '본부' })
   if (names.length) await teamTool(paths, () => {}).run({ add: names.map(name => ({ name, role: '배송 기사' })) }, { task: '' })
   const ask = botTools({ paths, retrieve: async () => [] }).find(tool => tool.name === 'ask_person')!
-  return { paths, ask: (args: Record<string, unknown>) => ask.run(args, { task: '' }), lead: (args: Record<string, unknown>, before: string[] = []) => choosesFirst(ask).run(args, { task: '', steps: before.map(tool => ({ tool, args: {}, observation: '' })) }) }
+  const led = choosesFirst(ask), schema = led.argsSchema as { required: string[]; properties: { why: { enum: string[] } } }
+  return { paths, whys: { required: schema.required, enum: schema.properties.why.enum }, ask: (args: Record<string, unknown>) => ask.run(args, { task: '' }), lead: (args: Record<string, unknown>, before: string[] = []) => led.run(args, { task: '', steps: before.map(tool => ({ tool, args: {}, observation: '' })) }) }
 }
 
 describe('ask_person who', () => {
@@ -22,19 +23,17 @@ describe('ask_person who', () => {
     expect(parseAsk(await ask({ question: '누구한테 맡길까요?', who: true, options: ['아무나', '없는사람'] }))).toEqual({ question: '누구한테 맡길까요?', options: ['한결', '새솔', '보람'] })
   })
 
-  it('in the lead\'s chat a question that names its own answers is given back once, so the bot chooses; asked again, or open, it reaches the person', async () => {
-    const { ask, lead } = await crew(['한결', '새솔'])
+  it('in the lead\'s chat only a question it calls a choice is given back, once, whatever answers it names; every other reason reaches the person at once', async () => {
+    const { ask, lead, whys } = await crew(['한결', '새솔'])
     const choice = { question: '표로 정리할까요, 글로 정리할까요?', options: ['표', '글'] }
-    const back = await lead(choice, ['search_web'])
-    expect(parseAsk(back)).toBeNull()
-    expect(back).toContain('nothing has started')
-    expect(back).toContain('deleted, sent or bought')
+    const back = await lead({ ...choice, why: 'a choice' }, ['search_web'])
+    expect(JSON.parse(back)).toMatchObject({ asked: false, started: false })
     expect(back).not.toMatch(/\p{Script=Hangul}/u)
-    expect(parseAsk(await lead(choice, ['ask_person']))).toEqual(choice)
-    expect(parseAsk(await lead({ question: '받는 분 주소가 어떻게 되나요?' }))).toEqual({ question: '받는 분 주소가 어떻게 되나요?', options: [] })
-    expect(parseAsk(await lead({ question: '받는 분 주소가 어떻게 되나요?', options: ['모름'] }))).toEqual({ question: '받는 분 주소가 어떻게 되나요?', options: [] })
-    expect(parseAsk(await lead({ question: '누구한테 맡길까요?', who: true }))?.options).toHaveLength(2)
+    expect(parseAsk(await lead({ ...choice, why: 'a choice' }, ['ask_person']))).toEqual(choice)
+    for (const why of ['only they know', 'before a delete, send or buy']) expect(parseAsk(await lead({ question: '몇 층에 사세요?', options: ['1층', '2층'], why })), why).toEqual({ question: '몇 층에 사세요?', options: ['1층', '2층'] })
+    expect(parseAsk(await lead({ question: '누구한테 맡길까요?', who: true, why: 'a choice' }))?.options).toHaveLength(2)
     expect(parseAsk(await ask(choice))).toEqual(choice)
+    expect(whys).toEqual({ required: ['question', 'why'], enum: ['only they know', 'before a delete, send or buy', 'a choice'] })
   })
 
   it('asks nothing with fewer than two teammates, and asks with no options past six', async () => {
@@ -44,6 +43,12 @@ describe('ask_person who', () => {
     expect(refused).not.toMatch(/\p{Script=Hangul}/u)
     const seven = await crew(['가온', '나래', '다솜', '라온', '마루', '바다', '사랑'])
     expect(parseAsk(await seven.ask({ question: '누구한테 맡길까요?', who: true }))).toEqual({ question: '누구한테 맡길까요?', options: [] })
+  })
+
+  it('a room waits for a reply when its last row is the bot\'s and asks: answers to press, or a question mark at its end', () => {
+    const bot = (text: string, options?: string[]) => ({ role: 'assistant' as const, text, ...(options ? { options } : {}) })
+    for (const row of [bot('창문을 닫아 둘까요?'), bot('Shall I water them？ '), bot('하나 골라 주세요.', ['상추', '깻잎'])]) expect(awaitsReply(row), row.text).toBe(true)
+    for (const row of [undefined, bot('창문을 닫았어요.'), bot('왜냐고요? 비가 와서요.'), { role: 'user' as const, text: '창문 닫았어?' }]) expect(awaitsReply(row), row?.text).toBe(false)
   })
 
   it('keeps the model\'s own options in an English room as written', () => {

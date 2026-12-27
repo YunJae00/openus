@@ -9,7 +9,7 @@ import { annotateStaleCards, listSkills, relevantSkillCards, readSkillFile, read
 import type { WebCourier } from './web-types.js'
 import type { SignIn } from './bot-page-tools.js'
 import { answersTheQuestion, SEMANTIC_NOISE, SEMANTIC_SURE } from './search-template.js'
-import { cleanOptions, formatAsk, parseAsk, WHO_MAX } from './ask.js'
+import { cleanOptions, formatAsk, WHO_MAX } from './ask.js'
 import { isUntitledBotName } from './untitled-bot.js'
 import { loadBots } from './bots.js'
 import { carriesSecret } from './secrets.js'
@@ -75,11 +75,16 @@ function record(args: Record<string, unknown>, key: string): Record<string, stri
 }
 
 const REMEMBERED = 'You remember:'
-const CHOOSE = 'Not asked, and nothing has started: you named the answers, so take the sensible one and make the call that starts the work now, then say what you chose. Ask again only for what they alone know, or before anything of theirs is deleted, sent or bought.'
-export const choosesFirst = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, context) => {
-  const asked = await tool.run(args, context)
-  return args['who'] !== true && parseAsk(asked)?.options.length && !context.steps?.some(step => step.tool === tool.name) ? CHOOSE : asked
-} })
+const ASK_WHY = ['only they know', 'before a delete, send or buy', 'a choice'] as const
+const CHOOSE = JSON.stringify({ asked: false, started: false, reason: 'a choice is yours: take the sensible answer, start the work and say what you chose' })
+export function choosesFirst(tool: AgentTool): AgentTool {
+  const schema = tool.argsSchema as { properties?: Record<string, unknown>; required?: readonly string[] }
+  return {
+    ...tool,
+    argsSchema: { ...schema, required: [...schema.required ?? [], 'why'], properties: { ...schema.properties, why: { type: 'string', enum: ASK_WHY } } },
+    run: async (args, context) => args['why'] === 'a choice' && args['who'] !== true && !context.steps?.some(step => step.tool === tool.name) ? CHOOSE : tool.run(args, context),
+  }
+}
 
 export function botTools(deps: BotToolDeps): AgentTool[] {
   const tools: AgentTool[] = [
@@ -288,10 +293,10 @@ ${note.body.slice(0, 2_000)}`
     name: 'ask_person', effect: 'act', acts: false,
     facts: true,
     description:
-      'Ask the person something only they can answer; options holds up to four short answers.',
+      'Ask what only they can answer; options: short answers.',
     argsSchema: {
       type: 'object',
-      properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' }, maxItems: 4 }, who: { type: 'boolean', description: 'Which teammate: the team names become the options.' } },
+      properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' }, maxItems: 4 }, who: { type: 'boolean', description: 'Which teammate; names become options.' } },
       required: ['question'],
     },
     async run(args) {

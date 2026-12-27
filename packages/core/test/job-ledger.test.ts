@@ -242,11 +242,10 @@ describe('the facts handed to the result step', () => {
     expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' }), part('b', 'done', { ended: 'error' })]))).not.toContain('ended the same way')
     expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' })]))).not.toContain('ended the same way')
     const again = job([found('a', { told: true }), found('b')])
-    expect(resultFacts(again)).toContain('This takes the place of your earlier result message, which is gone from their screen: write the whole result again, every part, and point to nothing you said before.')
+    expect(resultFacts(again)).toContain('This takes the place of your earlier result message, which is gone from their screen: write the whole result again, every part.')
     expect(readCard(continuationPrompt(again, 'report')).parts.map(one => one.state)).toEqual(['done', 'done'])
     expect(resultFacts(job([found('a'), found('b')]))).not.toContain('This takes the place')
-    expect(resultFacts(again)).toContain('No button that tries a part again is on the screen now.')
-    expect(resultFacts(job([found('a'), found('b')]))).not.toContain('button')
+    for (const task of [again, failed, whole]) expect(resultFacts(task)).not.toMatch(/button|on the screen/)
   })
 
   it('no fact text holds Hangul, and the instruction promises a later result nowhere by itself', () => {

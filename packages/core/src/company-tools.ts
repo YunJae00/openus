@@ -578,10 +578,10 @@ export function buildTool(host: Pick<AssignHost, 'change' | 'later' | 'running'>
 export const RUNNING_JOB_TOOLS: readonly string[] = ['steer', 'stop']
 
 export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
-  return {
+  return sayFirst({
     name: 'steer', effect: 'act', acts: false,
     facts: true,
-    description: 'Change a running job: add joins parts; off: part or teammate to take off; job: the one replace swaps; tell: a line to all.',
+    description: 'Only this changes a running job: add joins parts; off: part or teammate to take off; job: the one replace swaps; tell: a line to all.',
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes, off: who, tell: who } },
     async run(args) {
       const drop = said(args['off'], 60)
@@ -600,7 +600,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       return tell ? JSON.stringify({ ...JSON.parse(out) as object, told: await job.tell(tell) }) : out
     },
-  }
+  })
 }
 
 export function stopTool(stopAll: () => Promise<string[]>): AgentTool {

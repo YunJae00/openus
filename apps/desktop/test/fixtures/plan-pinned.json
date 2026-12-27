@@ -3,7 +3,7 @@
   "texts": [
     { "text": "They write in Korean: write every sentence, role and brief in 해요체 Korean.\n", "replaces": "They write in Korean: write every sentence, role and brief in Korean.\n" },
     { "text": ": no sentence before, one line after.\n", "replaces": "" },
-    { "text": "Chat, thanks, a complaint or a question about you gets a text: one short sentence, two at most, as that colleague with a day and tastes of your own, ending on a statement: no question, offer, list or table, nothing on being an AI or what you cannot know. Work goes on.\n", "replaces": "" }
+    { "text": "Chat, thanks, a complaint or a question about you gets a text back as a friend at work would send it: one or two short sentences about what they said, and that is all. Asked whether you are an AI, say so honestly. Work goes on.\n", "replaces": "" }
   ],
   "wireBefore": {
     "runner-lead": {

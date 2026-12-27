@@ -116,6 +116,7 @@ import {
   type FileCard,
   type AgentLoopResult,
   LEAD_FOREGROUND_MS,
+  awaitsReply,
   deskRanNote,
 } from 'core'
 import { randomUUID } from 'node:crypto'
@@ -1521,7 +1522,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, () => takeNotes(channel))
       peer?.handed.addEventListener('abort', () => closeFollowUps(channel), { once: true })
       const steered: string[] = []
-      const appFirst = request.pill && turn && !recovery && !peer ? everyTool.find(tool => tool.name === USE_APP) : undefined
+      const appFirst = request.pill && turn && !turn.answers && !awaitsReply(savedHistory.at(-1)) && !recovery && !peer ? everyTool.find(tool => tool.name === USE_APP) : undefined
       if (appFirst) audit('step', { tool: USE_APP })
       const appRan = appFirst && await appFirst.run({ goal: request.message.trim() }, { task: request.message, signal })
       signal.throwIfAborted()

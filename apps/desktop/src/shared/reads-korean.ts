@@ -1,6 +1,16 @@
+const NOT_PROSE = /`[^`]*`|\[[^\]]*\]\([^)]*\)|https?:\/\/\S+|"[^"]*"|“[^”]*”|「[^」]*」|『[^』]*』|^[ \t]*(?:[-*|#>]|\d+[.)]).*$/gm
+const PIECE_END = /\n\s*\n|(?<=[.!?])\s+/
+const LATIN_ALONE = 4
+const LATIN_AMONG_KOREAN = 5
+
+function mostlyLatin(piece: string): boolean {
+  const words = piece.split(/[\s,;:]+/), korean = words.filter(word => /[가-힣]/.test(word)).length, latin = words.filter(word => /[A-Za-z]/.test(word) && !/[가-힣]/.test(word)).length
+  return latin > korean && latin >= (korean ? LATIN_AMONG_KOREAN : LATIN_ALONE)
+}
+
 export function readsKorean(text: string): boolean {
-  const prose = text.replace(/`[^`]*`|\[[^\]]*\]\([^)]*\)|https?:\/\/\S+|"[^"]*"|“[^”]*”|「[^」]*」|『[^』]*』/g, ' ')
-  return /[가-힣]/.test(text) && !/(?:[A-Za-z][A-Za-z'’-]*[\s,;:]+){3}[A-Za-z]|(?<![A-Za-z])[A-Z][A-Za-z'’-]*(?:[\s,;:]+[a-z][a-z'’-]*(?![A-Za-z'’-])){2}/.test(prose)
+  const prose = text.replace(NOT_PROSE, ' ')
+  return /[가-힣]/.test(text) && ![prose, ...prose.split(PIECE_END)].some(mostlyLatin)
 }
 
 export function readsIn(text: string, language: string): boolean {

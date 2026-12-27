@@ -1,14 +1,14 @@
 {
   "lead-runner": {
-    "size": 2085,
-    "ceiling": 2085
+    "size": 2066,
+    "ceiling": 2066
   },
   "lead-runner-tools": {
-    "size": 16370,
+    "size": 16414,
     "ceiling": 16715
   },
   "teammate-reads-tools": {
-    "size": 2271,
+    "size": 2226,
     "ceiling": 2271
   },
   "helper-tools": {
@@ -16,15 +16,15 @@
     "ceiling": 2412
   },
   "lead-full": {
-    "size": 2324,
-    "ceiling": 2324
+    "size": 2305,
+    "ceiling": 2305
   },
   "lead-bare": {
-    "size": 1417,
+    "size": 1398,
     "ceiling": 1417
   },
   "lead-lookup": {
-    "size": 1645,
+    "size": 1626,
     "ceiling": 1657
   },
   "teammate": {
@@ -48,15 +48,15 @@
     "ceiling": 295
   },
   "app-lead": {
-    "size": 2387,
-    "ceiling": 2387
+    "size": 2368,
+    "ceiling": 2368
   },
   "app-lead-full": {
-    "size": 2387,
-    "ceiling": 2387
+    "size": 2368,
+    "ceiling": 2368
   },
   "app-merge": {
-    "size": 3780,
+    "size": 3761,
     "ceiling": 5162
   },
   "app-teammate": {

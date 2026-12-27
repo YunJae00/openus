@@ -126,7 +126,7 @@ const FIXED_KEY = /^(sign-in|usage):/
 export interface PeerTurn { at: string; from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; language: string; board: string; window: number; hop: number }
 export interface TurnOutcome { cause?: PartCause; passed?: true; delegated?: true; handBack?: HandBack; firstKey?: string; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
 export interface RoomTurn { id: string; turn?: string; unaddressed?: true }
-export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; forPerson?: true; stored?: true; ask?: string }
+export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; answers?: true; background?: true; forPerson?: true; stored?: true; ask?: string }
 export type AcceptKind = Extract<InboxKind, 'user' | 'scheduled'>
 export interface Accepted { queued: boolean; id?: string; started: Promise<void>; done: Promise<void> }
 type Reason = Parameters<typeof continuationPrompt>[1]
@@ -683,7 +683,7 @@ export function taskRunner(deps: {
       const playbook = whenReady(asked ? Promise.resolve(undefined) : findPlaybook(paths, request.message, deps.meaning).catch((error) => { flog('tasks', error); return undefined }))
       const hint = (): string => { const found = playbook(); return found ? playbookContext(found) : '' }
       const extra: TaskTurn | undefined = asked
-        ? { context: withScheduled(asked, `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}`) }
+        ? { answers: true, context: withScheduled(asked, `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}`) }
         : resumed ? { context: withScheduled(resumed, `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}`) }
         : request.scheduled ? { get context() { return [scheduledTurn(request.context), hint()].filter(Boolean).join('\n\n') } }
         : { get context() { return hint() || undefined } }
