@@ -29,7 +29,7 @@ export interface UseAppInputs {
 export function useAppTool(inputs: UseAppInputs): AgentTool {
   return sayFirst({
     name: USE_APP, acts: false, effect: 'act',
-    description: 'Do a task in a non-Office app on this computer. Returns what it did and what is left.',
+    description: 'Do a task in a non-Office app. Returns what it did and what is left.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['goal'], properties: { app: { type: 'string' }, goal: { type: 'string', maxLength: 600 } } },
     async run(args, context) {
       context.signal?.throwIfAborted()

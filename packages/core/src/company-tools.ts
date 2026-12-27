@@ -294,7 +294,7 @@ const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part
 const helperless = (who: string): string => fold(who) === UNNAMED ? '' : who
 const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
-const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate; a new name makes one. Empty: helper.' }, covers: { type: 'string', description: 'Its label, a few words.' }, brief: { type: 'string', description: 'Leave out unless the ask lacks it.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True to make or change a file or act on a page.' } } } } as const
+const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate; a new name makes one. Empty: helper.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Leave out unless the ask lacks it.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True to make or change a file or act on a page.' } } } } as const
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return sayFirst({
@@ -303,7 +303,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
     description: 'A teammate\'s work is theirs: hand an ask\'s parts to teammates or helpers side by side, faster than you. then hands a part\'s result to another teammate. One merged result comes here.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['ask', 'parts'],
-      properties: { ask: { type: 'string', description: 'The ask card: what was asked, count, period, every constraint, in their words.' }, separate: { type: 'boolean', description: 'True when the ask is not part of the job open here: its own job and result. Else it joins.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part hands over; default first.' } } } },
+      properties: { ask: { type: 'string', description: 'What was asked: count, period, every constraint, in their words.' }, separate: { type: 'boolean', description: 'True: not part of the job open here, its own job and result. Else it joins.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part; default first.' } } } },
     },
     async run(args) {
       const parts = rows(args['parts']).map(partOf).map(briefed)

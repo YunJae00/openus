@@ -58,6 +58,28 @@ test('an in-view message with empty space above it is fully opaque', async () =>
   for (let channel = 0; channel < 3; channel++) expect(Math.abs(first![channel]! - last![channel]!), `top bubble ${first} vs last bubble ${last}`).toBeLessThanOrEqual(3)
 })
 
+test('a message scrolled behind the status line above the input is not drawn where that line is written', async () => {
+  const thread = page.locator('[data-testid="room-view"] .bots-thread')
+  await thread.evaluate(node => { node.scrollTop = node.scrollHeight })
+  await threadAtFoot(thread)
+  const spot = await thread.evaluate(node => {
+    const bubble = [...node.querySelectorAll<HTMLElement>('.bubble-msg.assistant')][3]!
+    node.scrollTop += bubble.getBoundingClientRect().top - node.getBoundingClientRect().bottom + 40
+    const box = node.getBoundingClientRect(), at = bubble.getBoundingClientRect()
+    return { behind: at.top < box.bottom - 30 && at.bottom > box.bottom, x: at.left + 4, left: box.left + 4, bottom: box.bottom, width: innerWidth }
+  })
+  expect(spot.behind).toBe(true)
+  await turnsDrawn(thread)
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  const rows = [28, 17, 12, 7, 2]
+  const drawn = await app.evaluate(async ({ BrowserWindow }, { spot, rows, url }) => {
+    const image = await BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!.webContents.capturePage(), size = image.getSize(), bitmap = image.toBitmap(), scale = size.width / spot.width
+    const color = (x: number, y: number): number[] => { const at = (Math.round(y * scale) * size.width + Math.round(x * scale)) * 4; return [bitmap[at]!, bitmap[at + 1]!, bitmap[at + 2]!] }
+    return rows.map(up => color(spot.x, spot.bottom - up).some((value, at) => Math.abs(value - color(spot.left, spot.bottom - up)[at]!) > 3))
+  }, { spot, rows, url: page.url() })
+  expect(drawn).toEqual([true, false, false, false, false])
+})
+
 test('qa143 S24: with no title pill, scrolled messages are cut off at the thread top and nothing sits over them', async () => {
   const thread = page.locator('[data-testid="room-view"] .bots-thread')
   const edges = await thread.evaluate(node => {

@@ -6,7 +6,7 @@ import { leadTurn } from './lead-turn.js'
 import type { NativeTools, PermissionMode } from './engine/types.js'
 
 export const BUILD = 'build'
-export const BUILD_TOOL = { name: BUILD, description: 'Make or edit a document or file, write or run code, use Office, follow or keep a how-to. Not other apps (use_app), reading, answering or teammates.', argsSchema: { type: 'object', properties: { what: { type: 'string' } }, required: ['what'] } }
+export const BUILD_TOOL = { name: BUILD, description: 'Make or edit a document or file, write or run code, use Office, follow or keep a how-to. Not other apps (use_app), reading or teammates.', argsSchema: { type: 'object', properties: { what: { type: 'string' } }, required: ['what'] } }
 export const PLAN_RULE = 'Plan mode: read and investigate only. Do not run commands, create or change files, or submit anything; reply with a concrete plan of what you would do and what you need from the person.'
 const COLLEAGUE = 'a capable, friendly colleague on this person\'s team, talking with them on a messenger.'
 export interface Self { name?: string; role?: string; brief?: string }

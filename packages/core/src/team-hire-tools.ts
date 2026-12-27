@@ -81,8 +81,8 @@ export function askTeammateTool(names: readonly string[], host: { ask(who: strin
   return sayFirst({
     name: 'ask_teammate', effect: 'act', acts: false,
     facts: true,
-    description: 'Ask a teammate you may address, by the name on the list.',
-    argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', enum: [...names] }, question: { type: 'string', description: 'What you need from them, with what they need to answer.' } } },
+    description: 'Ask a teammate on the list.',
+    argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', enum: [...names] }, question: { type: 'string', description: 'What you need, with what they need to answer.' } } },
     async run(args, context) {
       const who = String(args['who'] ?? '').trim(), question = String(args['question'] ?? '').trim()
       if (!who || !question) return JSON.stringify({ delivered: false, reason: 'who and question are required' })

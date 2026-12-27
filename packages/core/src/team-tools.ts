@@ -36,7 +36,7 @@ export function sayFirst(tool: AgentTool): AgentTool {
   const plain = (args: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'say'))
   return {
     ...tool,
-    argsSchema: { ...schema, required: ['say', ...schema.required ?? []], properties: { say: { type: 'string' }, ...schema.properties } },
+    argsSchema: { ...schema, required: ['say', ...schema.required ?? []], properties: { say: { type: 'string', description: 'What you do now.' }, ...schema.properties } },
     run: (args, context) => tool.run(plain(args), context),
     ...(tool.runRich ? { runRich: (args, context) => tool.runRich!(plain(args), context) } : {}),
   }
@@ -51,10 +51,10 @@ export function whatStarted(fact: string): { started: boolean; changed: boolean 
 export const endsWords = (tool: string, fact: string): boolean => whatStarted(fact)[tool === 'steer' ? 'changed' : 'started']
 export const startedLines = (steps: readonly { tool: string; observation: string }[]): string[] => steps.filter(step => HAND_OFFS.has(step.tool)).map(step => { const { started, changed } = whatStarted(step.observation); return `${step.tool}: ${started ? 'started work' : changed ? 'changed work already handed out' : 'started nothing'}` })
 
-export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; owes(): boolean; unhanded(): boolean; voided(): boolean } {
+export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; owes(): boolean; unhanded(): boolean; voided(): boolean; newWords(): void; jobAsWas(): boolean } {
   const idle = new Set<string>()
   const refused = new Set<string>()
-  let told = false, handed: boolean | undefined, voided = false
+  let told = false, handed: boolean | undefined, voided = false, jobAsWas = true
   const owes = (): boolean => !told && claims && !idle.size && handed === false
   const owed = (): string | undefined => {
     if (told) return undefined
@@ -66,7 +66,7 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
     told = true
     return JSON.stringify({ unfinished: { added: [...idle], reason: 'they hold no part. A role is not work: only when the person asked for work to be done now, hand each their part over and say so in one line. Otherwise write nothing; your answer stands' } })
   }
-  return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && !HAND_OFFS.has(tool.name) && !OWN_WORK.has(tool.name) ? tool : {
+  return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && tool.name !== 'stop' && !HAND_OFFS.has(tool.name) && !OWN_WORK.has(tool.name) ? tool : {
     ...tool,
     async run(args, context) {
       if (HAND_OFFS.has(tool.name)) handed ||= false
@@ -77,13 +77,15 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
       const named = rows(args['parts']).map(part => said(part['who'], 60))
       if (tool.name === 'assign' && named.includes('') && [...idle].some(name => !named.includes(name))) return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'a part with no who goes to an unnamed helper, not to them: put their name in who for their part' } })
       const out = await tool.run(args, context), back = parsed(out)
-      if (HAND_OFFS.has(tool.name) && whatStarted(out).changed) handed = true
+      const { changed } = whatStarted(out)
+      if (HAND_OFFS.has(tool.name) && changed) handed = true
+      if (changed || tool.name === 'stop' || names(back['removed']).length) jobAsWas = false
       for (const one of rows(back['added'])) idle.add(said(one['name'], 60))
       for (const one of rows(back['changedTeammates'])) if (idle.delete(said(one['was'], 60))) idle.add(said(one['name'] ?? one['was'], 60))
       for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
       return out
     },
-  }, { owed, owes, unhanded: () => idle.size > 0, voided: () => { const now = voided; voided = false; return now } })
+  }, { owed, owes, unhanded: () => idle.size > 0, voided: () => { const now = voided; voided = false; return now }, newWords: () => { jobAsWas = true }, jobAsWas: () => jobAsWas })
 }
 
 const NOT_WORK = 'Not for work asked now: assign adds a new teammate.'

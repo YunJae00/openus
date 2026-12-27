@@ -54,7 +54,7 @@ test('a delegation shows one first line in the asking room and the teammate on t
 
 test('another question asked while the work is out is answered at once, and no row above it moves', async () => {
   const world = await peerWorld('e2e-flow-aside', ['Marketer', 'Codebase'], {
-    Marketer: [lead({ say: SENT }), [{ say: '창고 열쇠는 경비실에 맡겨 뒀어요.' }], [{ say: RESULT }]],
+    Marketer: [lead({ say: SENT }), [{ say: '창고 열쇠는 경비실에 맡겨 뒀어요.' }], [], [{ say: RESULT }]],
     Codebase: [part(9000)],
   })
   app = await world.launch()

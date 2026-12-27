@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, endsWords, ENDS_WORDS, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, openJobOf, endsWords, ENDS_WORDS, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -155,6 +155,7 @@ export function worldTools(world: World, message: string, signal?: AbortSignal, 
   return menuFor(world, placeOfWorld(world).channel, message, signal, native)
 }
 
+const jobAsIs = (message: string): string => JSON.stringify({ unfinished: { message: message.slice(0, 400), changed: [], reason: 'you only wrote words: no call changed the job handed out in this chat, so every part is still being worked on and will be in the result. If this message takes a part off, adds or swaps one, or sets a condition for the job, that is not done yet: make the call that does it now. A question, a complaint or thanks changes nothing: then write nothing; your answer stands' } })
 const UNASKED_CHANGE = JSON.stringify({ changed: false, reason: 'The person has said nothing new in this step, so the job runs on as it stands.' })
 const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? trace.first.text : undefined
 const replyRow = (trace: AnswerTrace, result?: boolean, by?: Speaker, options?: string[]): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}), ...(by ? { by } : {}), ...(options?.length ? { options } : {}) })
@@ -206,7 +207,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const unheard = !!internal || !!teammate || !!resultRow || !!room && isGroupRoom(room.id)
   const sayFirst = (words: unknown): void => {
     const text = typeof words === 'string' ? words.trim() : ''
-    if (unheard || !text || opened && !replying || out || opening && !opening.quiet || !readsIn(text, language)) return
+    if (unheard || standing || !text || opened && !replying || out || opening && !opening.quiet || !readsIn(text, language)) return
     if (!opened) {
       if (!firstRow) world.history.push(firstRow = { role: 'assistant', text: '', progress: true, ...(by ? { by } : {}) })
       trace.first = { text, ms: ms() }
@@ -220,7 +221,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const handedOff = (): boolean => first !== undefined && (!heard.length || !replying) && delegations > 0
   const handing: Promise<void>[] = []
   const heard: string[] = []
-  let before = false
+  let before = false, standing = false, jobOpen = false, jobAsked = false, unmet = [message]
   const partsOut = async (): Promise<boolean> => { await Promise.all(handing); return delegations > 0 && !heard.length }
   const withOthers = (tool: AgentTool): boolean => !teammate && WEB_READS.has(tool.name)
   const kept = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, ctx) => {
@@ -228,21 +229,37 @@ export async function answer(world: World, message: string, options: AnswerOptio
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
     const fact = tool.run(args, ctx)
-    if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; if (opening?.quiet && !unheard) { opening.quiet = false; openWith() } }, () => undefined))
+    if (!standing && (ENDS_WORDS.has(tool.name) || tool.name === 'team')) handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; if (opening?.quiet && !unheard) { opening.quiet = false; openWith() } }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
-  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim() } return words })
+  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); unmet = jobAsked && handOver.jobAsWas() ? [...unmet, ...words] : words; handOver.newWords(); jobAsked ||= jobOpen || delegations > 0; if (standing) { standing = false; reset() } } return words })
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
   const handOver = handOverFirst(!teammate)
   let rewrites = 0, rewriting = false, rewrote = false
   const owed = (): string | undefined => {
-    rewriting = false
-    const fact = handOver.owed(), text = streamed.trim()
-    if (fact || teammate || loop.role && loop.role !== 'lead' || out || handedOff() || rewrites >= REWRITES || !text || readsIn(text, language)) return fact
-    rewrites++
-    rewriting = rewrote = true
-    return JSON.stringify({ unfinished: { reason: `your reply is not written in ${language}, the language of this room, so it is not shown. Write all of it again in ${language}; it takes the place of what you wrote` } })
+    const text = streamed.trim(), reads = readsIn(text, language)
+    rewriting = !handOver.owes() && !handOver.unhanded() && !teammate && (!loop.role || loop.role === 'lead') && !out && !handedOff() && rewrites < REWRITES && !!text && !reads
+    if (rewriting) {
+      rewrites++
+      rewrote = true
+      return JSON.stringify({ unfinished: { reason: `your reply is not written in ${language}, the language of this room, so the person never saw it. Write the reply itself in ${language}, with no word about this note or an earlier reply; it is the only reply they see` } })
+    }
+    if (!jobAsked || !handOver.jobAsWas() || handOver.unhanded()) return handOver.owed()
+    jobAsked = false
+    standing = true
+    if (text && reads && !opening && !handedOff() && !handOver.owes()) { letOut(streamed.slice(sent)); sent = streamed.length; out = true }
+    return jobAsIs(unmet.join('\n'))
+  }
+  const reset = (tool?: string): void => {
+    const text = (out ? streamed.slice(0, sent) : streamed).trim()
+    const reads = readsIn(text, language), again = tool === undefined && (handOver.voided() || rewrote)
+    if (text && !said && !reads && !out) unread = true
+    if (out || text && reads && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out && before }
+    const settles = !out && tool !== undefined && SETTLES_AT_ONCE.has(tool)
+    if (opening && settles) opening.quiet = true
+    if (opening && !settles && (out || tool !== undefined || !text)) openWith()
+    said = text || said; streamed = ''; out = false; sent = 0; flowing = false; stuck = false; before = false; if (trace.first) firstDone = !again || first !== undefined; rewrote = false; onReset?.(tool)
   }
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
     const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
@@ -260,10 +277,11 @@ export async function answer(world: World, message: string, options: AnswerOptio
       ...(ended ? { signal: ended } : {}),
       ...(steer ? { takeSteer: steer, ...(steered ? { steered } : {}) } : {}),
       owed,
-      unhanded: wrote => { if (!rewriting) return handOver.unhanded(); rewrote = wrote; return !wrote },
+      unhanded: wrote => { if (standing) { standing = false; return true } if (!rewriting) return handOver.unhanded(); rewrote = wrote; return !wrote },
       context: notes,
       onStep: line => { trace.steps.push({ line, ms: ms() }); onStep?.(line) },
       onToken: text => {
+        if (standing) return
         streamed += text
         const shown = streamed.trim()
         if (shown && !firstDone) {
@@ -275,22 +293,15 @@ export async function answer(world: World, message: string, options: AnswerOptio
         if (out || (opened ? PAST_LINE.test(shown) : pastOpening(shown)) && !storing && !(opening && !opening.quiet) && !handOver.owes()) flow()
       },
       onSay: sayFirst,
-      onReset: tool => {
-        const text = (out ? streamed.slice(0, sent) : streamed).trim()
-        const reads = readsIn(text, language), again = tool === undefined && (handOver.voided() || rewrote)
-        if (text && !said && !reads && !out) unread = true
-        if (out || text && reads && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out && before }
-        const settles = !out && tool !== undefined && SETTLES_AT_ONCE.has(tool)
-        if (opening && settles) opening.quiet = true
-        if (opening && !settles && (out || tool !== undefined || !text)) openWith()
-        said = text || said; streamed = ''; out = false; sent = 0; flowing = false; stuck = false; before = false; if (trace.first) firstDone = !again || first !== undefined; rewrote = false; onReset?.(tool)
-      },
+      onReset: tool => { if (!standing) reset(tool) },
     })
   }
   try {
     memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
     const jobs = await listTasks(paths)
     if (waits && !resultRow && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
+    jobOpen = !resultRow && !teammate && (!loop.role || loop.role === 'lead') && !!openJobOf(jobs, room?.id ?? botId)
+    jobAsked = jobOpen && !internal && !scheduled
     const bots = await loadBots(paths)
     const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
     const peers = internal || !everyTool.some(tool => tool.name === 'ask_peer') ? [] : mentions(message, peerRoster((await readFriends(paths)).friends, bots))

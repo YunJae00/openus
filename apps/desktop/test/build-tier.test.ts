@@ -60,7 +60,7 @@ it('no tool on the computer is out of the lead\'s reach: reading ones are on its
     expect(acting.length, engineId).toBeGreaterThan(0)
     expect(lead, engineId).toContain('build')
     expect(lead, engineId).toContain('use_app')
-    expect(full.find(tool => tool.name === 'use_app')!.description, engineId).toContain('non-Office app on this computer')
+    expect(full.find(tool => tool.name === 'use_app')!.description, engineId).toContain('Do a task in a non-Office app.')
     for (const name of acting.filter(name => !APP_ACTS.includes(name))) {
       const kind = Object.entries(BUILD_CLASSES).find(([, members]) => members.includes(name))?.[0]
       expect(kind, `${engineId}: ${name} has no kind in build's description`).toBeDefined()

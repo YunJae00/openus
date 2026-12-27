@@ -77,7 +77,7 @@ describe('a lead step while its teammates are at work', () => {
     await answer(world, '빵은 몇 시에 다 구워져?', { tools, native })
     await setTeam('done')
     await answer(world, continuationPrompt(await current(), 'report'), { internal: true, waits: true, tools, native })
-    expect(seen).toHaveLength(6)
+    expect(seen).toHaveLength(7)
     expect(seen[0]).toEqual({ tools: ['steer', 'stop'], native: false })
     for (const whole of seen.slice(1)) expect(whole).toEqual({ tools: ['assign', 'build', 'collect_results', 'open_page', 'search_chats', 'search_web', 'steer', 'stop'], native: false })
     expect(world.history.filter(one => one.result)).toEqual([])
@@ -364,7 +364,7 @@ describe('jobs reached through the answer path', () => {
     const seen: Record<'aside' | 'result', string> = { aside: '', result: '' }
     const engine = fakeEngine(async (job, call) => {
       if (job.tools.some(tool => tool.name === 'hand_back')) { await new Promise(resolve => setTimeout(resolve, 350)); return '' }
-      if (job.prompt.includes('봉지')) { seen.aside = job.prompt; return '열두 개예요.' }
+      if (job.prompt.includes('봉지')) { seen.aside ||= job.prompt; return '열두 개예요.' }
       if (job.prompt.includes(HANDED_BACK.slice(0, 50))) { seen.result = job.prompt; return '민수가 이번엔 결과 없이 끝냈어요.' }
       await call('assign', { ask: '이번 주 환율 흐름', parts: [{ who: '민수', brief: '이번 주 환율 흐름 알아보기', make: true }] })
       return '민수한테 맡겼어요.'
@@ -490,6 +490,7 @@ describe('jobs reached through the answer path', () => {
   it('records a lead-answered mid-work aside as its own turn before the report', async () => {
     let reportHistory = ''
     const engine = fakeEngine(async (job, call) => {
+      if (job.prompt.startsWith('{"unfinished"')) return ''
       if (job.tools.some(tool => tool.name === 'hand_back')) { await new Promise(resolve => setTimeout(resolve, 300)); return '토요일 아홉 시예요. http://example.org/garden' }
       if (job.prompt.includes(HANDED_BACK.slice(0, 50))) { reportHistory = job.opening ?? ''; return '토요일 아홉 시예요.' }
       const steered = new Promise<void>(heard => job.onSteerable?.(async () => { job.onToken?.('열두 달이에요.'); heard(); return true }))
@@ -557,6 +558,7 @@ describe('jobs reached through the answer path', () => {
   it('includes a timed scope change in the later result step history', async () => {
     let reportHistory = ''
     const engine = fakeEngine(async (job, call) => {
+      if (job.prompt.startsWith('{"unfinished"')) return ''
       if (job.tools.some(tool => tool.name === 'hand_back')) return '복숭아는 금요일에 익어요. http://example.org/peach'
       if (job.prompt.includes(HANDED_BACK.slice(0, 50))) { reportHistory = job.opening ?? ''; return '복숭아는 금요일에 익어요.' }
       const steered = new Promise<void>(heard => job.onSteerable?.(async () => { heard(); return true }))

@@ -585,6 +585,7 @@ const ORDER: Turns = {
   다온: [
     [{ say: '창고 볼게요.' }, assign({ who: '은솔', brief: '창고 열쇠 위치 찾기' }), { wait: 9000 }, { say: '창고 문은 열려 있어요.' }],
     [{ say: '우산은 현관에 있어요.' }],
+    [],
     [{ say: '은솔이 열쇠를 찾아왔어요.' }],
     [{ say: '택배 볼게요.' }, handBack('택배는 내일 와요.')],
     [{ say: '화분에 물 줄 시간이에요.' }],
@@ -624,8 +625,8 @@ test('13r. the same order holds when the app restarts in the middle', async () =
   let app = await w.start()
   await queueAll(app, w)
   await stopApp(app)
-  const [, umbrella, , parcel, plants] = ORDER['다온']!
-  app = await w.start({ 다온: [[{ say: '창고 문은 열려 있어요. 열쇠는 신발장 위에 있대요.' }], umbrella!, parcel!, plants!], 하람: [[{ say: '다온이 알려줬어요.' }], [{ say: '다온이 알려줬어요.' }]] })
+  const [, umbrella, , , parcel, plants] = ORDER['다온']!
+  app = await w.start({ 다온: [[{ say: '창고 문은 열려 있어요. 열쇠는 신발장 위에 있대요.' }], [], umbrella!, parcel!, plants!], 하람: [[{ say: '다온이 알려줬어요.' }], [{ say: '다온이 알려줬어요.' }]] })
   await listWindow(app)
   await expect.poll(async () => inOrder(at(await room(w.paths, w.bots['다온']!), '창고 문은 열려 있어요. 열쇠는 신발장 위에 있대요.', '우산은 현관에 있어요.', '화분에 물 줄 시간이에요.')), { timeout: 120_000 }).toBe(true)
   const handed = await handedAt(w.paths, w.bots['하람']!)
