@@ -8,6 +8,7 @@ import { liveJobs, stopper } from './turn-stop.js'
 import { watchDeskHud } from './desk-hud.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
 import { answering, notePartStep, onPartStep, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
+import { laneWorks } from './work-pulse.js'
 import type { EngineStatusDto, FriendSheetDto, RoomLineDto } from '../shared/types.js'
 import { synchronizeFilingProbe } from './vault.js'
 import { roomTalk, withContext } from './room-talk.js'
@@ -1282,6 +1283,7 @@ export function registerIpc(ctx: VaultContext): Voice {
     if (!requestReceived.has(request)) requestReceived.set(request, new Date().toISOString())
     chatAborts.add(entry)
     answering.add(entry.channel)
+    const workEnds = laneWorks(entry.channel)
     openFollowUps(entry.channel)
     turnGoals.set(entry.channel, request.message)
     if (request.turn) turnIds.set(entry.channel, request.turn)
@@ -1302,6 +1304,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       chatAborts.delete(entry)
       ended()
       answering.delete(entry.channel)
+      workEnds()
       closeFollowUps(entry.channel)
       turnGoals.delete(entry.channel); workSoFar.delete(entry.channel)
       void team.turnEnded(entry.channel).catch(error => flog('team', error))

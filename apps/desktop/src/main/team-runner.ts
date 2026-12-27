@@ -6,6 +6,7 @@ import { asBackground, asPersonJob, inCallerSlot, workerPool } from './worker-po
 import { flog } from './flog.js'
 import { askedIn, isKorean } from './task-closing.js'
 import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
+import { laneWaits, laneWorks } from './work-pulse.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, leaveNote, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
 import { assignTool, buildTool, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
@@ -143,6 +144,7 @@ export function teamRunner(deps: {
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
     const entry: Live = { control, channel: leadChannel }
     live.set(key, entry)
+    const workEnds = laneWorks(lane)
     if (!control.signal.aborted) openFollowUps(lane)
     control.signal.addEventListener('abort', () => closeFollowUps(lane), { once: true })
     let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = '', over = false, words = ''
@@ -289,6 +291,7 @@ export function teamRunner(deps: {
       endPartStep(key)
       signal?.removeEventListener('abort', stop)
       live.delete(key)
+      workEnds()
       const cards = partCards.get(key)
       partCards.delete(key)
       await cards?.end()
@@ -619,7 +622,8 @@ export function teamRunner(deps: {
         if (!task || TERMINAL.includes(task.state) || channelOf(task) !== leadChannel || !part || !deps.partCards) return 'cancel'
         const cards = partCards.get(key) ?? partCards.set(key, deps.partCards({ botId: task.botId, goal: task.goal, scheduled: !!(task.scheduled || task.from), room: task.room })).get(key)!
         const prefix = `${partName(part)}: `
-        return cards.ask(own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)({ ...what, words: `${prefix}${what.words}` })
+        const waitEnds = laneWaits(channel)
+        return cards.ask(own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)({ ...what, words: `${prefix}${what.words}` }).finally(waitEnds)
       }) as Ask
     },
     reportTo(tell: (channel: string, taskId: string) => void | Promise<void>): void { report = tell },

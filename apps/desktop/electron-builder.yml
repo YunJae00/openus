@@ -18,6 +18,8 @@ files:
   - package.json
   - "!node_modules/@anthropic-ai/claude-agent-sdk*/**"
 extraResources:
+  - from: build/tray
+    to: tray
   - from: ../../THIRD_PARTY_NOTICES.md
     to: THIRD_PARTY_NOTICES.md
   - from: bundle

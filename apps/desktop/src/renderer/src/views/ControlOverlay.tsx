@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DeskHudDto, DesktopControlStatusDto } from '../../../shared/desktop.js'
 import { api } from '../api.js'
-import { BotMark } from '../components/Avatar.js'
+import { BrandMark } from '../components/BrandMark.js'
 import { uiLanguage } from '../i18n.js'
 import { appGateTitle, threadT } from '../lib/threadLang.js'
 
@@ -72,7 +72,7 @@ export function ControlOverlay() {
       {companion && (
         <div className="control-overlay-cursor" data-awake={awake ? 'true' : 'false'}>
           <span className="control-overlay-mark" style={place(pointer)}>
-            <span key={presses} data-pressed={presses > 0 ? 'true' : undefined}><BotMark size={22} /></span>
+            <span key={presses} data-pressed={presses > 0 ? 'true' : undefined}><BrandMark size={22} active /></span>
           </span>
         </div>
       )}
@@ -93,7 +93,7 @@ export function HudBubble({ hud, point, box, view, busy = false, decide, hover }
   const spot = hudSpot(point, box, view)
   return (
     <div className="desk-hud" data-testid="desk-hud" data-kind={hud.kind} style={{ transform: `translate(${spot.x}px, ${spot.y}px)` }} onMouseEnter={() => hover?.(true)} onMouseLeave={() => hover?.(false)}>
-      <span className="desk-hud-mark"><BotMark size={16} /></span>
+      <span className="desk-hud-mark"><BrandMark size={16} /></span>
       <span className="desk-hud-text">{text}</span>
       {hud.card && (
         <span className="desk-hud-actions">

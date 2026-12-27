@@ -38,6 +38,7 @@ import { startSessionWatch, stopSessionWatch } from './session-watch.js'
 import { registerTeamIpc, startAutoSync } from './team.js'
 import { createTray, type TrayHandle } from './tray.js'
 import { trayNoteOnce } from './tray-note.js'
+import { onWorking } from './work-pulse.js'
 import { appMenu } from './app-menu.js'
 import { checkForUpdatesNow, installUpdateNow, startUpdater, updateStateNow } from './updater.js'
 import { configuredVaultRoot, openVaultContext, resolveEngines, saveVaultRoot, type VaultContext } from './vault.js'
@@ -350,6 +351,7 @@ async function startResidency(ctx: VaultContext): Promise<void> {
         },
       }, await uiLang().then(lang => (key, vars) => tIn(lang, key, vars)))
       if (updateReadyVersion !== null) tray.setUpdateReady(updateReadyVersion)
+      onWorking(tray.setWorking)
     } catch (err) {
       console.error('tray unavailable:', err)
     }
@@ -644,6 +646,7 @@ app.on('before-quit', (event) => {
 
 app.on('will-quit', () => {
   markQuit('will-quit')
+  tray?.close()
   void closeAgentBrowser({ force: true })
   markQuit('agent browser')
   closeClaudeSessions()

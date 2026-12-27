@@ -23,7 +23,7 @@ No Openus account. No Openus subscription.
 - **Two AI vendors.** Every model call runs on Claude (official Anthropic runtime) or ChatGPT (Codex runtime), whichever you signed in with.
 - **Korean and English.** The interface follows the system language: English on an English system, Korean otherwise. Settings holds only theme, shortcuts, AI sign-in, reset and version/update.
 
-The app, installer and tray icon are the app's own blob mark: a violet drop with two white eyes.
+The app, installer and tray icon are one flat mark: a white open ring with a dot in its gap, on a charcoal square. The dot goes round in the menu bar or tray while a bot works. Every icon file is drawn from `apps/desktop/build/icon.svg` by `node apps/desktop/scripts/gen-icon.mjs`.
 
 ## Install
 

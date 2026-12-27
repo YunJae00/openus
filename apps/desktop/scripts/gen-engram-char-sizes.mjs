@@ -78,29 +78,3 @@ export function encodePng(px, rgba) {
   for (let y = 0; y < px; y++) rgba.copy(raw, y * (px * 4 + 1) + 1, y * px * 4, (y + 1) * px * 4)
   return Buffer.concat([SIG, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))])
 }
-
-export function resample(img, px) {
-  const n = img.width
-  const out = Buffer.alloc(px * px * 4)
-  const k = n / px
-  for (let oy = 0; oy < px; oy++) {
-    const y0 = oy * k, y1 = y0 + k
-    for (let ox = 0; ox < px; ox++) {
-      const x0 = ox * k, x1 = x0 + k
-      let r = 0, g = 0, b = 0, a = 0, w = 0
-      for (let y = Math.floor(y0); y < Math.ceil(y1); y++) {
-        const wy = Math.min(y + 1, y1) - Math.max(y, y0)
-        for (let x = Math.floor(x0); x < Math.ceil(x1); x++) {
-          const wt = wy * (Math.min(x + 1, x1) - Math.max(x, x0))
-          const i = (y * n + x) * 4
-          const al = img.data[i + 3] * wt
-          r += img.data[i] * al; g += img.data[i + 1] * al; b += img.data[i + 2] * al; a += al; w += wt
-        }
-      }
-      const o = (oy * px + ox) * 4
-      if (a > 0) { out[o] = Math.round(r / a); out[o + 1] = Math.round(g / a); out[o + 2] = Math.round(b / a) }
-      out[o + 3] = Math.round(a / w)
-    }
-  }
-  return { width: px, height: px, data: out }
-}

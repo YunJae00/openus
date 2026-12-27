@@ -7,7 +7,7 @@ const ALLOWED = {
   rect: ['id', 'x', 'y', 'width', 'height', 'rx', 'fill', 'fill-opacity', 'transform'],
   circle: ['cx', 'cy', 'r', 'fill', 'fill-opacity'],
   polygon: ['points', 'fill', 'fill-opacity'],
-  path: ['d', 'fill', 'fill-opacity'],
+  path: ['id', 'd', 'fill', 'fill-opacity'],
 }
 
 const SEGMENTS = 24
@@ -117,8 +117,8 @@ function parse(svgText) {
     if (!found || found.stops.length < 2) throw new Error(`svg-raster: unknown gradient ${shape.paint}`)
     shape.paint = found
   }
-  const body = shapes.find((shape) => shape.id === 'body' && shape.w !== undefined && !shape.turn)
-  if (!body || shapes[0] !== body) throw new Error('svg-raster: the first shape must be <rect id="body">')
+  const body = shapes.find((shape) => shape.id === 'body' && !shape.turn)
+  if (!body || shapes[0] !== body) throw new Error('svg-raster: the first shape must have id="body"')
   return { size, shapes }
 }
 
@@ -126,10 +126,15 @@ function inside(shape, x, y) {
   if (shape.points) {
     const p = shape.points, [x0, x1, y0, y1] = shape.box
     if (x < x0 || x > x1 || y < y0 || y > y1) return false
-    let odd = false
-    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-      if ((p[i + 1] > y) !== (p[j + 1] > y) && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) odd = !odd
+    if (shape.row !== y) {
+      shape.row = y
+      shape.crossings = []
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+        if ((p[i + 1] > y) !== (p[j + 1] > y)) shape.crossings.push(((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i])
+      }
     }
+    let odd = false
+    for (const cross of shape.crossings) if (x < cross) odd = !odd
     return odd
   }
   if (shape.r !== undefined) return (x - shape.cx) ** 2 + (y - shape.cy) ** 2 <= shape.r * shape.r
@@ -162,11 +167,12 @@ function paintAt(paint, x, y) {
   for (let c = 0; c < 4; c++) rgba[c] = a[c + 1] + (b[c + 1] - a[c + 1]) * f
 }
 
-export function rasterize(svgText, px = 1024, ss = 2) {
+export function rasterize(svgText, px = 1024, ss = 2, { turn = 0, zoom = 1 } = {}) {
   const { size, shapes } = parse(svgText)
   const body = shapes[0]
   const data = Buffer.alloc(px * px * 4)
-  const step = size / (px * ss)
+  const step = size / (px * ss), mid = size / 2
+  const cos = Math.cos((turn * Math.PI) / 180) / zoom, sin = Math.sin((turn * Math.PI) / 180) / zoom
   for (let oy = 0; oy < px; oy++) {
     for (let ox = 0; ox < px; ox++) {
       let r = 0, g = 0, b = 0, n = 0
@@ -174,10 +180,12 @@ export function rasterize(svgText, px = 1024, ss = 2) {
         for (let sx = 0; sx < ss; sx++) {
           const x = (ox * ss + sx + 0.5) * step, y = (oy * ss + sy + 0.5) * step
           if (!inside(body, x, y)) continue
+          const mx = mid + (x - mid) * cos + (y - mid) * sin, my = mid + (y - mid) * cos - (x - mid) * sin
           let cr = 0, cg = 0, cb = 0
           for (const shape of shapes) {
-            if (!inside(shape, x, y)) continue
-            paintAt(shape.paint, x, y)
+            const atX = shape === body ? x : mx, atY = shape === body ? y : my
+            if (!inside(shape, atX, atY)) continue
+            paintAt(shape.paint, atX, atY)
             const a = rgba[3] * shape.opacity
             cr += (rgba[0] - cr) * a; cg += (rgba[1] - cg) * a; cb += (rgba[2] - cb) * a
           }

@@ -7,7 +7,7 @@ import { agentMirror } from '../lib/agentMirrorLive.js'
 import { useWebPane, webPane } from '../lib/webPane.js'
 import { useTakenLanes } from '../lib/screenLanes.js'
 import { usePageShown } from './usePreviewFrames.js'
-import { BotMark } from './Avatar.js'
+import { BrandMark } from './BrandMark.js'
 import { MirrorSurface } from './MirrorSurface.js'
 import { NativeSurface } from './NativeSurface.js'
 import { useNativeBrowser } from '../lib/nativeSurfaces.js'
@@ -195,7 +195,7 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
           {loading && <div className="web-pane-loading" data-testid="web-pane-loading" role="progressbar" aria-label={t('web.opening')} />}
         </div>
         <div className="web-work-status" data-testid="web-work-status" data-held={yours || undefined} role="status" aria-live="polite" aria-hidden={!strip}>
-          <div><BotMark size={15} /><strong>{t(yours ? 'live.yours' : 'live.working')}</strong><span>{t(yours ? 'live.yoursHint' : 'live.takeOverHint')}</span>
+          <div><BrandMark size={15} active={strip && !yours} /><strong>{t(yours ? 'live.yours' : 'live.working')}</strong><span>{t(yours ? 'live.yoursHint' : 'live.takeOverHint')}</span>
             {strip && <button className="web-hold" data-testid={yours ? 'web-hand-back' : 'web-take-over'} onClick={() => void api.agentHold(channel, !yours).catch(() => {})}>{t(yours ? 'live.handBack' : 'live.takeOver')}</button>}</div>
         </div>
         <div className="web-pane-stage" ref={stage} data-loading={loading || undefined}>

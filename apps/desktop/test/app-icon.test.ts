@@ -3,23 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'n
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
-import { expect, it, vi } from 'vitest'
-
-const bitmaps = vi.hoisted(() => [] as { buffer: Buffer; width: number; height: number; scaleFactor?: number }[])
-vi.mock('electron', () => ({
-  Menu: { buildFromTemplate: vi.fn() },
-  Tray: class { setToolTip = vi.fn(); setContextMenu = vi.fn(); on = vi.fn() },
-  nativeImage: {
-    createFromBitmap(buffer: Buffer, dimensions: { width: number; height: number }) {
-      bitmaps.push({ buffer, ...dimensions })
-      return {
-        addRepresentation(image: (typeof bitmaps)[number]) { bitmaps.push(image) },
-        setTemplateImage: vi.fn(),
-      }
-    },
-  },
-}))
-import { createTray } from '../src/main/tray.js'
+import { expect, it } from 'vitest'
 import { decodePng } from '../scripts/gen-engram-char-sizes.mjs'
 import { rasterize } from '../scripts/svg-raster.mjs'
 
@@ -139,27 +123,7 @@ it('every icon the package config and the main process name is a file that exist
   const main = join(desktop, 'src/main')
   const sources = (readdirSync(main, { recursive: true }) as string[]).filter(file => file.endsWith('.ts'))
   expect(sources.length).toBeGreaterThan(50)
-  for (const source of sources) for (const file of iconFiles(readFileSync(join(main, source), 'utf8'))) expect(existsSync(join(desktop, 'build', file)), `${source} names ${file}`).toBe(true)
-})
-
-it('draws visible transparent tray glyphs for standard and high-density displays', () => {
-  bitmaps.length = 0
-  createTray({ onOpen: vi.fn(), onVoice: vi.fn(), onQuit: vi.fn(), onInstallUpdate: vi.fn() }, key => key)
-  expect(bitmaps.map(({ width, height }) => [width, height])).toEqual([[16, 16], [32, 32]])
-  expect(bitmaps[1]?.scaleFactor).toBe(2)
-  for (const { buffer, width, height } of bitmaps) {
-    expect(buffer.length).toBe(width * height * 4)
-    const alpha = [...buffer].filter((_, index) => index % 4 === 3)
-    expect(alpha[0]).toBe(0)
-    expect(alpha.at(-1)).toBe(0)
-    expect(alpha.filter(value => value >= 128).length).toBeGreaterThan(width * height / 6)
-    expect(alpha.some(value => value > 0 && value < 255)).toBe(true)
-  }
-  const big = bitmaps[1]!, alphaAt = (x: number, y: number) => big.buffer[(y * 32 + x) * 4 + 3]!
-  expect(alphaAt(13, 14), 'left eye is cut out of the blob').toBeLessThan(64)
-  expect(alphaAt(20, 14), 'right eye is cut out of the blob').toBeLessThan(64)
-  expect(alphaAt(16, 22), 'blob below the eyes').toBeGreaterThan(200)
-  expect(alphaAt(16, 3), 'blob tip').toBeGreaterThan(100)
+  for (const source of sources) for (const file of iconFiles(readFileSync(join(main, source), 'utf8'))) expect(['', 'tray'].some(dir => existsSync(join(desktop, 'build', dir, file))), `${source} names ${file}`).toBe(true)
 })
 
 type Img = { width: number; height: number; data: Buffer }
@@ -177,43 +141,43 @@ function icoEntry(size: number): Img {
 
 const at = (img: Img, x: number, y: number) => (y * img.width + x) * 4
 const near = (img: Img, i: number, hex: string) => [1, 3, 5].every((from, c) => Math.abs(img.data[i + c]! - Number.parseInt(hex.slice(from, from + 2), 16)) <= 24) && img.data[i + 3] === 255
-const LAVENDER = '#E6E4EF', VIOLET = '#8452F2', WHITE = '#FFFFFF'
+const CHARCOAL = '#161618', WHITE = '#FFFFFF'
+const all = (): [string, Img][] => [
+  ['icon.png', decodePng(readFileSync(new URL('../build/icon.png', import.meta.url)), 'icon.png')],
+  ...[256, 128, 64, 48, 32, 24, 16].map((size): [string, Img] => [`ico ${size}`, icoEntry(size)]),
+  ...Object.values(ICNS).map((name): [string, Img] => [name, iconsetPixels(name)]),
+]
 
-function blob(img: Img) {
-  const found = { coat: 0, eyes: 0, x: 0, y: 0 }, W = img.width
-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-    const i = at(img, x, y)
-    if (near(img, i, VIOLET)) { found.coat++; found.x += x / W; found.y += y / W }
-    if (near(img, i, WHITE) && y < W * 0.6) found.eyes++
-  }
-  found.x /= found.coat || 1; found.y /= found.coat || 1
-  return found
-}
+const bodyOf = (name: string, img: Img) => name.includes('x') ? 2 * Math.round(img.width * 824 / 2048) : img.width
 
-it('draws the blob mark the app draws itself, violet with two white eyes, on a lavender rounded square at every Windows and package size', () => {
-  const icons: Img[] = [decodePng(readFileSync(new URL('../build/icon.png', import.meta.url)), 'icon.png'), ...[256, 128, 64, 48, 32, 24, 16].map(icoEntry)]
-  for (const img of icons) {
-    const W = img.width
-    for (const [x, y] of [[0, W >> 1], [W >> 1, 0], [W - 1, W >> 1], [W >> 1, W - 1]]) expect(near(img, at(img, x, y), LAVENDER), `${W}px lavender body at ${x},${y}`).toBe(true)
-    expect(img.data[3], `${W}px rounded corner`).toBe(0)
-    const found = blob(img)
-    expect(found.coat, `${W}px blob`).toBeGreaterThanOrEqual(W * W * 0.25)
-    expect(found.eyes, `${W}px eyes`).toBeGreaterThanOrEqual(W === 16 ? 2 : W * W * 0.02)
-    expect(Math.abs(found.x - 0.5), `${W}px blob centred`).toBeLessThan(0.05)
-    expect(near(img, at(img, W >> 1, Math.round(W * 0.75)), VIOLET), `${W}px blob below the eyes`).toBe(true)
+it('is flat at every size: only the charcoal square, the white mark and the blend of the two on an edge, with nothing drawn outside the square', () => {
+  for (const [name, img] of all()) {
+    const body = bodyOf(name, img), margin = (img.width - body) / 2
+    for (let y = 0; y < img.width; y++) for (let x = 0; x < img.width; x++) {
+      const [r, g, b, a] = img.data.subarray(at(img, x, y), at(img, x, y) + 4) as unknown as [number, number, number, number]
+      const inside = x >= margin && y >= margin && x < margin + body && y < margin + body
+      if (!inside ? a !== 0 : a !== 0 && (r !== g || Math.abs(b - (24 + (r - 22) * 231 / 233)) > 1 || r < 22)) throw new Error(`${name} at ${x},${y}: ${r},${g},${b},${a}`)
+    }
   }
-  const mac = decodePng(icnsEntries()['ic10']!, 'ic10')
-  expect(near(mac, at(mac, 110, 512), LAVENDER)).toBe(true)
-  expect(mac.data[at(mac, 50, 512) + 3]).toBe(0)
 })
 
-it('keeps the blob and its eyes visible at 16px and 16@2x', () => {
-  const set = new URL('../build/Engram.xcassets/AppIcon.appiconset/', import.meta.url)
-  for (const img of [decodePng(readFileSync(new URL('icon_16x16@2x.png', set)), '16@2x'), icoEntry(16), icoEntry(32)]) {
-    const found = blob(img)
-    expect(found.coat, `${img.width}px blob`).toBeGreaterThanOrEqual(img.width === 16 ? 60 : 180)
-    expect(found.eyes, `${img.width}px eyes`).toBeGreaterThanOrEqual(img.width === 16 ? 2 : 12)
+it('draws an open ring with a dot in its gap, clear of each other down to 16 pixels', () => {
+  for (const [name, img] of all()) {
+    const W = img.width, body = bodyOf(name, img), zoom = body <= 32 ? 1.24 : 1
+    const light = (angle: number) => {
+      const from = 25.5 * zoom * body / 100, a = angle * Math.PI / 180
+      return img.data[at(img, Math.floor(W / 2 + from * Math.cos(a)), Math.floor(W / 2 + from * Math.sin(a)))]!
+    }
+    expect(near(img, at(img, W >> 1, W >> 1), CHARCOAL), `${name} open middle`).toBe(true)
+    expect(light(-45), `${name} dot`).toBeGreaterThan(200)
+    for (const angle of [45, 135, 180, 225]) expect(light(angle), `${name} ring at ${angle}`).toBeGreaterThan(110)
+    for (const [a, b] of [[-45, -90], [-45, 0]] as const) {
+      const between = Array.from({ length: 23 }, (_, step) => light(a + (b - a) * step / 22))
+      expect(Math.min(...between), `${name} gap`).toBeLessThan(100)
+    }
   }
+  const big = all()[0]![1]
+  expect(near(big, at(big, 256, 386), WHITE)).toBe(true)
 })
 
 it('regenerates exactly the committed icon files', () => {
@@ -222,9 +186,18 @@ it('regenerates exactly the committed icon files', () => {
   const out = mkdtempSync(join(tmp, 'app-icon-gen-'))
   execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/gen-icon.mjs', import.meta.url)), out], { stdio: 'pipe' })
   const set = 'Engram.xcassets/AppIcon.appiconset/'
-  const files = ['icon.png', 'icon.icns', 'icon.ico', ...readdirSync(new URL(`../build/${set}`, import.meta.url)).map(name => `${set}${name}`)]
-  expect(readdirSync(join(out, set)).length).toBe(files.length - 3)
+  const files = ['icon.png', 'icon.icns', 'icon.ico', ...[set, 'tray/'].flatMap(dir => readdirSync(new URL(`../build/${dir}`, import.meta.url)).map(name => `${dir}${name}`))]
+  expect(readdirSync(join(out, set)).length + readdirSync(join(out, 'tray')).length).toBe(files.length - 3)
   for (const file of files) expect(readFileSync(join(out, file)).equals(readFileSync(new URL(`../build/${file}`, import.meta.url))), file).toBe(true)
+})
+
+it('turns and zooms the mark about the middle and leaves the body where it is', () => {
+  const svg = '<svg viewBox="0 0 8 8"><rect id="body" width="8" height="8" fill="#000000"/><rect x="5" y="3" width="2" height="2" fill="#ffffff"/></svg>'
+  const lit = (options?: { turn?: number; zoom?: number }) => { const img = rasterize(svg, 8, 1, options) as Img; return [[6, 4], [4, 6], [7, 4]].map(([x, y]) => img.data[at(img, x!, y!)]! > 0) }
+  expect(lit()).toEqual([true, false, false])
+  expect(lit({ turn: 90 })).toEqual([false, true, false])
+  expect(lit({ zoom: 1.3 })).toEqual([true, false, true])
+  expect((rasterize(svg, 8, 1, { zoom: 0.5 }) as Img).data[3]).toBe(255)
 })
 
 it('rasterizes the supported SVG subset and refuses the rest', () => {
@@ -250,7 +223,7 @@ it('rasterizes the supported SVG subset and refuses the rest', () => {
   expect(() => rasterize(svg(`${body}<path d="M0 0A1 1 0 0 0 2 2Z" fill="#ffffff"/>`))).toThrow('unsupported path command A')
   expect(() => rasterize(svg(`${body}<rect width="2" height="2" transform="scale(2)" fill="#ffffff"/>`))).toThrow('unsupported transform on rect')
   expect(() => rasterize(svg(`${body}<circle cx="4" cy="4" r="2" fill="#ffffff" filter="url(#f)"/>`))).toThrow('unsupported attribute filter on circle')
-  expect(() => rasterize(svg('<circle cx="4" cy="4" r="2" fill="#ffffff"/>'))).toThrow('<rect id="body">')
+  expect(() => rasterize(svg('<circle cx="4" cy="4" r="2" fill="#ffffff"/>'))).toThrow('id="body"')
   expect(() => rasterize(svg(`${body}<circle cx="4" cy="4" r="2" fill="url(#missing)"/>`))).toThrow('unknown gradient missing')
   expect(() => rasterize(svg(`${body}<circle cx="4" cy="x" r="2" fill="#ffffff"/>`))).toThrow('bad cy')
   expect(() => rasterize('<svg viewBox="0 0 8 4"><rect id="body" width="8" height="4" fill="#000000"/></svg>')).toThrow('viewBox')

@@ -22,7 +22,7 @@ test.afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-test('no character masters ship and the app icon is the blob mark: a violet drop with two white eyes on a lavender square', async () => {
+test('no character masters ship and the app icon is flat: a white open ring with a dot in its gap on a charcoal square', async () => {
   await mkdir(SHOTS, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'e2e-chars-')), profile = await mkdtemp(join(TMP, 'e2e-chars-profile-'))
   dirs.push(vault, profile)
@@ -51,15 +51,14 @@ test('no character masters ship and the app icon is the blob mark: a violet drop
     const lum = (d: Uint8ClampedArray, i: number) => at(d, i) * 0.299 + at(d, i + 1) * 0.587 + at(d, i + 2) * 0.114
     const measure = (img: ImageBitmap) => {
       const d = pixels(img), W = img.width
-      const drop = { n: 0, x: 0, y: 0 }, eyes = { n: 0, x: 0, y: 0 }
+      let white = 0, colour = 0
       for (let i = 0; i < d.length; i += 4) {
         if (at(d, i + 3) !== 255) continue
-        const kind = at(d, i + 2) - at(d, i) >= 60 && lum(d, i) < 140 ? drop : lum(d, i) >= 235 ? eyes : undefined
-        if (kind) { kind.n++; kind.x += (i / 4 % W) / W; kind.y += Math.floor(i / 4 / W) / W }
+        if (lum(d, i) >= 235) white++
+        if (Math.abs(at(d, i) - at(d, i + 2)) > 4) colour++
       }
-      for (const kind of [drop, eyes]) { kind.x /= kind.n || 1; kind.y /= kind.n || 1 }
       const side = Math.floor(W / 2) * W * 4 + Math.round(W * 0.11) * 4
-      return { W, corner: at(d, 3), sideAlpha: at(d, side + 3), sideLum: lum(d, side), sideWarm: at(d, side) - at(d, side + 2), drop, eyes }
+      return { W, corner: at(d, 3), sideAlpha: at(d, side + 3), sideLum: lum(d, side), middle: lum(d, (Math.floor(W / 2) * W + Math.floor(W / 2)) * 4), white, colour }
     }
     const board = document.createElement('canvas')
     board.width = (catalog.length + 1) * 160; board.height = 160
@@ -81,18 +80,13 @@ test('no character masters ship and the app icon is the blob mark: a violet drop
 
   expect(result.icon.W).toBe(512)
   expect(result.icon.sideAlpha).toBe(255)
-  expect(result.icon.sideLum).toBeGreaterThan(200)
-  expect(result.icon.sideWarm).toBeLessThan(0)
-  expect(result.icon.drop.n).toBeGreaterThanOrEqual(512 * 512 * 0.25)
-  expect(result.icon.eyes.n).toBeGreaterThanOrEqual(512 * 512 * 0.03)
+  expect(result.icon.sideLum).toBeLessThan(40)
   for (const [k, set] of [result.icon, ...result.sets].entries()) {
     const name = k ? files[k - 1] : 'icon.png'
     expect(set.corner, `${name} transparent margin`).toBe(0)
-    expect(set.drop.n, `${name} violet drop`).toBeGreaterThanOrEqual(set.W * set.W * 0.15)
-    expect(set.eyes.n, `${name} white eyes`).toBeGreaterThanOrEqual(set.W * set.W * 0.01)
-    expect(Math.abs(set.drop.x - 0.5), `${name} drop centred`).toBeLessThan(0.06)
-    expect(Math.abs(set.eyes.x - 0.5), `${name} eyes centred`).toBeLessThan(0.06)
-    expect(set.eyes.y, `${name} eyes above the drop's middle`).toBeLessThan(set.drop.y)
+    expect(set.colour, `${name} only black, white and grey`).toBe(0)
+    expect(set.middle, `${name} open middle of the ring`).toBeLessThan(40)
+    expect(set.white, `${name} white mark`).toBeGreaterThanOrEqual(set.W * set.W * 0.02)
   }
   await windowPng(app, page.locator('canvas').last(), join(SHOTS, 'side-by-side.png'))
 })

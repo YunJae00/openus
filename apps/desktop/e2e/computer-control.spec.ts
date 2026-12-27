@@ -95,6 +95,7 @@ test('the overlay pill renders and its resume and stop buttons reach the host', 
     await expect(overlay.getByTestId('control-pill')).not.toContainText('controlling your computer')
     await control({ state: 'running', lane: 'bot-one', engine: 'claude', engineLabel: 'Claude' })
     await expect(overlay.getByTestId('control-pill')).toContainText('Bots using your computer')
+    await expect(overlay.locator('.brand-mark .spin')).toHaveCSS('animation', '2.4s linear 0s infinite normal none running spin')
     await overlay.getByTestId('overlay-stop').click()
     await expect.poll(() => app.evaluate(() => (globalThis as MockGlobal).desktopMock.stops)).toBe(1)
     await expect(overlay.locator('.control-pill-stage')).toHaveCSS('opacity', '0')

@@ -27,11 +27,11 @@ export const avatarHue = (seed: string): number => mix(seed, 0) % AVATAR_HUES
 export const avatarShape = (seed: string): number => mix(seed, 7) % AVATAR_SHAPES.length
 
 const eye = (x: number, y: number) => <rect className="avatar-lid" x={x - 6} y={y - 11} width="12" height="22" rx="6" />
-const face = (className: string | undefined, size: number | undefined, seed: string) => {
+const face = (seed: string) => {
   const anchors = AVATAR_EYES[avatarShape(seed)]!
-  const [x, y] = seed ? anchors[mix(seed, 13) % anchors.length]! : [50, 46]
+  const [x, y] = anchors[mix(seed, 13) % anchors.length]!
   const art = { viewBox: '0 0 100 100', 'aria-hidden': true } as const
-  return <span className={className ? `avatar-body ${className}` : 'avatar-body'} style={{ width: size, height: size, '--avatar-eye': `${x}% ${(10 * y + 44) / 10}%` } as CSSProperties} aria-hidden data-art>
+  return <span className="avatar-body" style={{ '--avatar-eye': `${x}% ${(10 * y + 44) / 10}%` } as CSSProperties} aria-hidden data-art>
     <span className="avatar-hop">
       <svg {...art}><path className="avatar-coat" d={AVATAR_SHAPES[avatarShape(seed)]} /><g className="avatar-bang"><rect x="44" y="24" width="12" height="34" rx="6" /><circle cx="50" cy="71" r="6.5" /></g></svg>
       <span className="avatar-look"><span className="avatar-gaze"><span className="avatar-scan"><svg className="avatar-eyes" {...art}>{eye(x - 10, y)}{eye(x + 10, y)}</svg></span></span></span>
@@ -53,10 +53,8 @@ export function Avatar({ name, seed, image, hue, size, state = 'idle', away }: {
   const initial = [...name.trim()][0]?.toUpperCase()
   const drawn = shown === MASCOT || !(shown || initial)
   return <span className="avatar" data-face={drawn ? 'character' : shown ? 'picture' : 'initial'} data-size={size} data-hue={hue ?? avatarHue(seed)} data-state={state} data-away={away || undefined} data-motion={was.moved ? 'react' : undefined} data-beat={mix(seed, 3) % 12} aria-hidden>
-    {drawn ? face(undefined, undefined, seed) : shown ? <img data-art src={shown} alt="" draggable={false} onError={() => setFailed(shown)} /> : <span className="avatar-initial">{initial}</span>}
+    {drawn ? face(seed) : shown ? <img data-art src={shown} alt="" draggable={false} onError={() => setFailed(shown)} /> : <span className="avatar-initial">{initial}</span>}
   </span>
 }
 
 export const MentionChip = ({ one, text }: { one: { id: string; name: string; avatar?: unknown }; text: string }) => <span className="chat-mention" data-testid="mention-chip"><span className="chat-mention-at">@<Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} /></span>{text.slice(1)}</span>
-
-export const BotMark = ({ size }: { size: number }) => face('bot-mark', size, '')

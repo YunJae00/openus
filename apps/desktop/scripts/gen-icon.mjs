@@ -1,14 +1,31 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { encodePng, resample } from './gen-engram-char-sizes.mjs'
+import { encodePng } from './gen-engram-char-sizes.mjs'
 import { rasterize } from './svg-raster.mjs'
 
 const source = join(dirname(fileURLToPath(import.meta.url)), '..', 'build')
 const dir = process.argv[2] ?? source
-const master = rasterize(readFileSync(join(source, 'icon.svg'), 'utf8'))
+const svg = readFileSync(join(source, 'icon.svg'), 'utf8')
+const MARK = 0.6
+const SMALL = { upTo: 32, zoom: 1.24 }
 
-const renderIcon = (px) => resample(master, px).data
+const renderIcon = (px, turn = 0) => rasterize(svg, px, px <= 64 ? 8 : px <= 512 ? 4 : 2, { turn, zoom: px <= SMALL.upTo ? SMALL.zoom : 1 }).data
+
+const TRAY_FRAMES = 12
+const TRAY_POINTS = 18
+const TRAY_MARK = 15
+const TRAY_ICO = [48, 40, 32, 24, 20, 16]
+const flat = svg.replace(/(id="body"[^>]*fill=")#[0-9A-F]{6}/, '$1#000000')
+
+function renderTemplate(px, turn) {
+  const { data } = rasterize(flat, px, 8, { turn, zoom: TRAY_MARK / TRAY_POINTS / MARK })
+  for (let i = 0; i < data.length; i += 4) {
+    data[i + 3] = data[i]
+    data[i] = data[i + 1] = data[i + 2] = 0
+  }
+  return data
+}
 
 function encodeIco(entries) {
   const header = Buffer.alloc(6)
@@ -40,7 +57,7 @@ const MAC_BODY = 824
 
 function padCanvas(rgba, srcPx, dstPx) {
   const out = Buffer.alloc(dstPx * dstPx * 4)
-  const offset = Math.round((dstPx - srcPx) / 2)
+  const offset = (dstPx - srcPx) / 2
   for (let y = 0; y < srcPx; y++) {
     rgba.copy(out, ((y + offset) * dstPx + offset) * 4, y * srcPx * 4, (y + 1) * srcPx * 4)
   }
@@ -82,7 +99,7 @@ const png512 = encodePng(512, renderIcon(512))
 const ico = encodeIco(icoSizes.map((px) => ({ px, png: encodePng(px, renderIcon(px)) })))
 const catalog = APPICON_SIZES.flatMap((size) => [1, 2].map((scale) => {
   const px = size * scale
-  const body = Math.round((px * MAC_BODY) / MAC_CANVAS)
+  const body = 2 * Math.round((px * MAC_BODY) / MAC_CANVAS / 2)
   const name = `${size}x${size}${scale === 2 ? '@2x' : ''}`
   const rgba = padCanvas(renderIcon(body), body, px)
   return { size, scale, name, file: `icon_${name}.png`, rgba, png: encodePng(px, rgba) }
@@ -97,6 +114,15 @@ writeFileSync(join(dir, 'icon.ico'), ico)
 for (const { file, png } of catalog) writeFileSync(join(set, file), png)
 const images = catalog.map(({ size, scale, file }) => ({ size: `${size}x${size}`, idiom: 'mac', filename: file, scale: `${scale}x` }))
 writeFileSync(join(set, 'Contents.json'), JSON.stringify({ images, info: { version: 1, author: 'openus' } }, null, 2))
+const tray = join(dir, 'tray')
+mkdirSync(tray, { recursive: true })
+writeFileSync(join(tray, 'tray.png'), encodePng(32, renderIcon(32)))
+for (let frame = 0; frame < TRAY_FRAMES; frame++) {
+  const turn = (360 / TRAY_FRAMES) * frame
+  writeFileSync(join(tray, `tray-${frame}Template.png`), encodePng(TRAY_POINTS, renderTemplate(TRAY_POINTS, turn)))
+  writeFileSync(join(tray, `tray-${frame}Template@2x.png`), encodePng(TRAY_POINTS * 2, renderTemplate(TRAY_POINTS * 2, turn)))
+  writeFileSync(join(tray, `tray-${frame}.ico`), encodeIco(TRAY_ICO.map((px) => ({ px, png: encodePng(px, renderIcon(px, turn)) }))))
+}
 console.log(
-  `icons written: icon.png (${png512.length} bytes) + icon.icns (${icns.length} bytes, ${MAC_BODY}/${MAC_CANVAS} grid) + icon.ico (${ico.length} bytes, ${icoSizes.join('/')}px) + ${set}`,
+  `icons written: icon.png (${png512.length} bytes) + icon.icns (${icns.length} bytes, ${MAC_BODY}/${MAC_CANVAS} grid) + icon.ico (${ico.length} bytes, ${icoSizes.join('/')}px) + ${set} + ${TRAY_FRAMES} tray frames in ${tray}`,
 )

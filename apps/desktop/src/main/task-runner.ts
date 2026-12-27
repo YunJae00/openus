@@ -1,6 +1,7 @@
 import { peerJob } from './part-tools.js'
 import { followUp, leaveNote, readingFollowUps } from './midstream-followup.js'
 import { takePartTrail } from './turn-state.js'
+import { laneWaits } from './work-pulse.js'
 import { whenReady } from './answer.js'
 import { withModelCallContext } from './model-call-metrics.js'
 import { lendingSlot, waitLine } from './worker-pool.js'
@@ -956,6 +957,7 @@ export function taskRunner(deps: {
       if (!id || !channels.has(channel)) return undefined
       return lendingSlot(async ({ words, url, scope }) => {
         waiting.set(channel, (waiting.get(channel) ?? 0) + 1)
+        const waitEnds = laneWaits(channel)
         try {
           const cardWords = url.startsWith('file:') ? words : words.slice(0, 120)
           if (stopped.has(channel) || owners.get(channel) !== id) return 'cancel'
@@ -1025,6 +1027,7 @@ export function taskRunner(deps: {
         } finally {
           const left = (waiting.get(channel) ?? 1) - 1
           if (left) waiting.set(channel, left); else waiting.delete(channel)
+          waitEnds()
         }
       }) as Ask
     },

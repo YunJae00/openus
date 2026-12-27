@@ -6,14 +6,15 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { CHARACTERS, ORBS, resolveCharacter } from '../../../packages/core/src/bot-character.js'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
-import { Avatar, AVATAR_EYES, AVATAR_HUES, AVATAR_SHAPES, BotMark, MASCOT, avatarFace, avatarHue, avatarShape } from '../src/renderer/src/components/Avatar.js'
+import { Avatar, AVATAR_EYES, AVATAR_HUES, AVATAR_SHAPES, MASCOT, avatarFace, avatarHue, avatarShape } from '../src/renderer/src/components/Avatar.js'
+import { BrandMark } from '../src/renderer/src/components/BrandMark.js'
 import { BOT_STATES } from '../src/shared/bot-state.js'
 
 const SRC = join(__dirname, '../src/renderer/src')
 const SIZES = [20, 28, 40, 72] as const
 const PIXEL = 'data:image/png;base64,iVBORw0KGgo='
 
-const FACE = renderToStaticMarkup(createElement(BotMark, { size: 15 }))
+const mark = (active: boolean) => renderToStaticMarkup(createElement(BrandMark, { size: 15, active }))
 const esc = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const opening = (face: string, size: number, hue: number | string = avatarHue('bot-x'), state = 'idle') => `<span class="avatar" data-face="${face}" data-size="${size}" data-hue="${hue}" data-state="${state}" data-beat="(?:[0-9]|1[01])" aria-hidden="true">`
 const exact = (html: string) => new RegExp(`^${esc(html).replace(esc('data-beat="(?:[0-9]|1[01])"'), 'data-beat="(?:[0-9]|1[01])"')}$`)
@@ -125,7 +126,7 @@ describe('avatar', () => {
     expect(css.split('\n').filter(line => /^(?:\.avatar|@keyframes avatar-)/.test(line)).join('\n')).not.toMatch(/avatar-dots|avatar-lids|rotate|skew/)
     expect(css).toMatch(/\n\.avatar \{[^}]*background: var\(--avatar-bg\); color: var\(--avatar-ink\);/)
     expect(css).toContain("\n.avatar[data-face='character'] { overflow: visible; border-radius: 0; background: none; }\n")
-    expect(readFileSync(join(SRC, 'native-browser.css'), 'utf8')).toContain('\n.bot-mark { flex: none; display: block; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-ink); }\n')
+    expect(readFileSync(join(SRC, 'native-browser.css'), 'utf8')).toContain('\n.brand-mark { flex: none; display: block; border-radius: 22.5%; background: var(--brand); }\n')
     for (const theme of ['light', 'dark']) {
       const start = tokens.indexOf(`[data-theme='${theme}'] {`), block = tokens.slice(start, tokens.indexOf('\n}', start))
       const fill = /--avatar-bg: (#[0-9A-F]{6});/.exec(block)?.[1], ink = /--avatar-ink: (#[0-9A-F]{6});/.exec(block)?.[1]
@@ -133,11 +134,14 @@ describe('avatar', () => {
       expect(contrastRatio(rgba(ink!), [rgba(fill!)])!, `${theme} mark on its circle`).toBeGreaterThanOrEqual(4.5)
     }
     const icon = readFileSync(join(SRC, '../../../build/icon.svg'), 'utf8')
-    expect(icon).toContain(`<path d="${AVATAR_SHAPES[avatarShape('')]}" fill="${/--coat-5: (#[0-9A-F]{6});/.exec(tokens)![1]}"/>`)
-    expect(icon).toContain(`rx="22.5" fill="${/--avatar-5: (#[0-9A-F]{6});/.exec(tokens)![1]}"/>`)
-    const lids = [...FACE.matchAll(/<rect class="avatar-lid" ([^>]*)><\/rect>/g)].map(match => `<rect ${match[1]} fill="${/--paper: (#[0-9A-F]{6});/.exec(tokens)![1]}"/>`)
-    expect(lids).toEqual(['<rect x="34" y="35" width="12" height="22" rx="6" fill="#FFFFFF"/>', '<rect x="54" y="35" width="12" height="22" rx="6" fill="#FFFFFF"/>'])
-    for (const lid of lids) expect(icon).toContain(lid)
+    expect(icon).toContain(`fill="${/--brand: (#[0-9A-F]{6});/.exec(tokens)![1]}"/>`)
+    const drawn = [...icon.replace(/<path id="body"[^>]*>/, '').matchAll(/<(path|circle) (.*?) fill="#FFFFFF"\/>/g)].map(([, tag, attrs]) => `<${tag} ${attrs}></${tag}>`)
+    expect(drawn).toHaveLength(2)
+    expect(mark(false), 'the mark in the app is the drawing of the icon').toContain(`>${drawn.join('')}</svg>`)
+    expect(mark(false)).not.toContain('spin')
+    expect(mark(true)).toContain('<svg class="spin"')
+    expect(readFileSync(join(SRC, 'native-browser.css'), 'utf8')).toContain('\n.brand-mark .spin { animation-duration: var(--motion-brand); }\n')
+    expect(icon).not.toMatch(/gradient|filter|opacity|shadow/i)
     expect(icon).not.toMatch(/rotate|skew|matrix|transform/)
   })
 
@@ -176,7 +180,7 @@ describe('avatar', () => {
     expect(renderToStaticMarkup(createElement(Avatar, { name: '', seed: 'bot-x', size: 40 }))).toContain('data-state="idle"')
   })
 
-  it('keeps both upright eyes at least 4 units inside the body for every shape, every eye anchor and every pose the motion can reach, and the brand mark at rest', () => {
+  it('keeps both upright eyes at least 4 units inside the body for every shape, every eye anchor and every pose the motion can reach', () => {
     const css = readFileSync(join(SRC, 'answer.css'), 'utf8')
     const frame = (name: string) => css.slice(css.indexOf(`@keyframes ${name} {`), css.indexOf('\n', css.indexOf(`@keyframes ${name} {`)))
     const gaze = [...frame('avatar-gaze').matchAll(/translate\((-?\d+)%, (-?\d+)%\)/g)].map(match => [Number(match[1]) / 100, Number(match[2]) / 100])
@@ -199,9 +203,6 @@ describe('avatar', () => {
     }
     const used = new Set(Array.from({ length: 400 }, (_, n) => `${avatarShape(`bot-${n}`)}:${/<rect class="avatar-lid" x="([\d.]+)" y="([\d.]+)"/.exec(character(`bot-${n}`))!.slice(1).join(',')}`))
     expect(used.size, 'every anchor is in use').toBe(AVATAR_EYES.flat().length)
-    const mark = [...FACE.matchAll(/<rect class="avatar-lid" x="([\d.]+)" y="([\d.]+)"/g)].map(match => [Number(match[1]) + 6, Number(match[2]) + 11])
-    expect(mark).toEqual([[40, 46], [60, 46]])
-    for (const [cx, cy] of mark) expect(clearance(outline(AVATAR_SHAPES[avatarShape('')]), pill(cx!, cy!)), 'brand mark at rest').toBeGreaterThanOrEqual(4)
   })
 
   it('blinks like a person: fast close, a short shut, a slower open, never past open, at an irregular rhythm with a double blink, and each bot on its own pace and phase', () => {
@@ -273,11 +274,9 @@ describe('avatar', () => {
     expect(named.map(file => file.slice(app.length + 1))).toEqual([join('renderer/src', avatar)])
     const source = readFileSync(join(SRC, avatar), 'utf8')
     expect(source.match(/<path|<svg/g)).toEqual(['<svg', '<path', '<svg'])
-    expect(source.match(/\bface\(/g)).toHaveLength(2)
-    expect(source).toContain("export const BotMark = ({ size }: { size: number }) => face('bot-mark', size, '')")
-    expect(FACE).toMatch(/^<span class="avatar-body bot-mark" style="width:15px;height:15px;--avatar-eye:50% 50.4%" aria-hidden="true" data-art="true">/)
-    const marks = sources(SRC).filter(file => /className="bot-mark"|'bot-mark'/.test(readFileSync(file, 'utf8')))
-    expect(marks.map(file => file.slice(SRC.length + 1))).toEqual([avatar])
+    expect(source.match(/\bface\(/g)).toHaveLength(1)
+    const marks = sources(SRC).filter(file => /className="brand-mark"/.test(readFileSync(file, 'utf8')))
+    expect(marks.map(file => file.slice(SRC.length + 1))).toEqual([join('components', 'BrandMark.tsx')])
   })
 
   it('falls back to the initial on its colour when the image does not load, and tries again when the image changes', () => {
@@ -295,7 +294,8 @@ describe('avatar', () => {
     expect(tracked.filter(file => /\.(png|jpe?g|gif|webp|svg|icns|ico)$/.test(file) && file.startsWith('apps/desktop/') && !file.includes('/fixtures/')).sort()).toEqual([
       ...['128x128', '128x128@2x', '16x16', '16x16@2x', '256x256', '256x256@2x', '32x32', '32x32@2x', '512x512', '512x512@2x'].map(size => `apps/desktop/build/Engram.xcassets/AppIcon.appiconset/icon_${size}.png`),
       'apps/desktop/build/icon.icns', 'apps/desktop/build/icon.ico', 'apps/desktop/build/icon.png', 'apps/desktop/build/icon.svg',
-    ])
+      'apps/desktop/build/tray/tray.png', ...Array.from({ length: 12 }, (_, frame) => ['.ico', 'Template.png', 'Template@2x.png'].map(end => `apps/desktop/build/tray/tray-${frame}${end}`)).flat(),
+    ].sort())
     expect(readFileSync(join(SRC, '../../../build/icon.svg'), 'utf8')).not.toMatch(/#4B8DF8|#1C1C1E/i)
     const outside = sources(SRC).filter(file => !file.endsWith(join('components', 'Avatar.tsx')))
     const drawn = outside.filter(file => /className=(?:"|\{`|\{')avatar[\s"'`]|assets\/avatar|mascot/i.test(readFileSync(file, 'utf8')))
