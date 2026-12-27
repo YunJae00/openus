@@ -347,11 +347,12 @@ const HAS_PART = 'has-part'
 export const MADE_FOR_OTHER = 'made-for-other-work'
 export const ANSWERS_ITSELF = 'answers-this-message-itself'
 type Work = Pick<Held, 'covers' | 'brief'> & { who?: string }
-export const sameWork = (a: Work, b: Work): boolean => !!a.covers && fold(a.covers) === fold(b.covers) || fold(a.brief) === fold(b.brief) && !(a.who && b.who && fold(a.who) !== fold(b.who))
+const twoBots = (a: Work, b: Work): boolean => !!(a.who && b.who && fold(a.who) !== fold(b.who))
+export const sameWork = (a: Work, b: Work): boolean => !!a.covers && fold(a.covers) === fold(b.covers) || fold(a.brief) === fold(b.brief) && !twoBots(a, b)
 function doubled(held: Held[], rows: readonly Part[], lead: string): Map<Part, Twice> {
-  const twice = new Map<Part, Twice>()
+  const twice = new Map<Part, Twice>(), open = [...held]
   for (const part of rows) {
-    const same = held.find(one => sameWork(one, part)), theirs = part.who ? held.find(one => one.who === part.who) : undefined, hit = same ?? theirs
+    const same = held.find(one => sameWork(one, part) && (open.includes(one) || !twoBots(one, part))), theirs = part.who ? held.find(one => one.who === part.who) : undefined, hit = same ?? theirs
     if (hit) twice.set(part, { ...(part.who ? { who: part.who } : {}), part: partWords(part), reason: same ? SAME_PART : HAS_PART, owner: hit.owner })
     else held.push({ who: part.who, covers: part.covers, brief: part.brief, owner: part.who || lead })
   }
@@ -386,19 +387,23 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const giver = then && (then.after || parts.find(part => part.who)?.who), receiver = then?.who, handed = then?.brief ?? ''
   const theirs = giver && giver !== receiver ? parts.filter(part => part.who === receiver && !part.note && !swap.includes(part)) : []
   if (then && theirs.length) { then.brief = [...theirs.map(part => part.brief).filter(brief => !handed.includes(brief)), handed].join('\n').slice(0, 1500); parts = parts.filter(part => !theirs.includes(part)) }
+  const active = await loadBots(paths), gone = await loadArchivedBots(paths), me = active.find(bot => bot.id === host.self)?.name.trim() ?? ''
+  const refusals: { who: string; reason: string }[] = then && [me, UNNAMED].includes(helperless(then.who) || UNNAMED) ? [{ who: then.who, reason: 'the-one-result' }] : []
+  if (refusals.length) then = undefined
+  const mine = (words: string): string => words.includes(me) ? words : `${me}: ${words}`
+  if (parts.some(part => part.who !== me && !part.note)) parts = parts.map(part => part.who === me && !part.note ? { ...part, who: '', covers: mine(partWords(part)), brief: mine(part.brief) } : part)
   if (then && !then.after && !parts.some(part => part.who)) return nothing('then-needs-after')
-  const active = await loadBots(paths), gone = await loadArchivedBots(paths)
   const staff = new Map(teammates(active, host.self).map(bot => [bot.name.trim(), bot]))
   const noted = parts.filter(part => part.note && part.who)
   parts = parts.filter(part => !noted.includes(part))
   if (then) then.after ||= parts.find(part => part.who)!.who
   if (then && then.after === then.who) return nothing('then-same-teammate', { who: then.who })
   const source = then && !parts.some(part => part.who === then!.after) ? then.after : undefined
-  const refusals: { who: string; reason: string }[] = [], hiring = new Map<string, string>()
+  const hiring = new Map<string, string>()
   for (const one of [...parts.filter(part => part.who), ...noted, ...(then ? [then] : [])]) {
     if (staff.has(one.who) || hiring.has(one.who)) continue
     if (one.who === host.person?.()) refusals.push({ who: one.who, reason: 'the-person' })
-    else if (active.some(bot => bot.name.trim() === one.who)) refusals.push({ who: one.who, reason: active.some(bot => bot.id === host.self && bot.name.trim() === one.who) ? 'self' : 'target-gone' })
+    else if (active.some(bot => bot.name.trim() === one.who)) refusals.push({ who: one.who, reason: one.who === me ? 'self' : 'target-gone' })
     else hiring.set(one.who, partWords(one))
   }
   const words = fold(host.said?.() ?? ''), answering = new Set(await host.toAnswer?.() ?? [])

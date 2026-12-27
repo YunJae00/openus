@@ -70,7 +70,7 @@ test('a split research ask: assign starts each part in the background and the re
   expect(sources).toEqual(Object.values(BRANCHES).map(one => one.page))
   expect(task.team!.members.map(m => m.data)).toEqual([undefined, undefined, undefined])
   expect(prompt).toContain('Write the one result from the ask card')
-  expect(prompt).toContain('what was handed back, crediting each teammate or friend by name, not how it was made')
+  expect(prompt).toContain('what was handed back, crediting each by the exact name below, not how it was made')
   expect(prompt).not.toMatch(/더라고요|네요|in every sentence/)
 })
 
@@ -82,7 +82,7 @@ test('a two-step chain: the result step gets the second teammate\'s finished tex
   second.state = 'done'
   const prompt = continuationPrompt(job([first, second]), 'report'), { parts } = readCard(prompt)
   expect(parts.map(part => [part.who, part.result])).toEqual([['하린', '반죽은 40분 발효해요.'], ['도경', '40분 발효한 반죽은 실온 25도에 두세요.']])
-  expect(prompt.split('\n')[0]).toMatch(/what was handed back, crediting each teammate or friend by name, not how it was made/)
+  expect(prompt.split('\n')[0]).toMatch(/what was handed back, crediting each by the exact name below, not how it was made/)
   expect(prompt.split('\n')[0]).not.toMatch(/what is below|a table when comparing/)
 })
 
@@ -459,6 +459,6 @@ test('a job with one part, a friend\'s bot, reaches the result step under its na
   const step = continuationPrompt(task, 'report')
   expect(step.startsWith(HANDED_BACK)).toBe(true)
   expect(readCard(step).parts.map(one => [one.who, one.result])).toEqual([['도담봇', '목요일 오후에 끝나요.']])
-  expect(HANDED_BACK.split(/(?<=\.) /).find(one => one.includes('by name'))).not.toMatch(/two or more/)
+  expect(HANDED_BACK.split(/(?<=\.) /).find(one => one.includes('by the exact name'))).not.toMatch(/two or more/)
   expect(HANDED_BACK).not.toMatch(/teammates' parts/)
 })

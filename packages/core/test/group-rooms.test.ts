@@ -101,7 +101,7 @@ test('a speaker reads the room before the message, and the replies already given
   const made = await changeRooms(paths, (rooms, bots) => { const one = newRoom([ids['나래']!, ids['보미']!], bots); rooms.push(one); return one })
   const view = (await roomView(paths, made.ok ? made.value.id : ''))!
   const note = roomNote(view, ids['보미']!, seen.said)
-  expect(note).toContain('group room as 보미; the others there are the person and 나래.')
+  expect(note).toContain('group room as 보미; its members are you, 나래, so each of you means them, and the person who writes there is no member and does none of the work.')
   expect(note).toContain('나래: 두부랑 파요.')
   expect(note).toContain("answer the person's message itself, as yourself, in a short chat message. Say")
   expect(note).toContain("Write @ and a member's name only when the person asked for that member's answer")
@@ -142,7 +142,7 @@ test('the room note says the room\'s name only when the person gave one, names n
   const id = made.ok ? made.value.id : ''
   const generated = (await roomView(paths, id))!
   const note = roomNote(generated, ids['보람']!, [])
-  expect(note).toContain('You are speaking in the group room as 보람; the others there are the person and 세찬, 이든.')
+  expect(note).toContain('You are speaking in the group room as 보람; its members are you, 세찬, 이든, so each of you means them, and the person who writes there is no member and does none of the work.')
   expect(note).not.toContain('"')
   expect(note).not.toMatch(/your own job|for the room|addressed/)
   const queued = [{ botId: ids['세찬']!, room: id, kind: 'user' as const, state: 'queued' as const }, { botId: ids['이든']!, room: id, kind: 'user' as const, state: 'claimed' as const }, { botId: ids['보람']!, room: id, kind: 'user' as const, state: 'queued' as const }, { botId: ids['이든']!, room: 'elsewhere', kind: 'user' as const, state: 'queued' as const }, { botId: ids['이든']!, room: id, kind: 'bot' as const, state: 'queued' as const }]

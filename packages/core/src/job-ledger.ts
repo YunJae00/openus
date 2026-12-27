@@ -166,7 +166,7 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 }
 
 const NOTHING_WAY = 'it found nothing'
-export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: who, named as below, what they found, source link; nothing after it.'
+export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: who, the exact name its line below starts with, what they found, source link; nothing after it.'
 export function endedAlike(task: DelegatedTask): string {
   const parts = jobParts(task), facts = parts.map(partFact)
   if (parts.length < 2 || parts.some(m => m.handBack?.items.length) || facts.some(fact => fact.as === 'running' || fact.as === 'asking')) return ''
