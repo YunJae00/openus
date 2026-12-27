@@ -90,17 +90,17 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
 }
 
 const NOT_WORK = 'Not for work asked now: assign adds a new teammate.'
-const NOW_WORK = 'add.now: work asked now, run at once; else empty.'
+const NOW_WORK = 'add.now: work asked now, run at once.'
 export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[] {
   const assign = tools.find(tool => tool.name === 'assign')
   if (!assign) return tools
   return tools.map(tool => {
     if (tool.name !== 'team') return tool
-    const schema = tool.argsSchema as { properties: { add: { items: { required: string[]; properties: Record<string, unknown> } } } }, add = schema.properties.add
+    const schema = tool.argsSchema as { properties: { add: { items: { properties: Record<string, unknown> } } } }, add = schema.properties.add
     return {
       ...tool,
       description: tool.description.replace(NOT_WORK, NOW_WORK),
-      argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, required: [...add.items.required, 'now'], properties: { ...add.items.properties, now: text } } } } },
+      argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, now: text } } } } },
       async run(args, context) {
         const asked = rows(args['add']), working = asked.filter(row => said(row['now'], BOT_LABEL_CHARS))
         if (!working.length) return tool.run(args, context)

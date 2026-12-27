@@ -23,7 +23,7 @@ function scene(helper = true, gate: (engine: Engine) => Engine = engine => engin
   const wrapped = desktopOptIn(['app_read', 'app_set', 'app_press'].map(name => fake(name, calls)), { ask: async () => { consent.asked++; return 'approve' } }, { volume: vi.fn(), permissionState: vi.fn() })
   const plans = [{ say: null, actions: [{ do: 'set', id: 'c1', name: null, role: null, text: 'buy milk', reader: 'app', key: null, app: null }], vision: false, done: false }]
   const engine = gate(planner(plans, jobs))
-  const tool = useAppTool({ channel: 'bot-lead', tools: wrapped, engine, available: () => helper, plan: handsPlan(engine, '/w' as EngineCwd, own, fetchImpl), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? observation : undefined, windows: async () => [{ name: 'Fixture', ...readable === undefined ? {} : { foreground: true } }], ...readable === undefined ? {} : { readable: async () => readable }, said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: result => ended.push(result) })
+  const tool = useAppTool({ channel: 'bot-lead', tools: wrapped, engine, available: () => helper, plan: handsPlan(engine, '/w' as EngineCwd, own, fetchImpl), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? observation : undefined, windows: async () => [{ name: 'Fixture', ...readable === undefined ? {} : { foreground: true } }], ...readable === undefined ? {} : { readable: async () => readable }, said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), heardOut: async () => undefined, step: () => undefined, skills: noSkills, ended: result => ended.push(result) })
   return { tool, calls, jobs, consent, ended, engine }
 }
 
@@ -155,17 +155,28 @@ describe('use_app', () => {
     const tools = ['app_read', 'app_set', 'app_press', 'look_desktop', 'desktop_action'].map(name => fake(name, calls))
     const done = { say: null, actions: [], vision: false, done: true }
     const seeing: Engine = { ...planner([], jobs), vision: true, runTools: async job => { sessions.push(job); return { answer: `Done.\n${JSON.stringify(done)}` } } }
-    const tool = useAppTool({ channel: 'bot-lead', tools, engine: seeing, available: () => true, plan: handsPlan(seeing, '/w' as EngineCwd, () => null), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => [{ name: 'Canvas' }], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: () => undefined })
+    const tool = useAppTool({ channel: 'bot-lead', tools, engine: seeing, available: () => true, plan: handsPlan(seeing, '/w' as EngineCwd, () => null), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => [{ name: 'Canvas' }], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), heardOut: async () => undefined, step: () => undefined, skills: noSkills, ended: () => undefined })
     const result = JSON.parse(await tool.run({ app: 'Canvas', goal: 'Circle the tallest bar' }, { task: 'chart' })) as Record<string, unknown>
     expect(result).toMatchObject({ status: 'done', tiers: { t1: 0, t2: 1 } })
     expect(jobs).toEqual([])
     expect(sessions.map(job => ({ tier: job.tier, maxCalls: job.maxCalls, system: job.system, tools: job.tools.map(one => one.name) }))).toEqual([{ tier: MODEL_TIER.build, maxCalls: DESK_LOOK_CALLS, system: DESK_LOOK_RULES, tools: ['look_desktop', 'desktop_action'] }])
     expect(sessions[0]!.prompt).toContain('goal: Circle the tallest bar')
     const blind: Engine = { ...planner([{ say: null, actions: [], vision: true, done: false }], jobs), runTools: async job => { sessions.push(job); return { answer: '' } } }
-    const plain = useAppTool({ channel: 'bot-lead', tools, engine: blind, available: () => true, plan: handsPlan(blind, '/w' as EngineCwd, () => null), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => [{ name: 'Canvas' }], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: () => undefined })
+    const plain = useAppTool({ channel: 'bot-lead', tools, engine: blind, available: () => true, plan: handsPlan(blind, '/w' as EngineCwd, () => null), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => [{ name: 'Canvas' }], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), heardOut: async () => undefined, step: () => undefined, skills: noSkills, ended: () => undefined })
     expect(JSON.parse(await plain.run({ app: 'Canvas', goal: 'Circle the tallest bar' }, { task: 'chart' }))).toMatchObject({ status: 'blocked', reason: 'needs_vision' })
     expect(sessions).toHaveLength(1)
   })
+})
+
+it('a run ended by the person\'s voice comes back to the lead only once their words are in; a run that ended by itself does not wait', async () => {
+  const engine: Engine = planner([], []), order: string[] = []
+  const run = (said: () => Promise<void>): Promise<string> => useAppTool({ channel: 'bot-lead', tools: [], engine, available: () => true, plan: handsPlan(engine, '/w' as EngineCwd, () => null), workdir: '/w' as EngineCwd, observation: () => observation, windows: async () => [{ name: 'Fixture' }], said, sound: () => new Promise(() => undefined), heardOut: async () => { order.push('waited'); await Promise.resolve(); order.push('words in') }, step: () => undefined, skills: noSkills, ended: result => { order.push(result.status) } }).run({ goal: 'List three teas' }, { task: 'tea' })
+  expect(JSON.parse(await run(async () => undefined))).toMatchObject({ status: 'interrupted' })
+  expect(order).toEqual(['interrupted', 'waited', 'words in'])
+  order.length = 0
+  await run(() => new Promise(() => undefined))
+  expect(order).toHaveLength(1)
+  expect(order).not.toContain('interrupted')
 })
 
 it('a pill message that comes while the bot has asked something goes to the lead, before any app is planned', () => {

@@ -92,7 +92,7 @@ describe('a warm session: one process, many turns', () => {
       await pool.run(job('Personal', { sessionKey: 'system:chat' }), { ...base, env: { CLAUDE_CONFIG_DIR: 'personal' } })
       await pool.run(job('Work', { sessionKey: 'work:chat' }), { ...base, env: { CLAUDE_CONFIG_DIR: 'work' } })
       expect(processes()).toBe(2)
-      expect(optionsSeen.map(options => options['env'])).toEqual([{ CLAUDE_CONFIG_DIR: 'personal' }, { CLAUDE_CONFIG_DIR: 'work' }])
+      expect(optionsSeen.map(options => options['env'])).toEqual([{ CLAUDE_CONFIG_DIR: 'personal', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' }, { CLAUDE_CONFIG_DIR: 'work', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' }])
       pool.closeMatching('chat')
       await pool.run(job('New personal', { sessionKey: 'system:chat' }), base)
       await pool.run(job('New work', { sessionKey: 'work:chat' }), base)
@@ -482,7 +482,7 @@ describe('a spare session for the next bot', () => {
       const next = pool.claimWorkFolder('bot-c', join(work, 'bot-c'))
       await pool.run(job('Another account', { sessionKey: 'c', native: hands(next) }), { ...base, env: { CLAUDE_CONFIG_DIR: 'another-profile' } })
       expect(processes()).toBe(4)
-      expect(optionsSeen[3]!['env']).toEqual({ CLAUDE_CONFIG_DIR: 'another-profile', BASH_MAX_OUTPUT_LENGTH: '8000' })
+      expect(optionsSeen[3]!['env']).toEqual({ CLAUDE_CONFIG_DIR: 'another-profile', BASH_MAX_OUTPUT_LENGTH: '8000', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' })
       expect(pool.spareReady).toBe(false)
     } finally { pool.closeAll() }
   })
@@ -850,7 +850,7 @@ describe('a message said while the model is writing', () => {
 })
 
 describe('the small tier never thinks', () => {
-  it('turns thinking off in the request body as well as in the option, and only for the tier that asks for none', async () => {
+  it('turns thinking off in the request body as well as in the option, and only for the tier that asks for none; on every tier a reply ends where it would write the next message of the person', async () => {
     const { sdk, optionsSeen } = fakeSdk([])
     const pool = new SessionPool(), spec = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture', env: { HOME: 'kept' } }
     const small = claudeTiers().small.effort, big = claudeTiers().big.effort
@@ -858,12 +858,11 @@ describe('the small tier never thinks', () => {
       await pool.run(job('Sort the parcels', { sessionKey: 'small', effort: small }), spec)
       await pool.run(job('Draft the manifest', { sessionKey: 'big', effort: big }), spec)
       expect(small).toBe('none')
-      expect(optionsSeen[0]).toMatchObject({ thinking: { type: 'disabled' }, env: { HOME: 'kept', CLAUDE_CODE_EXTRA_BODY: '{"thinking":{"type":"disabled"}}' } })
+      expect(optionsSeen[0]).toMatchObject({ thinking: { type: 'disabled' }, env: { HOME: 'kept', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"],"thinking":{"type":"disabled"}}' } })
       expect(optionsSeen[0]).not.toHaveProperty('effort')
-      expect(optionsSeen[1]).toMatchObject({ effort: big, env: { HOME: 'kept' } })
-      expect(optionsSeen[1]!['env']).not.toHaveProperty('CLAUDE_CODE_EXTRA_BODY')
-      expect(claudeEnv(undefined, small)).toMatchObject({ ...process.env, CLAUDE_CODE_EXTRA_BODY: '{"thinking":{"type":"disabled"}}' })
-      expect(claudeEnv(undefined, big)).toBeUndefined()
+      expect(optionsSeen[1]).toMatchObject({ effort: big, env: { HOME: 'kept', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' } })
+      expect(claudeEnv(undefined, small)).toMatchObject({ ...process.env, CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"],"thinking":{"type":"disabled"}}' })
+      expect(claudeEnv(undefined, big)).toMatchObject({ ...process.env, CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' })
     } finally { pool.closeAll() }
   })
   it('reports the thinking tokens of a call to the job', async () => {

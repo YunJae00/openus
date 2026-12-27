@@ -5,7 +5,7 @@ import { vaultPaths } from 'core'
 
 import { botNativeTools, mentionedOutputs, nativeDecision, nativeSummary, rememberWorkFolder, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
 import { existsSync, readFileSync } from 'node:fs'
-import { COMMAND_DELETE_RULE, sessionFlags, sessionRules } from 'core/src/prompt'
+import { COMMAND_DELETE_RULE, NO_COMMAND_DELETE, sessionFlags, sessionRules } from 'core/src/prompt'
 
 const HOME = ['documents', 'desktop', 'downloads'].map(name => join('C:/home', name))
 
@@ -237,7 +237,7 @@ describe('native tool policy', () => {
     expect((await nativeDecision(p, 'Grep', { path: cwd, pattern: 'total' })).behavior).toBe('allow')
   })
 
-  it('lets a command clear out an earlier deliverable with no card, so every command mode tells the bot to ask before it removes their file', async () => {
+  it('lets a command clear out an earlier deliverable with no card, so every command mode tells the bot to ask before it removes their file, and to leave it to the tool with a card where there is one', async () => {
     const ask = vi.fn<NonNullable<NativePolicy['ask']>>(async () => 'approve')
     await writeFile(join(cwd, '주간 정리.docx'), 'x')
     expect((await nativeDecision({ ...policy(ask), sandboxed: true, mode: 'auto' }, 'Bash', { command: `rm "${join(cwd, '주간 정리.docx')}"` })).behavior).toBe('allow')
@@ -248,6 +248,9 @@ describe('native tool policy', () => {
     for (const commands of ['sandboxed', 'sandboxed-ask', 'open'] as const) for (const mode of ['auto', 'once', 'each'] as const) {
       const rules = sessionRules(sessionFlags(tools, { native: { cwd, readRoots: [], commands, mode, decide: async () => ({ behavior: 'allow' }) } }))
       expect(rules).toContain(COMMAND_DELETE_RULE)
+      const carded = sessionRules(sessionFlags([...tools, { name: 'delete_file' }], { native: { cwd, readRoots: [], commands, mode, decide: async () => ({ behavior: 'allow' }) } }))
+      expect(carded).toContain(NO_COMMAND_DELETE)
+      expect(carded).not.toContain(COMMAND_DELETE_RULE)
     }
     expect(sessionRules(sessionFlags(tools))).not.toContain(COMMAND_DELETE_RULE)
   })

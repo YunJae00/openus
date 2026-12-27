@@ -76,6 +76,7 @@ export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failur
 
 const OPENING_CHARS = 120
 const REWRITES = 2
+const SEEN_CHARS = 120
 const PAST_LINE = /\n\s*\S/
 const PARAGRAPH_END = /\n[ \t]*\n\s*/
 const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || PAST_LINE.test(text)
@@ -236,18 +237,23 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
   const handOver = handOverFirst(!teammate)
-  let rewrites = 0, rewriting = false, rewrote = false
+  let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
   const owed = (): string | undefined => {
-    const text = streamed.trim()
-    rewriting = !handOver.owes() && !handOver.unhanded() && !teammate && (!loop.role || loop.role === 'lead') && !out && !handedOff() && rewrites < REWRITES && !!text && !readsIn(text, language)
+    const text = streamed.slice(sent).trim()
+    rewriting = !handOver.owes() && !handOver.unhanded() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && rewrites < REWRITES && !!text && !readsIn(text, language)
     if (rewriting) {
       rewrites++
       rewrote = true
+      goesOn = out
+      if (goesOn) return JSON.stringify({ unfinished: { reason: `the person saw your reply only up to ${JSON.stringify(streamed.slice(0, sent).trim().slice(-SEEN_CHARS))}: what came after it is not written in ${language}, the language of this room. Go on from there in ${language}, with only what comes after it and no word about this note` } })
       return JSON.stringify({ unfinished: { reason: `your reply is not written in ${language}, the language of this room, so the person never saw it. Write the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} itself in ${language}, with no word about this note or an earlier reply; it is the only reply they see` } })
     }
     return handOver.owed()
   }
   const reset = (tool?: string): void => {
+    if (goesOn && tool === undefined) { streamed = head = streamed.slice(0, sent); goesOn = false; rewrote = false; flowing = false; stuck = false; return }
+    head = ''
+    goesOn = false
     const text = (out ? streamed.slice(0, sent) : streamed).trim()
     const reads = readsIn(text, language), again = tool === undefined && (handOver.voided() || rewrote)
     if (text && !said && !reads && !out) unread = true
@@ -325,7 +331,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     await firstKept
     if (streamed.slice(sent).trim() && !handedOff()) letOut(streamed.slice(sent))
     await Promise.all(handing)
-    const draft = handedOff() ? '' : result.answer.trim() ? result.answer : streamed.trim()
+    const draft = handedOff() ? '' : result.answer.trim() ? `${head}${result.answer}` : streamed.trim()
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }
     trace.final = { text: result.answer, ms: ms() }
   } catch (cause) {

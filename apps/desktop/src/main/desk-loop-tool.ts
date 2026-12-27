@@ -20,6 +20,7 @@ export interface UseAppInputs {
   readable?(): Promise<boolean>
   said(signal: AbortSignal): Promise<void>
   sound(signal: AbortSignal): Promise<void>
+  heardOut(signal: AbortSignal): Promise<void>
   step(line: string): void
   skills: DeskSkills
   ended(result: DeskResult): void
@@ -48,6 +49,7 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
         observation: inputs.observation, windows: async () => { const listed = await inputs.windows(); return !inputs.readable || await inputs.readable() ? listed : listed.map(one => ({ name: one.name })) }, said: inputs.said, sound: inputs.sound, step: (kind, app) => inputs.step(`desk_${kind}: ${app}`), skills: inputs.skills,
       }))
       inputs.ended(result)
+      if (result.status === 'interrupted') await inputs.heardOut(context.signal ?? new AbortController().signal)
       return JSON.stringify(inputs.language ? { ...result, personWritesIn: inputs.language } : result)
     },
   })

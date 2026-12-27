@@ -76,13 +76,19 @@ function record(args: Record<string, unknown>, key: string): Record<string, stri
 
 const REMEMBERED = 'You remember:'
 const ASK_WHY = ['only they know', 'before a delete, send or buy', 'a choice'] as const
-const CHOOSE = JSON.stringify({ asked: false, started: false, reason: 'a choice is yours: take the sensible answer, start the work and say what you chose' })
+const OWN: Record<string, string> = {
+  'a choice': 'a choice is yours: take the sensible answer, start the work and say what you chose',
+  'before a delete, send or buy': 'the act has its own card, which shows them what it is and asks: call the tool that does it now',
+}
 export function choosesFirst(tool: AgentTool): AgentTool {
   const schema = tool.argsSchema as { properties?: Record<string, unknown>; required?: readonly string[] }
   return {
     ...tool,
     argsSchema: { ...schema, required: [...schema.required ?? [], 'why'], properties: { ...schema.properties, why: { type: 'string', enum: ASK_WHY } } },
-    run: async (args, context) => args['why'] === 'a choice' && args['who'] !== true && !context.steps?.some(step => step.tool === tool.name) ? CHOOSE : tool.run(args, context),
+    run: async (args, context) => {
+      const reason = args['who'] === true || context.steps?.some(step => step.tool === tool.name) ? undefined : OWN[String(args['why'])]
+      return reason ? JSON.stringify({ asked: false, started: false, reason }) : tool.run(args, context)
+    },
   }
 }
 

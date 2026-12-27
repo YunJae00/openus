@@ -231,17 +231,17 @@ test('the team tool is offered for changing the team and sends work asked now to
   expect(description.endsWith('Not for work asked now: assign adds a new teammate.')).toBe(true)
 })
 
-test('beside the hand-off tool, a teammate added with the part it starts on is handed to that tool in the same call, so nothing waits for a second step or a question; one added with no part is only added', async () => {
+test('beside the hand-off tool, a teammate added with the part it starts on is handed to that tool in the same call, so nothing waits for a second step or a question; one added with no part is only added, and the part is never a field that must be filled', async () => {
   const paths = await initVault(await tmpVaultRoot('team-tool-now'), { git: false })
   const handed: Record<string, unknown>[] = []
   const assign: AgentTool = { name: 'assign', effect: 'act', description: '', argsSchema: { type: 'object' }, run: async args => { handed.push(args); return JSON.stringify({ started: (args['parts'] as { who: string }[]).map(part => ({ who: part.who })), added: (args['parts'] as { who: string }[]).map(part => ({ name: part.who })) }) } }
   const alone = teamTool(paths, () => {})
   expect(addsWithWork([alone], () => '')[0]).toBe(alone)
   const [team] = addsWithWork([alone, assign], () => '포구 세 곳 물때 알아봐줘')
-  expect(team!.description.endsWith('add.now: work asked now, run at once; else empty.')).toBe(true)
+  expect(team!.description.endsWith('add.now: work asked now, run at once.')).toBe(true)
   expect(team!.description.length).toBeLessThanOrEqual(alone.description.length + 4)
   expect(JSON.stringify(team!.argsSchema)).toContain('"now":{"type":"string"}')
-  expect(JSON.stringify(team!.argsSchema)).toContain('"required":["name","role","now"]')
+  expect(JSON.stringify(team!.argsSchema)).toContain('"required":["name","role"]')
   expect(JSON.stringify(alone.argsSchema)).not.toContain('"now"')
   const out = JSON.parse(await team!.run({ add: [{ name: '갯바위', role: '물때 담당', now: '동쪽 포구 물때' }, { name: '등대', role: '물때 담당', now: '서쪽 포구 물때' }, { name: '부표', role: '날씨 담당' }] }, { task: '' }) as string) as { started: { who: string }[]; added: { name: string }[] }
   expect(handed).toEqual([{ ask: '포구 세 곳 물때 알아봐줘', parts: [{ who: '갯바위', covers: '동쪽 포구 물때' }, { who: '등대', covers: '서쪽 포구 물때' }] }])

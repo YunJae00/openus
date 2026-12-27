@@ -753,6 +753,23 @@ describe('a reply that does not read in the room\'s language is written again be
     expect(shown.join('')).toBe('모종판 세 개에 이름표를 붙였어요.')
     expect(world.history.at(-1)).toMatchObject({ role: 'assistant', text: '모종판 세 개에 이름표를 붙였어요.' })
   })
+  it('a paragraph after the shown one that is not in the room\'s language is written again from there: what was shown stays, once, and the other language is never shown; when nothing is written there the answer stands', async () => {
+    for (const again of ['반음지면 하루 걸러 한 번이면 돼요.', '']) {
+      const prompts: string[] = [], shown: string[] = [], rounds = ['A shaded balcony only needs water every other day, so check the soil first.', again]
+      const world = await openWorld(await temp(), fake(async job => {
+        prompts.push(job.prompt)
+        const opening = prompts.length === 1 ? '다육이는 이 주에 한 번이면 충분해요.\n\n' : '', text = rounds.shift()!
+        if (opening) { job.onToken?.(opening); await new Promise(resolve => setTimeout(resolve, 20)); job.onToken?.('고사리는 매일 조금씩 주세요.\n\n'); await new Promise(resolve => setTimeout(resolve, 20)) }
+        if (text) job.onToken?.(text)
+        return `${opening}${opening ? '고사리는 매일 조금씩 주세요.\n\n' : ''}${text}`
+      }))
+      const done = await answer(world, '다육이랑 고사리는 물을 언제 줘?', { tools: [], onToken: text => shown.push(text) })
+      expect(prompts[1]).toContain('Go on from there in Korean')
+      expect(prompts[1]).toContain('고사리는 매일 조금씩 주세요.')
+      expect(done.result!.answer).toBe(`다육이는 이 주에 한 번이면 충분해요.\n\n고사리는 매일 조금씩 주세요.\n\n${again || 'A shaded balcony only needs water every other day, so check the soil first.'}`)
+      if (again) expect(shown.join('')).toBe(done.result!.answer)
+    }
+  })
   it('a reply in the room\'s language, a requested English line inside a Korean reply and an English room are owed nothing', async () => {
     for (const [asked, reply] of [['물뿌리개 어디 뒀어?', '창고 선반 위에 있어요.'], ['"늦어서 미안해"를 영어로 한 줄만', '이렇게 쓰면 돼요. "I am so sorry for being late today."'], ['Where did the watering can go?', 'It is on the shed shelf.']] as const) {
       const prompts: string[] = []

@@ -23,14 +23,18 @@ describe('ask_person who', () => {
     expect(parseAsk(await ask({ question: '누구한테 맡길까요?', who: true, options: ['아무나', '없는사람'] }))).toEqual({ question: '누구한테 맡길까요?', options: ['한결', '새솔', '보람'] })
   })
 
-  it('in the lead\'s chat only a question it calls a choice is given back, once, whatever answers it names; every other reason reaches the person at once', async () => {
+  it('in the lead\'s chat a question it calls a choice or one before an act with its own card is given back, once, whatever answers it names; what only they know reaches the person at once', async () => {
     const { ask, lead, whys } = await crew(['한결', '새솔'])
     const choice = { question: '표로 정리할까요, 글로 정리할까요?', options: ['표', '글'] }
     const back = await lead({ ...choice, why: 'a choice' }, ['search_web'])
     expect(JSON.parse(back)).toMatchObject({ asked: false, started: false })
     expect(back).not.toMatch(/\p{Script=Hangul}/u)
     expect(parseAsk(await lead({ ...choice, why: 'a choice' }, ['ask_person']))).toEqual(choice)
-    for (const why of ['only they know', 'before a delete, send or buy']) expect(parseAsk(await lead({ question: '몇 층에 사세요?', options: ['1층', '2층'], why })), why).toEqual({ question: '몇 층에 사세요?', options: ['1층', '2층'] })
+    expect(parseAsk(await lead({ question: '몇 층에 사세요?', options: ['1층', '2층'], why: 'only they know' }))).toEqual({ question: '몇 층에 사세요?', options: ['1층', '2층'] })
+    const act = { question: '낡은 이름표 파일을 버릴까요?', options: ['버리기', '두기'], why: 'before a delete, send or buy' }, card = await lead(act)
+    expect(JSON.parse(card)).toMatchObject({ asked: false, started: false })
+    expect(card).toContain('its own card')
+    expect(parseAsk(await lead(act, ['ask_person']))).toEqual({ question: act.question, options: act.options })
     expect(parseAsk(await lead({ question: '누구한테 맡길까요?', who: true, why: 'a choice' }))?.options).toHaveLength(2)
     expect(parseAsk(await ask(choice))).toEqual(choice)
     expect(whys).toEqual({ required: ['question', 'why'], enum: ['only they know', 'before a delete, send or buy', 'a choice'] })

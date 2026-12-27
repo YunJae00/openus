@@ -49,7 +49,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { registerSpeechIpc, speechInput } from '../src/main/speech.js'
-import { personSounded, personSpoke } from '../src/main/voice-onset.js'
+import { personDone, personSounded, personSpoke, WORDS_MS } from '../src/main/voice-onset.js'
 import { stopAsked } from '../src/main/locale/stop-words.js'
 import type { EngramEvent } from '../src/shared/types.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -139,6 +139,50 @@ it('the first sound only holds a live app run in that room; the first heard word
   await settle()
   expect(order).toEqual(['hold', 'bump', 'final:그냥 살구로 바꿔'])
   run.abort(); other.abort()
+  await listen(null, true)
+})
+
+it('a run ended by the person\'s voice is over only when their words are in the room: a said final, an empty final, a long quiet or a stop of the turn', async () => {
+  let deliver = (): void => undefined
+  const said: string[] = [], listen = speechInput(async (_room, text) => { await new Promise<void>(resolve => { deliver = resolve }); said.push(text) })
+  await listen('b', true)
+  const turn = new AbortController(), waits = (): { over: boolean } => { const one = { over: false }; void personDone('bot-b', turn.signal).then(() => { one.over = true }); return one }
+  const nobody = waits()
+  await settle()
+  expect(nobody.over, 'nobody is talking').toBe(true)
+
+  fake.heard!({ final: false, text: '아니 그거' })
+  const words = waits(), helper = { over: false }
+  void personDone('bot-b~part-1', turn.signal).then(() => { helper.over = true })
+  fake.heard!({ final: true, text: '아니 그거 말고 참외로 적어' })
+  await settle()
+  expect([words.over, helper.over, said], 'heard, not yet in the room').toEqual([false, true, []])
+  deliver()
+  await settle()
+  await settle()
+  expect([words.over, said]).toEqual([true, ['아니 그거 말고 참외로 적어']])
+
+  fake.heard!({ final: false, text: '음' })
+  const empty = waits()
+  await settle()
+  expect(empty.over).toBe(false)
+  fake.heard!({ final: true, text: '  ' })
+  await settle()
+  expect(empty.over, 'an empty final').toBe(true)
+
+  fake.heard!({ final: false, text: '어' })
+  const quiet = waits()
+  await new Promise(resolve => setTimeout(resolve, WORDS_MS))
+  await settle()
+  expect(quiet.over, 'a long quiet').toBe(true)
+
+  fake.heard!({ final: false, text: '잠깐' })
+  const stopped = waits()
+  await settle()
+  expect(stopped.over).toBe(false)
+  turn.abort()
+  await settle()
+  expect(stopped.over, 'the turn was stopped').toBe(true)
   await listen(null, true)
 })
 

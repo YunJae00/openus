@@ -11,7 +11,7 @@ import { onPermissionCard, permissionAsked, permissionsOff, waitForPermission, w
 import { flog } from './flog.js'
 import { speechModel, speechModelDir } from './speech-model.js'
 import { walkFolder } from './user-data.js'
-import { voiceOnset, voiceWords } from './voice-onset.js'
+import { voiceEnded, voiceOnset, voiceWords } from './voice-onset.js'
 
 const QUIET_MS = 1200
 const LONGEST_MS = 30_000
@@ -91,7 +91,8 @@ export function speechInput(say: (room: string, text: string) => Promise<void>, 
     if (!event.final && event.text.trim()) voiceWords(to)
     shown({ type: 'speech:heard', room: to, text: event.text, final: event.final })
     const text = event.final ? event.text.trim() : ''
-    if (text) saying = saying.then(() => say(to, text)).catch(error => flog('speech', error))
+    if (text) saying = saying.then(() => say(to, text)).catch(error => flog('speech', error)).finally(() => voiceEnded(to))
+    else if (event.final) voiceEnded(to)
   }
   const heard = (event: SpeechEvent): void => {
     if ('asset' in event) { if (fetching !== undefined) fetched(Math.min(100, Math.max(0, Math.floor(event.asset * 100)))); return }

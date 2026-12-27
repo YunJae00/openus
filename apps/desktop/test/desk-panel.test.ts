@@ -19,7 +19,7 @@ function scene(apps: ScriptedApp[], plans: unknown[], answer: 'approve' | 'cance
   const machine = scriptedDesk(apps, one => { acted.push(one); over.acted?.(one) })
   const tools = desktopOptIn(desktopAgentTools(lane, machine.desk), { ask: async what => { asked.push(what.words); return answer } }, machine.desk)
   const engine: Engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), async *run() { yield { type: 'result', text: JSON.stringify(plans.shift() ?? { say: null, actions: [], vision: false, done: true }) } } }
-  const tool = useAppTool({ channel: lane, tools, engine, available: () => true, plan: vendorPlan(engine, '/w' as EngineCwd), workdir: '/w' as EngineCwd, observation: machine.desk.quietSnapshot, windows: machine.desk.desktopWindows, said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: () => undefined, ...over.language ? { language: over.language } : {} })
+  const tool = useAppTool({ channel: lane, tools, engine, available: () => true, plan: vendorPlan(engine, '/w' as EngineCwd), workdir: '/w' as EngineCwd, observation: machine.desk.quietSnapshot, windows: machine.desk.desktopWindows, said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), heardOut: async () => undefined, step: () => undefined, skills: noSkills, ended: () => undefined, ...over.language ? { language: over.language } : {} })
   return { tool, asked, acted, record: machine.record }
 }
 type Ran = { status: string; reason?: string; steps: { do: string; target?: string; delivery: string }[]; personWritesIn?: string }
