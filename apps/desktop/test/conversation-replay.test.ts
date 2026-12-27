@@ -36,7 +36,7 @@ it.each(['claude', 'codex'])('replays corrections once after images and a %s ses
   const run = async (prompt: string, image = false) => {
     const job: ToolSessionJob = {
       workdir: 'tmp/replay' as ToolSessionJob['workdir'], system: 'Rules', sessionKey: 'replay', prompt,
-      opening: [...conversation(history), resumeText(undefined, unread, history)].join('\n'), maxCalls: 3,
+      opening: [...conversation(history), resumeText(undefined, unread, history).resume].join('\n'), maxCalls: 3,
       tools: image ? [{ name: 'read_image', description: 'Read attached image', argsSchema: { type: 'object' }, run: async () => 'Image' }] : [],
     }
     if (engine === 'claude') await pool.run(job, { sdk, binary: 'fixture', workdir: 'tmp/replay' })

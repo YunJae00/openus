@@ -71,7 +71,7 @@ it('teammates back at 22 s and 26 s of a 28 s deadline both reach the one result
   expect(w.reported).toHaveLength(1)
 })
 
-it('a slow part (40 s) reaches the result step as working at the deadline, keeps working, and the whole result follows once with its own answer and pages and the earlier part marked told', async () => {
+it('a slow part (40 s) reaches the result step as working at the deadline, keeps working, and the whole result follows once with its own answer and pages and the earlier part again', async () => {
   const w = await world({ 하람: 12, 소율: 40 }, [['하람', '배추'], ['소율', '고추']])
   await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   expect(w.reported[0]! - started).toBeGreaterThanOrEqual(28 * S - 5)
@@ -85,7 +85,7 @@ it('a slow part (40 s) reaches the result step as working at the deadline, keeps
   await vi.waitFor(() => expect(w.reported).toHaveLength(2))
   expect(w.reported[1]! - started).toBeGreaterThanOrEqual(39 * S)
   const last = readCard(continuationPrompt(await w.task(), 'report')).parts
-  expect(last.map(r => [r.who, r.told])).toEqual([['하람', true], ['소율', undefined]])
+  expect(last.map(r => r.who)).toEqual(['하람', '소율'])
   expect(last[0]!.result).toContain(said('하람'))
   expect(last[1]!.result).toContain(said('소율'))
   expect(last[1]!.sources?.length).toBeGreaterThan(0)

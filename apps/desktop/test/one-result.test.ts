@@ -37,7 +37,7 @@ it('four parts, one back at the due time and three landing after it one by one: 
   await desk.idle()
   expect(reports()).toHaveLength(2)
   const second = readCard(reports()[1]!.message)
-  expect(second.parts.map(part => [part.who, part.state, part.told])).toEqual([['가람', 'done', true], ['나린', 'done', undefined], ['다솜', 'done', undefined], ['라온', 'done', undefined]])
+  expect(second.parts.map(part => [part.who, part.state])).toEqual([['가람', 'done'], ['나린', 'done'], ['다솜', 'done'], ['라온', 'done']])
   expect(second.fact).toMatch(/^No part is running/)
   const stored = await rows()
   expect(stored.map(turn => turn.text)).toEqual(['모종 정리 2판이에요.'])

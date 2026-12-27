@@ -3,7 +3,7 @@ import { conversation } from './agent-history.js'
 import { isDesktopTool } from './desktop-tools.js'
 import { officeReadEvidence } from './office-verification.js'
 import { delivered } from './outside.js'
-import { promptParts, resumeLines, sessionFlags, skillIndexLines, type Persona } from './prompt.js'
+import { promptParts, sessionFlags, skillIndexLines, type Persona } from './prompt.js'
 
 export const OBSERVATION_CAP = 600
 const CARRIED_OBSERVATIONS = 8
@@ -99,7 +99,7 @@ function sharedLines(
     speak,
     gates,
     ...skillIndexLines(skills),
-    ...resumeLines(resume),
+    ...(resume ? [resume] : []),
     `Task: ${task}`,
     ...(steps.length > 0 ? ['', 'Done so far:', historyLines(steps)] : []),
   ].filter(Boolean)

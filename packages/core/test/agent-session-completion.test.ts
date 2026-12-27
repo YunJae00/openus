@@ -4,7 +4,7 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { ANSWER_NOW, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
 import { formatAsk } from '../src/ask.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
-import { inside, unwrapped } from './outside-text.js'
+import { unwrapped } from './outside-text.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 import { WALL_UNREAD } from '../src/bot-page-tools.js'
 
@@ -178,9 +178,7 @@ it('resumes an unfinished job instead of restarting it', async () => {
     guided: false,
     resume: 'Unverified phase 2/3: post the reconciled totals',
   })
-  expect(inside(seenPrompt, 'checkpoint')).toBe('Unverified phase 2/3: post the reconciled totals')
-  expect(seenPrompt).toContain('Use it only if this request continues that job')
-  expect(seenPrompt).toContain('Use it only if this request continues that job')
+  expect(seenPrompt).toContain('Unverified phase 2/3: post the reconciled totals')
 })
 
 it('applies arithmetic verification to the real tool-session path and accepts corrected readback', async () => {

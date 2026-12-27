@@ -880,7 +880,7 @@ export function taskRunner(deps: {
         if (kept) await replaceBotTurn(paths, to, briefKey(job, part.id), { ...kept, text: shownBrief(part.brief) })
         inboxChanged(to)
         const mine = briefs.get(peerItemId(job, part.id))
-        if (mine) { delete mine.want; delete mine.period; Object.assign(mine, { brief: part.brief, ...(part.want ? { want: part.want } : {}), ...(part.period ? { period: part.period } : {}) }) }
+        if (mine) { delete mine.want; delete mine.period; Object.assign(mine, { brief: part.brief, title: part.title, ...(part.want ? { want: part.want } : {}), ...(part.period ? { period: part.period } : {}) }) }
         for (const [channel, item] of current) if (serves(item, job, part.id)) void followUp(channel, line)
       },
       note(job: string, part: string, line: string): void { for (const [channel, item] of current) if (serves(item, job, part)) leaveNote(channel, line) },

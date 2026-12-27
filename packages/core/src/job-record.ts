@@ -1,6 +1,7 @@
 import type { AgentLoopResult } from './agent-loop.js'
 import { textsIn, withoutSecrets, withoutSecretsIn } from './secrets.js'
 import { contextExcerpt } from './context-excerpt.js'
+import { outside } from './outside.js'
 
 type DoneKind = 'part' | 'action' | 'file' | 'phase' | 'answer'
 export interface JobPlan { phases: string[]; completed: number }
@@ -23,6 +24,7 @@ interface Recorded { record?: JobRecord }
 const DONE_LINES = 40, DONE_CHARS = 300, NEXT_CHARS = 600, ACTIONS = 40, RECENT = 8, RECENT_CHARS = 3000, LAST_CHARS = 8000, REQUEST_CHARS = 6000
 const RECORD_FIELDS: readonly string[] = ['done', 'done.*.at', 'done.*.kind', 'done.*.text', 'at', 'request', 'next', 'plan', 'plan.phases', 'plan.completed', 'actions', 'actions.*.tool', 'actions.*.args', 'recent', 'recent.*.tool', 'recent.*.observation', 'last', 'collection', 'unread', 'resumes', 'resumedAt']
 export const TURN_STARTED = 'Turn started; inspect current state before resuming.'
+const JOB_ENDED = 'No pending work: that job ended. A later request is new work, even in the same words.'
 export const TURN_INTERRUPTED = 'Interrupted work may have changed the app. Verify before repeating any action.'
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max
@@ -76,7 +78,7 @@ export function noteTurn(task: Recorded, request: string, result: AgentLoopResul
   const collection = result.steps.filter(step => step.tool === 'collect_results' && !step.observation.startsWith('that did not work:')).at(-1)?.observation
   record.at = new Date().toISOString()
   record.request = contextExcerpt(request, REQUEST_CHARS)
-  record.next = (result.incomplete ?? result.pending ?? (result.asked ? 'Waiting for the person’s answer.' : result.stopped ? `Stopped: ${result.stopped}.` : 'No pending work: that job ended. A later request is new work, even in the same words.')).slice(0, NEXT_CHARS)
+  record.next = (result.incomplete ?? result.pending ?? (result.asked ? 'Waiting for the person’s answer.' : result.stopped ? `Stopped: ${result.stopped}.` : JOB_ENDED)).slice(0, NEXT_CHARS)
   record.last = contextExcerpt(result.answer, LAST_CHARS)
   if (collection === undefined) delete record.collection; else record.collection = collection
   record.recent = result.steps.filter(step => !step.seeded).slice(-RECENT).map(step => ({ tool: step.tool, observation: contextExcerpt(step.told ?? step.observation, RECENT_CHARS) }))
@@ -109,9 +111,18 @@ export function trimSuperseded(tasks: readonly Job[]): void {
   }
 }
 
-export function resumeText(record: JobRecord | undefined, unread: readonly string[], history: readonly { role: string; text: string }[]): string {
-  const context = record?.at === undefined ? '' : JSON.stringify({ at: record.at, request: record.request ?? '', remaining: record.next ?? '', lastResponse: record.last ?? '', collection: record.collection, committedActions: record.actions ?? [], recentResults: record.recent ?? [] })
+function jobNote(record: JobRecord): string {
+  const note = JSON.stringify({ at: record.at, request: record.request ?? '', remaining: record.next ?? '', lastResponse: record.last ?? '', committedActions: record.actions ?? [] })
+  const results = record.collection !== undefined || record.recent?.length ? JSON.stringify({ collection: record.collection, recentResults: record.recent ?? [] }) : ''
+  return [`Your own note on your last job in this chat: ${note}`, results ? outside(results, 'the tools of that job') : ''].filter(Boolean).join('\n')
+}
+
+export function resumeText(record: JobRecord | undefined, unread: readonly string[], history: readonly { role: string; text: string }[]): { resume: string; lastJob: string } {
+  const note = record?.at === undefined ? '' : jobNote(record), ended = record?.next === JOB_ENDED
   const saved = new Set(history.filter(turn => turn.role === 'user').map(turn => turn.text))
   const pending = unread.filter(text => !saved.has(withoutSecrets(text, text)))
-  return [context, pending.length ? `User messages saved for this model call: ${JSON.stringify(pending)}` : ''].filter(Boolean).join('\n')
+  return {
+    lastJob: ended ? note : '',
+    resume: [note && !ended ? `${note}\nUse it only if this request continues that job. Every action in committedActions was already sent and is never repeated; look at the current state before acting.` : '', pending.length ? `User messages saved for this model call: ${JSON.stringify(pending)}` : ''].filter(Boolean).join('\n'),
+  }
 }

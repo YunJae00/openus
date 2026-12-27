@@ -1362,7 +1362,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(JSON.stringify(back)).not.toMatch(/남이섬|nami/)
   })
 
-  it('at the cap the result step gets what is back and the slow part as still working, and the whole result again, the earlier part marked told, when it lands', async () => {
+  it('at the cap the result step gets what is back and the slow part as still working, and the whole result again, the earlier part with it, when it lands', async () => {
     fakeClock()
     const { lateShown, markTold, toldBy } = await import('core')
     let go!: () => void
@@ -1382,7 +1382,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     go()
     await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`, `bot-b1 ${w.id}`]))
     const second = handed(await w.task())
-    expect(second.map(one => [one.who, one.part, one.state, one.told])).toEqual([['지민', '트렐로 새 기능 찾기', 'done', true], ['서연', '지라 새 기능 찾기', 'done', undefined]])
+    expect(second.map(one => [one.who, one.part, one.state])).toEqual([['지민', '트렐로 새 기능 찾기', 'done'], ['서연', '지라 새 기능 찾기', 'done']])
     expect(second[0]!.result).toContain('트렐로가 달력 보기를 냈어요.')
     expect(second[1]!.result).toContain('지라가 자동 요약을 냈어요.')
     expect(second[1]!.result).toContain('https://tools.example/b')

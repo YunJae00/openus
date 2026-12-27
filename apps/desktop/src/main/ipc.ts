@@ -304,8 +304,8 @@ function refuseLongMessage(typed: string, korean: boolean): void {
   if (typed.trim().length > MESSAGE_CHARS) throw new Error(tIn(korean ? 'ko' : 'en', 'chat.tooLong'))
 }
 
-type LeadJob = Pick<AnswerOptions, 'tools' | 'context' | 'tokenBudget' | 'skills' | 'resume' | 'guided' | 'memory' | 'onScreen' | 'result' | 'native' | 'deadlineMs'>
-type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { reportTurn: boolean; foreground: boolean; memory: string; onScreen: string }
+type LeadJob = Pick<AnswerOptions, 'tools' | 'context' | 'tokenBudget' | 'skills' | 'resume' | 'lastJob' | 'guided' | 'memory' | 'onScreen' | 'result' | 'native' | 'deadlineMs'>
+type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'lastJob' | 'native'> & { reportTurn: boolean; foreground: boolean; memory: string; onScreen: string }
 
 export function screenLine(open: { on: boolean; url?: string }, previousUrl: string | undefined): string {
   if (open.on && open.url && open.url !== 'about:blank') return `On screen right now: the browser is open at ${open.url}, the same window as last turn.`
@@ -313,13 +313,14 @@ export function screenLine(open: { on: boolean; url?: string }, previousUrl: str
 }
 
 export function leadJobOptions(input: LeadJobInput): LeadJob {
-  const { tools, context, tokenBudget, skills, reportTurn, foreground, resume, guided, memory, onScreen, native } = input
+  const { tools, context, tokenBudget, skills, reportTurn, foreground, resume, lastJob, guided, memory, onScreen, native } = input
   return {
     tools,
     context,
     tokenBudget,
     skills: async () => reportTurn ? [] : await skills(),
     ...(resume ? { resume } : {}),
+    ...(lastJob ? { lastJob } : {}),
     guided,
     ...(memory ? { memory } : {}),
     ...(onScreen ? { onScreen } : {}),
@@ -1499,7 +1500,7 @@ export function registerIpc(ctx: VaultContext): Voice {
     try {
       assertDesktopChatEngine(channel, engine)
       const stored = await readResume(paths, bot.id, savedHistory, view?.id)
-      const resume = stored.text
+      const { resume, lastJob } = stored
       const record = turnRecord(paths, bot.id, messageWords(request.message, request.attachments), view?.id)
       const skillLedger = await readSkillsLedger(paths)
       const permission = 'auto' as PermissionMode
@@ -1566,7 +1567,7 @@ export function registerIpc(ctx: VaultContext): Voice {
             const kept = await recordAsk().then(() => appendBotTurn(paths, bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel) })).then(() => true, error => { flog('chat-first-save', error); return false })
             if (kept && !signal.aborted) broadcast({ type: 'chat:first', channel, id, key, text: said })
           } }),
-          ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel, view?.id), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, foreground: !reportTurn && !request.scheduled && !savedRoutine && !turn?.background, resume, guided, memory, onScreen, native }),
+          ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel, view?.id), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, foreground: !reportTurn && !request.scheduled && !savedRoutine && !turn?.background, resume, lastJob, guided, memory, onScreen, native }),
         }),
         ...loop,
       })

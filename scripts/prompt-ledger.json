@@ -1055,7 +1055,11 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-ledger.ts": {
-      "prose": 178,
+      "prose": 165,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/job-record.ts": {
+      "prose": 162,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/jobs/prompts.ts": {

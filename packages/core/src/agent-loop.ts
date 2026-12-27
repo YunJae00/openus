@@ -76,6 +76,7 @@ export interface AgentLoopOptions {
   memory?: string
   skills?: { name: string; description: string }[]
   resume?: string
+  lastJob?: string
   guided?: boolean
   session?: string
   onScreen?: string
@@ -201,13 +202,15 @@ export function detectLoop(keys: string[]): 'repetition' | 'oscillation' | null 
   return null
 }
 
+const jobNotes = ({ lastJob, resume }: AgentLoopOptions): string => [lastJob, resume].filter(Boolean).join('\n')
+
 async function plainAnswer(deps: AgentLoopDeps, task: string, steps: AgentLoopStep[], options: AgentLoopOptions): Promise<string> {
   return withoutSecrets(await answerText(deps, task, steps, options), task)
 }
 
 async function answerText(deps: AgentLoopDeps, task: string, steps: AgentLoopStep[], options: AgentLoopOptions): Promise<string> {
   return collectText(deps.engine, {
-    prompt: screenPrompt(wrapUpPrompt(task, deps.tools, steps, options.persona, options.history, options.memory, options.skills, options.resume), options.onScreen, contextText(options.context)),
+    prompt: screenPrompt(wrapUpPrompt(task, deps.tools, steps, options.persona, options.history, options.memory, options.skills, jobNotes(options)), options.onScreen, contextText(options.context)),
     workdir: deps.workdir,
     timeoutMs: CALL_TIMEOUT_MS,
     tier: MODEL_TIER[options.role ?? 'lead'],
@@ -291,7 +294,7 @@ async function agentLoop(
     const modelStarted = performance.now()
     try {
       raw = await collectText(deps.engine, {
-        prompt: screenPrompt(stepPrompt(task, tools, steps, options.persona, options.history, options.memory, guided, options.skills, options.resume), options.onScreen, contextText(options.context)),
+        prompt: screenPrompt(stepPrompt(task, tools, steps, options.persona, options.history, options.memory, guided, options.skills, jobNotes(options)), options.onScreen, contextText(options.context)),
         workdir: deps.workdir,
         timeoutMs: CALL_TIMEOUT_MS,
         tier: MODEL_TIER[options.role ?? 'lead'],

@@ -20,7 +20,7 @@ interface Io {
 function recordIo(paths: VaultPaths, bot: string): Io {
   let job: string | undefined, record: ReturnType<typeof turnRecord> | undefined, observing = false
   return {
-    resume: async history => { if (observing) await new Promise(done => setTimeout(done, 700)); return (await readResume(paths, bot, history)).text },
+    resume: async history => { if (observing) await new Promise(done => setTimeout(done, 700)); const { lastJob, resume } = await readResume(paths, bot, history); return [lastJob, resume].filter(Boolean).join('\n').replace(/, key [0-9a-f]{8}\]/g, ', key ________]') },
     start: async (request, sameJob) => {
       if (!sameJob || !job) { job = (await createTask(paths, request, bot)).id }
       await updateTask(paths, job, t => { t.state = 'running' })
@@ -67,7 +67,7 @@ let paths: VaultPaths
 beforeEach(async () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-06T01:02:03.000Z')); paths = { cache: await mkdtemp(join(tmpdir(), 'engram-resume-pin-')) } as VaultPaths })
 afterEach(async () => { vi.useRealTimers(); await rm(paths.cache, { recursive: true, force: true }) })
 
-it('gives every scripted turn the resume text pinned before step 4', async () => {
+it('gives every scripted turn the pinned record of its last job', async () => {
   const pinned = JSON.parse(await readFile(new URL('./fixtures/resume-text-pin.json', import.meta.url), 'utf8')) as string[]
   expect(await scriptedTurns(recordIo(paths, 'river'))).toEqual(pinned)
   expect(JSON.stringify(await listTasks(paths))).not.toContain('4471')

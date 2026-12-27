@@ -87,7 +87,7 @@ it('moves each bot checkpoint into its job once, renaming the folder first and k
   expect(await recordOf(open.id)).toMatchObject({ next: 'Two shelves left.', last: 'Half sorted.', actions: [{ tool: 'press', args: { target: 'Save' } }], unread: ['Tomatoes first'] })
   expect(await recordOf(finished.id)).toMatchObject({ next: 'Two shelves left.', request: 'Label the jars', unread: ['Use red labels'] })
   expect((await listTasks(paths)).some(t => t.botId === 'gamma')).toBe(false)
-  expect((await readResume(paths, 'alpha', [])).text).toContain('"remaining":"Two shelves left."')
+  expect((await readResume(paths, 'alpha', [])).resume).toContain('"remaining":"Two shelves left."')
   const after = await readFile(join(paths.cache, 'tasks.json'), 'utf8')
   await mkdir(join(paths.cache, 'checkpoints'))
   vi.resetModules()
@@ -106,7 +106,7 @@ it('a turn in a group room reads and writes only the jobs of that room, and a 1:
   await room1.observe('open_page', '을지로 고깃집 예약 가능', { target: 'y' })
   expect((await recordOf(own.id))!.actions).toEqual([{ tool: 'open_page', args: { target: 'x' } }])
   expect((await recordOf(grouped.id))!.actions).toEqual([{ tool: 'open_page', args: { target: 'y' } }])
-  const inRoom = (await readResume(paths, 'mir', [], 'room-1')).text, alone = (await readResume(paths, 'mir', [])).text
+  const inRoom = (await readResume(paths, 'mir', [], 'room-1')).resume, alone = (await readResume(paths, 'mir', [])).resume
   expect(inRoom).toContain('회식')
   expect(inRoom).not.toContain('부산')
   expect(alone).toContain('부산')

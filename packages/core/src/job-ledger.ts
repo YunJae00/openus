@@ -186,7 +186,7 @@ export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
     again.length ? `The card of ${again.length === parts.length ? 'each part' : again.map(label).join('; ')} has a button that tries it again; the person can press it. Say whose card, never where on the screen.` : rewrite ? 'No button that tries a part again is on the screen now.' : '',
     told.length ? `Conditions the person added while the job ran: ${told.length}: ${told.map(line => JSON.stringify(line)).join('; ')}. The result answers each one from what was found, or says plainly that it could not be checked.` : '',
     counted.length ? `Items asked for in all: ${want}; short of that${back.length < counted.length ? ' so far' : ''}: ${short}.` : '',
-    rewrite ? 'This takes the place of your earlier result message, which is gone from their screen: write the whole result again, every part, told or new, and point to nothing you said before.' : '',
+    rewrite ? 'This takes the place of your earlier result message, which is gone from their screen: write the whole result again, every part, and point to nothing you said before.' : '',
   ].filter(Boolean).join(' ')
 }
 

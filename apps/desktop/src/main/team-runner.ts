@@ -1,5 +1,5 @@
 import { botOfPlace, roomOfChannel, workChannel } from '../shared/place.js'
-import { EngineCallError, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, partWindowMs, LATE_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, wordsBack, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { EngineCallError, partAsk, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, partWindowMs, LATE_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, wordsBack, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import { withAttached } from 'core/src/attached-names'
 import type { Ask } from './page-actions.js'
 import { asBackground, asPersonJob, inCallerSlot, workerPool } from './worker-pool.js'
@@ -216,7 +216,7 @@ export function teamRunner(deps: {
             ...tool, run: (args, context) => timed(tool, () => tool.run(args, context)),
             ...(tool.runRich ? { runRich: (args, context) => timed(tool, () => tool.runRich!(args, context)) } : {}),
           })
-          const tools = [...(me.lookup ? partTools(menu, () => me.brief, { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles) : menu).map(tool => withNotes(keepNames(tool, names), () => takeNotes(lane))), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
+          const tools = [...(me.lookup ? partTools(menu, () => partAsk(me), { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles) : menu).map(tool => withNotes(keepNames(tool, names), () => takeNotes(lane))), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
             handBackAttempted = true
             const out = await handBack.run(args, context)
             handBackRefusal = out
@@ -304,7 +304,7 @@ export function teamRunner(deps: {
       if (part.botId) { void deps.peers?.brief(taskId, part, line(part)).catch(error => flog('team', error)); continue }
       const entry = live.get(`${taskId}/${part.id}`), me = entry?.me
       if (entry && rebriefed) entry.rebriefed = true
-      if (me) { delete me.want; delete me.period; Object.assign(me, { brief: part.brief, ...(part.want ? { want: part.want } : {}), ...(part.period ? { period: part.period } : {}) }) }
+      if (me) { delete me.want; delete me.period; Object.assign(me, { brief: part.brief, title: part.title, ...(part.want ? { want: part.want } : {}), ...(part.period ? { period: part.period } : {}) }) }
       void followUp(memberLane(leadChannel, taskId, part.id), line(part))
     }
   }
@@ -544,7 +544,7 @@ export function teamRunner(deps: {
         later: async ids => { const task = await load(); if (task) await later(task.id, channelOf(task), ids, laterKits.get(task.id) ?? kit) },
         running: async () => {
           const { jobs, owner, group } = await jobIn(leadChannel)
-          return jobs.map(job => { const at = channelOf(job), jobKit = laterKits.get(job.id) ?? kits.get(at) ?? kit; return { parts: job.team?.members ?? [], ...(owner ? { owner } : {}), ...(group ? { group } : {}), askedAt, steerable: (id: string) => job.team?.members.some(m => m.id === id && !!m.botId) ? !!deps.peers?.reads(job.id, id) : readingFollowUps(memberLane(at, job.id, id)), rebrief: (parts: readonly TeamMember[]) => say(job.id, at, parts, part => rebriefLine(part.brief), true), tell: (line: string) => tellAll(job.id, line), change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, at, ids, jobKit), release: (ids: string[]) => release(job.id, ids) } })
+          return jobs.map(job => { const at = channelOf(job), jobKit = laterKits.get(job.id) ?? kits.get(at) ?? kit; return { parts: job.team?.members ?? [], ...(owner ? { owner } : {}), ...(group ? { group } : {}), askedAt, steerable: (id: string) => job.team?.members.some(m => m.id === id && !!m.botId) ? !!deps.peers?.reads(job.id, id) : readingFollowUps(memberLane(at, job.id, id)), rebrief: (parts: readonly TeamMember[]) => say(job.id, at, parts, part => rebriefLine(partAsk(part)), true), tell: (line: string) => tellAll(job.id, line), change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, at, ids, jobKit), release: (ids: string[]) => release(job.id, ids) } })
         },
         self,
         again: async (who, part) => {

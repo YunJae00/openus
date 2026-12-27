@@ -482,7 +482,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     else response.turned.add(turnLater)
   }).finally(() => { hosts--; ready() }) }
   const sessionCalls = calls.map((call): ToolSessionCall => ({ ...call, run: args => hostCall(call, args) }))
-  const promptInput = { task, flags: sessionFlags(deps.tools, { native: options.native, lookup: options.lookup }), persona: options.persona, memory: options.memory, history: options.history, onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills }
+  const promptInput = { task, flags: sessionFlags(deps.tools, { native: options.native, lookup: options.lookup }), persona: options.persona, memory: options.memory, history: options.history, onScreen: options.onScreen, context: options.context, resume: options.resume, lastJob: options.lastJob, skills: options.skills }
   const built = promptFor(promptInput)
   let checkedAt = Date.now()
   const watchdog = setInterval(() => {
@@ -615,7 +615,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   extra = EMITTERS.filter(one => one.charge === 'start').reduce((sum, one) => sum + one.texts.reduce((bytes, text) => bytes + byteSize(text), 0), 0)
   const freshJob = (): ToolSessionJob => {
     const message = heldMessages.at(-1)
-    const rebuilt = message ? promptFor({ task: message, flags: sessionFlags([], { lookup: options.lookup }), persona: options.persona, memory: options.memory, history: [...options.history ?? [], { role: 'user', text: task }, ...heldMessages.slice(0, -1).map(text => ({ role: 'user' as const, text }))], onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills }) : built
+    const rebuilt = message ? promptFor({ task: message, flags: sessionFlags([], { lookup: options.lookup }), persona: options.persona, memory: options.memory, history: [...options.history ?? [], { role: 'user', text: task }, ...heldMessages.slice(0, -1).map(text => ({ role: 'user' as const, text }))], onScreen: options.onScreen, context: options.context, resume: options.resume, lastJob: options.lastJob, skills: options.skills }) : built
     return { ...job, native: undefined, onResponseStart: undefined, onCallInput: undefined, system: rebuilt.system, prompt: rebuilt.prompt, tools: [], signal, fresh: true }
   }
   let session: ToolSessionResult

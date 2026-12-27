@@ -130,7 +130,7 @@ test('stack-13 (c13a r3 #1): a part added after the deadline answer is in the wh
   Object.assign(job.team!.members[1]!, { state: 'done', result: '캔바가 표로 차트를 만드는 기능을 냈어요. https://www.canva.com/newsroom/1' })
   Object.assign(added, { state: 'done', result: '미로에 회의 요약이 생겼어요. https://miro.com/changelog/1' })
   const after = continuationPrompt(job, 'report')
-  expect(readCard(after).parts.map(r => [r.who, r.state, r.told])).toEqual([['하람', 'done', true], ['이든', 'done', undefined], [added.role, 'done', undefined]])
+  expect(readCard(after).parts.map(r => [r.who, r.state])).toEqual([['하람', 'done'], ['이든', 'done'], [added.role, 'done']])
   expect(toldBy(job)).toEqual(['m2', 'm3'])
   expect(after).toContain('https://www.canva.com/newsroom/1')
   expect(after).toContain('https://miro.com/changelog/1')

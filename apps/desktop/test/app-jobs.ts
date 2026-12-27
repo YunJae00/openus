@@ -172,7 +172,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   await core.syncPersonNote(paths)
   const memory = [await workGuide(paths), await workMapShortcuts(ctx), taskRecall(ctx.store, message)].filter(Boolean).join('\n\n')
   const onScreen = screenLine({ on: false }, undefined)
-  const resume = (await readResume(paths, bot.id, history)).text
+  const { resume, lastJob } = await readResume(paths, bot.id, history)
   const named = [message, ...history.filter(one => one.role === 'user').map(one => one.text)].join('\n')
   const native = await botNativeTools({ paths, channel, home: homeFolders(), cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: attachments.paths, named, onStep: () => undefined, audit: () => undefined })
   const earlierOutputs = await linkedOutputs(artifactDirectory(paths), history)
@@ -180,7 +180,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const from = world.jobs.length
   await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: history.map(turn => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}) })) }, message, {
     internal: !!report,
-    ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, foreground: !report, resume, guided: false, memory, onScreen, native }),
+    ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, foreground: !report, resume, lastJob, guided: false, memory, onScreen, native }),
     onStep: () => undefined,
   })
   return { job: world.jobs[from]! }

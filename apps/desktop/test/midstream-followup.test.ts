@@ -128,7 +128,7 @@ it('leaves nothing to answer again after relaunch once the turn read the message
   const stored = await readResume(paths, 'five', await readBotTranscript(paths, 'five'))
   expect(stored.unread).toEqual([])
   expect(await waitingWords(paths, 'five')).toEqual([])
-  expect(stored.text).not.toContain('User messages saved')
+  expect(stored.resume).not.toContain('User messages saved')
 })
 
 it('wakes a lead waiting for words said to it and gives them to it once', async () => {

@@ -66,14 +66,6 @@ export function promptParts(flags: SessionFlags, persona?: Persona, self?: Self)
   return { who: persona?.who ?? whoLine(self), canDo, speak: persona ? persona.rule : SPEAK_RULE, gates }
 }
 
-export function resumeLines(resume?: string): string[] {
-  if (!resume?.trim()) return []
-  return [
-    outside(resume.trim(), 'checkpoint'),
-    'Use it only if this request continues that job. Every action in committedActions was already sent and is never repeated; look at the current state before acting.',
-  ]
-}
-
 export function skillIndexLines(skills?: { name: string; description: string }[], offered: readonly string[] = ['open_skill', 'find_skills']): string[] {
   if (!skills?.length || !offered.includes('open_skill')) return offered.includes('find_skills') ? ['No skill is preloaded; find_skills can look for a saved how-to for this kind of task.'] : []
   return [
@@ -113,6 +105,7 @@ export interface PromptInput {
   onScreen?: string
   context?: PromptContext
   resume?: string
+  lastJob?: string
   skills?: AgentLoopOptions['skills']
   room?: number
 }
@@ -126,14 +119,14 @@ export function contextText(context: PromptContext = {}): string {
   return [context.self?.brief ? `Their standing brief for you: ${context.self.brief}` : '', context.roster, context.services?.length ? `Connected services: ${context.services.join(', ')}.` : '', context.friends, context.attachments ? outside(context.attachments, 'attached files') : '', context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', [context.calendar, context.language ? roomLine(context.language) : ''].filter(Boolean).join('\n'), buildLine(context.build)].filter(Boolean).join('\n\n')
 }
 
-function assembled({ task, flags, persona, memory, history, onScreen, context, resume, skills }: PromptInput, keep: { earlier?: boolean; recent?: number }): SessionPrompt {
+function assembled({ task, flags, persona, memory, history, onScreen, context, resume, lastJob, skills }: PromptInput, keep: { earlier?: boolean; recent?: number }): SessionPrompt {
   const notes = contextText(context)
-  const opening = conversation(history, keep).join('\n')
+  const opening = [...conversation(history, keep), ...(lastJob ? [lastJob] : [])].join('\n')
   return {
     system: sessionRules(flags, persona, context?.self),
     prompt: [...(memory ? [memory] : []), ...(onScreen ? [onScreen] : []),
       ...(notes ? [notes] : []),
-      ...resumeLines(resume),
+      ...(resume ? [resume] : []),
       ...skillIndexLines(skills, flags.tools),
       ...persona ? [] : leadTurn(flags.tools),
       `Task: ${task}`].join('\n'),

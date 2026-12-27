@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { calendarLine, LOOKUP_TOOLS, UTILITY_BASE, createBot, createTask, HELPER_PERSONA, memberPersona, peerPersona, promptFor, recordFacts, runBot, updateTask, MEMBER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { calendarLine, LOOKUP_TOOLS, UTILITY_BASE, createBot, createTask, HELPER_PERSONA, memberPersona, peerPersona, promptFor, recordFacts, resumeText, runBot, updateTask, MEMBER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { updateBot } from '../../../packages/core/src/bots.js'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { fitMachine } from '../src/main/runner.js'
@@ -195,7 +195,7 @@ async function measure(engine: EngineId): Promise<void> {
   out['fallback-extra-tools'] = stepPrompt('x', menu, []).split('\n').filter(line => !five.includes(line)).join('\n')
   extraNames.push(...always.map(one => one?.name))
   if (engine === 'claude') {
-    held['lead-turn'] = promptFor({ task: '', flags: { desktop: false }, context: { plan: true }, resume: 'step 1 done' }).prompt
+    held['lead-turn'] = promptFor({ task: '', flags: { desktop: false }, context: { plan: true }, ...resumeText({ done: [], at: '2026-12-06T01:02:03.000Z', next: 'One shelf is left.' }, [], []) }).prompt
     held['lead-lookup-desktop'] = (await lead(engine, '도쿄 날씨', [tool('search_web'), tool('open_app')], { lookup: true })).system
   }
 }

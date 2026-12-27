@@ -4,6 +4,7 @@ import type { Persona } from './prompt.js'
 import { createMember, handedFrom, handedText, hireCap, jobPart, memberOpen, partName, releaseMember, releaseMembers, sourceAddress, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
+import { jobTitle } from './company-tools.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
 import { sayFirst } from './team-tools.js'
 import { SETTLES_AT_ONCE } from './lead-turn.js'
@@ -193,11 +194,12 @@ export function calendarLine(now = new Date()): string {
   return `${Intl.DateTimeFormat().resolvedOptions().timeZone} calendar, today first: ${days.map(short).join(', ')}. A yearless day is ahead; never say how a date was worked out.`
 }
 export const handedPart = (brief: string): string => { const handed = handedFrom(brief); return handed ? `${brief.slice(0, brief.length - handed.result.length)}${outside(handed.result, handed.from)}` : brief }
+export const partAsk = (part: Pick<TeamMember, 'brief' | 'title'>): string => part.title && part.title !== jobTitle(part.brief) && !part.brief.includes(part.title) ? `${part.title}\n${part.brief}` : part.brief
 export const SENT_AGAIN = 'This part is sent to you again: an earlier try of it ended without a result. What stopped it then may be gone, so do the work again now with your tools; nothing from that try stands.'
 export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}, board = ''): string {
   return [
     calendarLine(now), '',
-    'Your part:', handedPart(member.brief),
+    'Your part:', handedPart(partAsk(member)),
     ...(member.attempts?.length ? ['', SENT_AGAIN] : []),
     ...(member.want ? ['', `Count: ${member.want}.`] : []),
     ...(member.period ? [`Dates: ${member.period.from}–${member.period.to}.`] : []),

@@ -101,7 +101,7 @@ it('a resumed scheduled job keeps its schedule flag, a message from the person s
   const other = await setup(async () => done('unused'))
   await crashed(other.paths, '매일 아침 환율 정리해줘', task => { addUnread(task, '엔화도 같이 봐줘') })
   await other.runner.resume()
-  expect((await readResume(other.paths, 'bot-1', [])).text).toContain('User messages saved for this model call: ["엔화도 같이 봐줘"]')
+  expect((await readResume(other.paths, 'bot-1', [])).resume).toContain('User messages saved for this model call: ["엔화도 같이 봐줘"]')
 })
 
 it('the app and the runner take the same decision for the same tasks file', async () => {

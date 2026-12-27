@@ -1436,7 +1436,7 @@ test('a part still at work when the others are handed back is in the hand-back a
   done.told = true
   lateShown(t)
   Object.assign(slow, { state: 'done', result: `2구간이 막혔어요. ${TRAIL}` })
-  expect(card(t).backs.map(r => [r.who, r.result, r.told])).toEqual([['하늘', done.result, true], ['보람', slow.result, undefined]])
+  expect(card(t).backs.map(r => [r.who, r.result])).toEqual([['하늘', done.result], ['보람', slow.result]])
   lateShown(t)
   expect(lateOwed(t)).toBe(false)
 })
@@ -1558,7 +1558,7 @@ test('a late part that never came is handed back as failed beside the part alrea
   done.told = true
   lateShown(t)
   Object.assign(slow, { state: 'failed', result: 'Failed: it ran out of time before it reported anything.' })
-  expect(card(t).backs.map(r => [r.who, r.state, r.told])).toEqual([['하늘', 'done', true], ['보람', 'ended:error', undefined]])
+  expect(card(t).backs.map(r => [r.who, r.state])).toEqual([['하늘', 'done'], ['보람', 'ended:error']])
   expect(partOutcome(slow)).toBe('unfinished')
 })
 

@@ -40,10 +40,10 @@ async function moveCheckpoints(paths: VaultPaths): Promise<void> {
   await writeFile(marker, '')
 }
 
-export async function readResume(paths: VaultPaths, botId: string, history: readonly { role: string; text: string }[], room?: string): Promise<{ text: string; unread: string[]; plan?: JobPlan }> {
+export async function readResume(paths: VaultPaths, botId: string, history: readonly { role: string; text: string }[], room?: string): Promise<{ resume: string; lastJob: string; unread: string[]; plan?: JobPlan }> {
   await checkpointsMoved(paths)
   const tasks = (await listTasks(paths)).filter(t => t.room === room), unread = unreadOf(tasks, botId), plan = currentJob(tasks, botId)?.record?.plan
-  return { text: resumeText(latestRecord(tasks, botId)?.record, unread, history), unread, ...(plan ? { plan } : {}) }
+  return { ...resumeText(latestRecord(tasks, botId)?.record, unread, history), unread, ...(plan ? { plan } : {}) }
 }
 
 export function turnRecord(paths: VaultPaths, botId: string, request: string, room?: string) {

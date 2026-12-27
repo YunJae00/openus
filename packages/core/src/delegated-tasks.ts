@@ -37,7 +37,7 @@ export const sourceAddress = (source: string): string | undefined => SOURCE_LINK
 export function sourceLink(source: string, titles?: Titles): string {
   const address = sourceAddress(source)
   if (!address || address !== source) return source
-  const title = Array.from((titles?.[address] ?? '').replace(/[[\]\s]+/g, ' ').trim()).slice(0, LINK_TITLE_CHARS).join('').trim()
+  const title = Array.from((titles?.[address] ?? '').replace(/[[\]|\s]+/g, ' ').trim()).slice(0, LINK_TITLE_CHARS).join('').trim()
   return `[${title || (URL.canParse(address) ? new URL(address).hostname.replace(/^www\./, '') : address)}](${address})`
 }
 export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; own?: true; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; peer?: { inbox: string; taskId?: string; note?: true }; state: MemberState; result?: string; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; cause?: PartCause; failing?: string; attempts?: { by: string; ended: PartReason }[]; helper?: true; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; askedAt?: string; finishedAt?: string }
@@ -339,10 +339,9 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
 function partLine(task: DelegatedTask, m: TeamMember, cite: (sources: readonly string[], titles?: Titles) => string, helper?: HelperName): string {
   const ended = endedTag(m), name = partLabel(task, m, helper)
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
-  const tag = `[${state}${m.told ? ', already in your result message' : ''}]`
   const back = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources, item.titles)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const said = ended && m.failing ? [back, `What failed: ${m.failing}`].filter(Boolean).join('\n') : back
-  return `- ${name} ${tag}${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${said ? `:\n${outside(said, partName(m))}` : ''}`
+  return `- ${name} [${state}]${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${said ? `:\n${outside(said, partName(m))}` : ''}`
 }
 function resultCard(task: DelegatedTask, helper?: HelperName): string[] {
   const seen: string[] = []

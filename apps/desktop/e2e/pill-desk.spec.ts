@@ -172,6 +172,7 @@ test('the card for a send is on the pill with the room card\'s words, one click 
   await expect(onPill.locator('.decision-card-title')).toHaveText(words)
   expect(await onPill.locator('button').allTextContents()).toEqual(await inRoom.locator('button').allTextContents())
   expect((await acted()).filter(one => one.do === 'press')).toEqual([])
+  for (const button of await onPill.locator('button').all()) await expect(button).toBeInViewport({ ratio: 1 })
   await onPill.locator('button.primary').click()
   await expect.poll(async () => (await acted()).filter(one => one.do === 'press').map(one => one.control), { timeout: 10_000 }).toContain('Send')
   const row = room.locator('.card-line[data-fate=approved]').first()

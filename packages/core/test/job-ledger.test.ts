@@ -61,12 +61,13 @@ describe('the job\'s state comes from its parts and its record', () => {
     expect(task.team!.members.map(m => m.told)).toEqual([true, true])
   })
 
-  it('a running part is never marked told, and the next card holds every part with the told one marked', () => {
+  it('a running part is never marked told, and the next card holds every part and says of none that it was told', () => {
     const task = job([part('a', 'working'), found('b')])
     markTold(task, ['a', 'b'])
     expect(task.team!.members.map(m => m.told)).toEqual([undefined, true])
     Object.assign(task.team!.members[0]!, { state: 'done', unfinished: true })
-    expect(readCard(continuationPrompt(task, 'report')).parts.map(one => one.told)).toEqual([undefined, true])
+    expect(readCard(continuationPrompt(task, 'report')).parts).toHaveLength(2)
+    expect(continuationPrompt(task, 'report')).not.toMatch(/already in your|told or new/)
     expect(toldBy(task)).toEqual(['a'])
   })
 
@@ -241,8 +242,8 @@ describe('the facts handed to the result step', () => {
     expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' }), part('b', 'done', { ended: 'error' })]))).not.toContain('ended the same way')
     expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' })]))).not.toContain('ended the same way')
     const again = job([found('a', { told: true }), found('b')])
-    expect(resultFacts(again)).toContain('This takes the place of your earlier result message, which is gone from their screen: write the whole result again, every part, told or new, and point to nothing you said before.')
-    expect(readCard(continuationPrompt(again, 'report')).parts.map(one => one.told)).toEqual([true, undefined])
+    expect(resultFacts(again)).toContain('This takes the place of your earlier result message, which is gone from their screen: write the whole result again, every part, and point to nothing you said before.')
+    expect(readCard(continuationPrompt(again, 'report')).parts.map(one => one.state)).toEqual(['done', 'done'])
     expect(resultFacts(job([found('a'), found('b')]))).not.toContain('This takes the place')
     expect(resultFacts(again)).toContain('No button that tries a part again is on the screen now.')
     expect(resultFacts(job([found('a'), found('b')]))).not.toContain('button')
@@ -354,7 +355,7 @@ describe('a part put back to work', () => {
     Object.assign(m, { state: 'done', result: 'Ferry leaves at 10', finishedAt: AT })
     expect(resultOwed(task)).toBe(true)
     expect(toldBy(task)).toEqual(['a'])
-    expect(readCard(continuationPrompt(task, 'report')).parts.map(one => one.told)).toEqual([undefined, true])
+    expect(readCard(continuationPrompt(task, 'report')).parts).toHaveLength(2)
   })
 })
 
@@ -380,7 +381,7 @@ describe('a job whose part goes back to work is open again', () => {
     Object.assign(back, { state: 'done', result: 'Last boat 18:40', finishedAt: AT })
     expect(resultOwed(task)).toBe(true)
     expect(toldBy(task)).toEqual([back.id])
-    expect(readCard(continuationPrompt(task, 'report')).parts.map(one => one.told)).toEqual([true, undefined])
+    expect(task.team!.members.map(m => m.told)).toEqual([true, undefined])
   })
 
   it('a part put back to work in a job still open leaves the job as it was', () => {
@@ -394,7 +395,7 @@ describe('a job whose part goes back to work is open again', () => {
     reopenFriendPart(task, 'f')
     expect(friendLanded(task, 'f', { answer: 'Open till nine' }, AT)).toBe('late')
     expect(toldBy(task)).toEqual(['f'])
-    expect(readCard(continuationPrompt(task, 'report')).parts.map(one => one.told)).toEqual([true, undefined])
+    expect(task.team!.members.map(m => m.told)).toEqual([true, undefined])
   })
 })
 
@@ -515,6 +516,20 @@ describe('the job board a part works from', () => {
   it('a landed part is one line: who, the label, the first words of its items and their sources', () => {
     expect(landedLine(board, harbor)).toBe('Landed on the job board: mate a (harbor timetable): First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: [ferry.example](https://ferry.example/a), tide notes')
     expect(landedLine(board, harbor).split('\n')).toHaveLength(1)
+  })
+
+  it('a page title with a bar in it stays one link inside one cell of the result table', () => {
+    const page = 'https://garden.example/moss', other = 'https://moss.example/care'
+    const line = continuationPrompt(job([found('a', { handBack: { status: 'done', items: [{ text: '이끼는 그늘에서 자라요', sources: [page, other], titles: { [page]: '이끼 키우기 | 물 주기 [초보]', [other]: '이끼|돌보기' } }] } })]), 'report')
+    expect(line).toContain(`[1:[이끼 키우기 물 주기 초보](${page}), 2:[이끼 돌보기](${other})]`)
+  })
+
+  it('parts that share one brief are each told the label that sets them apart, and a part whose brief says it all is told it once', () => {
+    const shared = '봄 학기 개강 전에 시작하는 주 2회 저녁 강좌와 수강료를 알아봐 줘.'
+    const asked = ['도예', '목공', '제과'].map(title => memberTask(part(title, 'hired', { title: `${title} 강좌`, brief: shared }), '세 가지 강좌 비교', undefined, NOW))
+    asked.forEach((task, at) => expect(task).toContain(`Your part:\n${['도예', '목공', '제과'][at]} 강좌\n${shared}`))
+    expect(new Set(asked).size).toBe(3)
+    for (const title of ['목공 강좌', '목공 강좌 수강료 알아보기']) expect(memberTask(part('a', 'hired', { title, brief: '목공 강좌 수강료 알려줘' }), '강좌', undefined, NOW)).toContain('Your part:\n목공 강좌 수강료 알려줘\n')
   })
 
   it('a part\'s task holds the board after the whole ask, and a handed-over part holds the giver\'s result and the board', () => {
