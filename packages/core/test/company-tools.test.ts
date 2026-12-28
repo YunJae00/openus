@@ -2007,10 +2007,17 @@ test('in a group, the same work handed to every other member while the person na
   const pair = (a: string, b: string) => [{ who: '지민', covers: a }, { who: '서연', covers: b }]
   for (const [message, allWord, rows, share] of [
     ['겨울에 읽을 소설을 한 사람씩 골라 줘', '멤버별로', pair('겨울 소설 1권 추천 (지민)', '겨울 소설 1권 추천 (서연)'), '겨울 소설 1권 추천'],
-    ['pick a board game, one per head', '', pair('지민: a board game pick', '서연: a board game pick'), ': a board game pick'],
+    ['pick a board game, one per head', '', pair('지민: a board game pick', '서연: a board game pick'), 'a board game pick'],
     ['야식 메뉴 다들 하나씩 정해 줘', 'each', pair('야식 메뉴 하나', '야식 메뉴 하나'), '야식 메뉴 하나'],
   ] as const) expect(await run(message, { allWord, each: '', ask: message, parts: rows }), message).toEqual(['엔그램', '지민', '서연'].map(who => ({ who, part: share })))
   expect(await run('야식 메뉴 다들 하나씩 정해 줘', { allWord: '', each: '야식으로 먹을 메뉴 한 가지', ask: '야식', parts: pair('야식 메뉴 하나 (지민)', '야식 메뉴 하나 (서연)') })).toEqual(['엔그램', '지민', '서연'].map(who => ({ who, part: '야식으로 먹을 메뉴 한 가지' })))
+  for (const [message, rows, share] of [
+    ['가을에 걸을 둘레길을 저마다 한 군데씩 뽑아 줘', pair('가을 둘레길 한 군데 뽑기 (리서치)', '가을 둘레길 한 군데 뽑기 (카피)'), '가을 둘레길 한 군데 뽑기'],
+    ['a podcast to try, one from every one of you', pair('리서치 담당: one podcast pick', '카피 담당 - one podcast pick'), 'one podcast pick'],
+    ['주말 전시 하나씩 골라 줘', pair('지민(리서치 담당) 주말 전시 하나', '주말 전시 하나, 카피'), '주말 전시 하나'],
+  ] as const) expect(await run(message, { allWord: '', each: '', ask: message, parts: rows }), message).toEqual(['엔그램', '지민', '서연'].map(who => ({ who, part: share })))
+  expect(await run('둘레길 자료 찾고 소개 글도 써 줘', { allWord: '', each: '', ask: '둘레길', parts: pair('둘레길 자료 리서치', '둘레길 소개 카피 쓰기') })).toEqual([{ who: '지민', part: '둘레길 자료 리서치' }, { who: '서연', part: '둘레길 소개 카피 쓰기' }])
+  expect(await run('리서치랑 카피 나눠서 해 줘', { allWord: '', each: '', ask: '나눠서', parts: pair('리서치', '카피') })).toEqual([{ who: '지민', part: '리서치' }, { who: '서연', part: '카피' }])
   expect(await run('대전이랑 춘천 단풍 시기 알아봐 줘', { allWord: '', each: '', ask: '단풍', parts: pair('대전 단풍 시기', '춘천 단풍 시기') })).toEqual([{ who: '지민', part: '대전 단풍 시기' }, { who: '서연', part: '춘천 단풍 시기' }])
   expect(await run('서연, 지민 둘이서 야식 메뉴 하나씩 정해 줘', { allWord: '', each: '', ask: '야식', parts: pair('야식 메뉴 하나', '야식 메뉴 하나') })).toEqual([{ who: '지민', part: '야식 메뉴 하나' }, { who: '서연', part: '야식 메뉴 하나' }])
   expect(await run('서연과 지민 둘에게 대전이랑 춘천 단풍을 물어봐 줘', { allWord: '서연과 지민', each: '맡은 도시 단풍', ask: '단풍', parts: pair('대전 단풍', '춘천 단풍') })).toEqual([{ who: '지민', part: '대전 단풍' }, { who: '서연', part: '춘천 단풍' }])
