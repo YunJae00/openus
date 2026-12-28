@@ -117,7 +117,7 @@ test('a member of the room keeps a share given there, whatever job it was made f
   expect(task.team!.members.map(m => [m.self ?? m.role, m.brief.includes('저는 수국으로 할게요.')]), 'what the bot told them about its own share is in that share').toEqual([['바다', true], ['장미', false]])
 })
 
-test('rows that all carry one new name, or one that differs by its number alone, carry no name: a bot each named after its part when bots were asked for and helpers when not, and nearly copied words still ask for bots while invented ones do not', async () => {
+test('rows that all carry one new name, or one that differs by its number alone, carry no name: a bot each named after its part when bots were asked for and helpers when not, and words that are not in the message still ask for bots', async () => {
   const d = await desk(), ask = '화분 고르기를 봇 둘한테 하나씩 맡겨 줘'
   const run = async (id: string, args: Record<string, unknown>, message = ask): Promise<Facts> => { const task = job(id, d.lead, message), host: AssignHost = { change: async work => work(task, [task]), release: async () => undefined, later: async () => undefined, running: async () => [], ...peerEnds(d.paths, task), said: () => message, job: () => ({ change: async () => undefined, later: async () => undefined }) }; return JSON.parse(await assignTool(d.paths, host, () => undefined).run({ ask, ...args }, { task: '' }) as string) as Facts }
   const one = await run('t1', { newBots: '봇 둘한테', parts: [{ who: '봇', covers: '큰 화분' }, { who: '봇', covers: '작은 화분' }] })
@@ -129,5 +129,5 @@ test('rows that all carry one new name, or one that differs by its number alone,
   expect((await run('t6', { newBots: '', parts: [{ who: '도우미', covers: '거름' }, { who: '도우미', covers: '물받이' }] }, '새 봇 말고 거름이랑 물받이 나눠서 봐 줘')).started, 'no bots asked for').toEqual([{ part: '거름' }, { part: '물받이' }])
   for (const [id, newBots] of [['t7', 'none'], ['t8', 'none: helpers, no bots']] as const) expect((await run(id, { newBots, parts: [{ covers: `${id} 비료` }, { covers: `${id} 호스` }] }, 'no new bots please, none at all: helpers can look at 비료 and 호스')).started.map(row => row.who), newBots).toEqual([undefined, undefined])
   expect((await run('t2', { newBots: '봇 둘한테 하나씩 맡아', parts: [{ covers: '토분' }, { covers: '유리 화분' }] })).started.map(row => row.who)).toEqual(['토분', '유리 화분'])
-  expect((await run('t3', { newBots: 'two helpers each', parts: [{ covers: '받침' }, { covers: '삽' }] })).started.map(row => row.who)).toEqual([undefined, undefined])
+  expect((await run('t3', { newBots: 'two bots, one pot each', parts: [{ covers: '받침' }, { covers: '삽' }] })).started.map(row => row.who)).toEqual(['받침', '삽'])
 })

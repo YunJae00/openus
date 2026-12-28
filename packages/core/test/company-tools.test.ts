@@ -2101,15 +2101,15 @@ test('in a group, the same work handed to every other member while the person na
   expect(await run('야식 메뉴 하나 정해 줘', { allWord: '', each: '', ask: '야식', parts: [{ who: '지민', covers: '야식 메뉴 하나' }] }, async () => ['엔그램', '지민'])).toEqual([{ who: '지민', part: '야식 메뉴 하나' }])
 })
 
-test('asked for a bot per part, a part with no name becomes a bot named after what it covers; words the person never wrote, or none, leave it a helper, and in a group room there is no such choice', async () => {
+test('asked for a bot per part, a part with no name becomes a bot named after what it covers; also when the words for it are not copied from the message; only none or nothing leaves it a helper, and in a group room there is no such choice', async () => {
   const run = async (said: string, newBots: string, host = {}): Promise<[(string | undefined)[], number]> => {
     const o = await office(), before = (await loadBots(o.paths)).length
     await assignTool(o.paths, { ...o.host, said: () => said, ...host }, o.changed).run({ ask: said, newBots, parts: [{ who: '오름 담당', covers: '제주 오름' }, { covers: '울릉 해안길' }, { who: 'helper', covers: '거제 섬길' }] }, { task: '' })
     return [o.task.team!.members.map(m => m.botId ? m.role : undefined), (await loadBots(o.paths)).length - before]
   }
   expect(await run('제주 오름이랑 울릉 해안길, 거제 섬길을 봇한테 하나씩 시켜 줘', '봇한테 하나씩')).toEqual([['오름 담당', '울릉 해안길', '거제 섬길'], 3])
-  for (const word of ['봇 세 마리, 한 곳씩', '세 봇, 하나씩', '봇: 하나씩', '3 bots, one each']) expect((await run('제주 오름이랑 울릉 해안길, 거제 섬길을 봇한테 하나씩 시켜 줘', word))[1], word).toBe(3)
-  for (const word of ['', '0', 'a bot each', '새 봇']) expect(await run('제주 오름이랑 울릉 해안길, 거제 섬길을 나눠서 봐 줘', word), word).toEqual([['오름 담당', undefined, undefined], 1])
+  for (const word of ['봇 세 마리, 한 곳씩', '세 봇, 하나씩', '봇: 하나씩', '3 bots, one each', 'three bots, one island each', 'a bot per walk']) expect((await run('제주 오름이랑 울릉 해안길, 거제 섬길을 봇한테 하나씩 시켜 줘', word))[1], word).toBe(3)
+  for (const word of ['', 'none', 'None: helpers.']) expect(await run('제주 오름이랑 울릉 해안길, 거제 섬길을 나눠서 봐 줘', word), word).toEqual([['오름 담당', undefined, undefined], 1])
   expect(JSON.stringify(assignTool({} as never, { members: async () => ['하람'] } as unknown as AssignHost, () => {}).argsSchema)).not.toContain('newBots')
 })
 

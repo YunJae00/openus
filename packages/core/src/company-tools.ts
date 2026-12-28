@@ -326,7 +326,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const copied = (value: unknown): number => { const message = fold(host.said?.() ?? ''), copy = fold(said(value, 60)).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return copy.filter(word => message.includes(word)).length / (copy.length || 1) }
       const asked = rows(args['parts']), crew = await host.members?.() ?? [], team = crew.length ? await loadBots(paths) : [], names = (text: string): boolean => crew.some(name => fold(text).includes(fold(name)))
       const each = !crew.length ? '' : copied(args['allWord']) > 0.5 && !names(said(args['allWord'], 60)) ? said(args['each'], COVERS_CHARS) : names(host.said?.() ?? '') ? '' : sameForOthers(asked, crew, team.find(bot => bot.id === host.self)?.name.trim() ?? '', said(args['each'], COVERS_CHARS), name => { const bot = team.find(bot => fold(bot.name) === fold(name)); return `${bot?.label ?? ''} ${bot?.purpose ?? ''}` })
-      const wanted = said(args['newBots'], 60), bots = !host.members && !fold(wanted).startsWith(NO_BOTS) && (copied(wanted) > 0 || Number(/\d+/.exec(wanted)?.[0]) === asked.length)
+      const wanted = said(args['newBots'], 60), bots = !host.members && !!wanted && !fold(wanted).startsWith(NO_BOTS)
       const parts = (each ? crew.map(name => ({ who: name, covers: each })) : asked).map(partOf).map(briefed).map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || part.covers } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
