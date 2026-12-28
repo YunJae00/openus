@@ -196,7 +196,7 @@ async function inventory(): Promise<Record<string, string>> {
   await titleFor(title.engine, WORKDIR, '{message}', '{answer}')
   add('title', title.prompts[0]!)
   add('desk.plan', DESK_PLAN_PREFIX)
-  add('job.change', jobChangePrompt({ goal: '{goal}', team: { told: ['{condition}'], members: [{ id: 'm1', role: '{teammate}', botId: 'b-1', title: '{part}', brief: '{brief}', background: true, parentId: null, state: 'working' }] } } as unknown as DelegatedTask, { message: '{message}', before: '{before}', language: '{language}' }))
+  add('job.change', jobChangePrompt({ goal: '{goal}', team: { told: ['{condition}'], members: [{ id: 'm1', role: '{teammate}', botId: 'b-1', title: '{part}', brief: '{brief}', background: true, parentId: null, state: 'working' }] } } as unknown as DelegatedTask, { messages: ['{message}'], before: '{before}', language: '{language}' }))
   add('memory.remember', rememberPrompt({ user: '{user}', previous: '{previous}', places: ['{place}'] }, ['{known}']))
   add('memory.sort', sortPrompt(['{line}']))
   add('memory.task-recall', taskRecall({ search: () => [{ id: 'n-1' }], get: () => note('n-1') } as never, '{task}'))

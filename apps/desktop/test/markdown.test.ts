@@ -153,6 +153,17 @@ describe('found items and suggested replies', () => {
     expect(answerHtml('[이 문장은 스무 글자를 넘는 꽤 긴 링크 글이에요](https://pharm.example/duty)')).toContain('<a target="_blank" rel="noopener noreferrer" href="https://pharm.example/duty">')
   })
 
+  it('draws rows written without a header row as a table without one, and leaves code, a table with its header and a lone bar as they are', () => {
+    const html = answerHtml('정리했어요.\n\n| 토마토 | 물 많이 | [밭](https://a.example) |\n| 상추 | 그늘 | [흙](https://b.example) |\n\n더 볼까요?')
+    expect(html.match(/<tr>/g)).toHaveLength(2)
+    expect(html).not.toMatch(/<th|\|/)
+    expect(html).toContain('더 볼까요?')
+    expect(answerHtml('|---|---|\n| 상추 | 그늘 |').match(/<tr>/g)).toHaveLength(1)
+    expect(answerHtml('| 작물 | 자리 |\n|---|---|\n| 상추 | 그늘 |')).toContain('<thead>')
+    expect(answerHtml('```\n| a | b |\n| c | d |\n```')).toContain('| a | b |\n| c | d |')
+    for (const text of ['| 혼잣말', 'a | b', '| 하나 |\n| 둘 |']) expect(answerHtml(text)).not.toContain('<table')
+  })
+
   it('keeps a comparison of three or more rows as one table, with the source link of every row', () => {
     const html = answerHtml('세 도시 날씨예요.\n\n| 도시 | 날씨 | 기온 | 출처 |\n|---|---|---|---|\n| 서울 | 구름많음 | 13.1°C | [네이버 날씨](https://weather.naver.com/today/09) |\n| 부산 | 비 | 14.0°C | [네이버 날씨](https://weather.naver.com/today/08) |\n| 제주 | 흐림 | 15.6°C | [네이버 날씨](https://weather.naver.com/today/14) |')
     expect(html.match(/<table>/g)).toHaveLength(1)

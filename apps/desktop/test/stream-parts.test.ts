@@ -59,6 +59,8 @@ it('holds a streaming table back until its delimiter row has ended', () => {
   expect(ready.tail).toBe('| Boat | Leaves |\n|---|---|\n| Gull')
   expect(answerHtml(ready.tail)).toContain('<table>')
   expect(answerHtml(streamParts('| Boat | Leaves |\n|---|---|\n').tail)).toContain('>Boat</th>')
+  expect(streamParts('| Gull | 9:00 |\n| ').tail).toBe('')
+  expect(answerHtml(streamParts('| Gull | 9:00 |\n| Tern | 1').tail)).toBe(answerHtml('| Gull | 9:00 |\n| Tern | 1 |'))
   expect(streamParts('| a |\n| b |\n| c').tail).toBe('| a |\n| b |\n| c')
 })
 

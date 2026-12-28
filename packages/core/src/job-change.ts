@@ -1,9 +1,10 @@
 import { contextExcerpt } from './context-excerpt.js'
-import type { DelegatedTask } from './delegated-tasks.js'
+import { memberOpen, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
+import { fold } from './desk-skills.js'
 import { jobParts } from './job-ledger.js'
 
 export interface JobChange { off: string[]; swap: { part: string; to: string }[]; add: { who: string; covers: string }[]; condition: string }
-interface JobSaid { message: string; before?: string; language: string }
+interface JobSaid { messages: readonly string[]; before?: string; language: string }
 
 const WORDS = 300
 const partsByName = (job: DelegatedTask): Map<string, { id: string; covers: string }> => new Map(jobParts(job).filter(m => m.state !== 'released').map(m => [m.botId || m.friend || !m.title ? m.role : m.title, { id: m.id, covers: m.title ?? m.brief }]))
@@ -25,15 +26,15 @@ export function jobChangeSchema(job: DelegatedTask): object {
   }
 }
 
-export function jobChangePrompt(job: DelegatedTask, { message, before, language }: JobSaid): string {
+export function jobChangePrompt(job: DelegatedTask, { messages, before, language }: JobSaid): string {
   return [
     'A person asked for a job and it is under way. Read what their new message changes in it, and nothing else.',
     `The job: ${contextExcerpt(job.goal, WORDS)}`,
     'Its parts:', ...[...partsByName(job)].map(([name, { covers }]) => `- ${name}${covers === name ? '' : `: ${contextExcerpt(covers, WORDS)}`}`),
     ...(job.team?.told?.length ? ['Conditions already given:', ...job.team.told.map(line => `- ${line}`)] : []),
     ...(before ? [`Last said to them: ${contextExcerpt(before, WORDS)}`] : []),
-    `Their message: ${contextExcerpt(message, WORDS * 2)}`,
-    'off: parts they no longer want, with nothing in their place.',
+    ...(messages.length > 1 ? ['Their new messages, in the order sent; on one and the same item the later one counts:', ...messages.map(message => `- ${contextExcerpt(message, WORDS * 2)}`)] : [`Their message: ${contextExcerpt(messages[0] ?? '', WORDS * 2)}`]),
+    'off: every part they no longer want.',
     'swap: a part they want replaced by something else, and to: what takes its place.',
     `add: one more item of the very kind the parts are about, wanted beside them for this job's one result: its name and what it covers, in ${language}, worded like the parts' own.`,
     `condition: something new that every part has to keep to from now on, such as a limit or a wish, as one line in ${language}; null when there is none.`,
@@ -47,14 +48,20 @@ export function readJobChange(raw: unknown, job: DelegatedTask): JobChange {
   return { off: [...new Set(list(said['off']).map(idOf))].filter(id => id && !swap.some(row => row.part === id)), swap, add: list(said['add']).map(record).map(row => ({ who: words(row['name']), covers: words(row['covers']) })).filter(row => row.covers), condition: words(said['condition']) }
 }
 
-export function jobChangeCalls({ off, swap, add, condition }: JobChange, changed: boolean, job: DelegatedTask): Record<string, unknown>[] {
-  const bots = jobParts(job).every(m => m.botId)
+const labels = (m: TeamMember): string[] => [m.botId ? m.role : '', m.title ?? ''].map(fold).filter(Boolean)
+const about = (item: { who: string; covers: string }, m: TeamMember): boolean => [item.who, item.covers].map(fold).filter(Boolean).some(name => labels(m).some(label => label.includes(name) || name.includes(label)))
+
+export function jobChangeCalls({ off, swap, add, condition }: JobChange, { first, last, now, apart }: { first: DelegatedTask; last: DelegatedTask; now: DelegatedTask; apart: boolean }): Record<string, unknown>[] {
+  const parts = jobParts(now).filter(m => m.state !== 'released'), here = (id: string): boolean => parts.some(m => m.id === id)
+  const changed = (id: string, since: DelegatedTask): boolean => { const was = jobParts(since).find(m => m.id === id), is = parts.find(m => m.id === id); return !!was && !!is && (was.title !== is.title || !is.brief.startsWith(was.brief)) }
+  const joined = parts.filter(m => !jobParts(first).some(one => one.id === m.id))
+  const missing = [...add, ...swap.filter(({ part }) => !here(part)).map(({ to }) => ({ who: to, covers: to }))].filter(item => { const at = joined.findIndex(m => about(item, m)); if (at >= 0) joined.splice(at, 1); return at < 0 }).slice(joined.length)
+  const open = jobParts(last).filter(m => memberOpen(m) && here(m.id)), told = (now.team?.told?.length ?? 0) > (last.team?.told?.length ?? 0) || !swap.length && !!open.length && open.every(m => changed(m.id, last))
+  const bots = parts.every(m => m.botId)
   return [
-    ...off.map(part => ({ off: part })),
-    ...changed ? [] : [
-      ...swap.map(({ part, to }) => ({ job: part, replace: [{ covers: to, brief: to }] })),
-      ...(add.length ? [{ add: add.map(({ who, covers }) => ({ who: bots ? who : '', covers })) }] : []),
-      ...(condition ? [{ tell: condition }] : []),
-    ],
+    ...off.filter(here).map(part => ({ off: part })),
+    ...swap.filter(({ part }) => here(part) && !changed(part, first)).map(({ part, to }) => ({ job: part, replace: [{ covers: to, brief: to }] })),
+    ...(missing.length ? [{ add: missing.map(({ who, covers }) => ({ who: bots ? who : '', covers })) }] : []),
+    ...(condition && !told && !apart ? [{ tell: condition }] : []),
   ]
 }

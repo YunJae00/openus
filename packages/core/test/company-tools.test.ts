@@ -362,6 +362,20 @@ test('tell gives one line to every part still open, a named teammate and a part 
   expect(o.rebriefed).toEqual([])
 })
 
+test('a part that joins later, a named teammate included, and a part given a new brief both keep the lines already told to all, in the stored part and in the words sent', async () => {
+  const o = await office(), LINE = '휠체어로 갈 수 있는 곳만'
+  await o.assign({ ask: '전시 고르기', parts: [{ brief: '사진전 찾아줘' }] })
+  o.task.team!.members[0]!.state = 'working'
+  o.steerable(true)
+  await o.steer({ ask: '전시 고르기', tell: LINE })
+  const sent = vi.spyOn(o.host, 'peer')
+  expect(facts(await o.steer({ ask: '전시 고르기', add: [{ brief: '도예전 찾아줘' }, { who: '지민', brief: '판화전 찾아줘' }] })).started).toHaveLength(2)
+  await o.steer({ ask: '전시 고르기', job: 'm1', replace: [{ brief: '영상전 찾아줘' }] })
+  expect(o.task.team!.members.map(m => m.brief)).toEqual([`영상전 찾아줘\n${LINE}`, `도예전 찾아줘\n${LINE}`, `판화전 찾아줘\n${LINE}`])
+  expect(sent.mock.calls.map(([, part]) => part.brief)).toEqual([`판화전 찾아줘\n${LINE}`])
+  expect(o.rebriefed).toEqual([[`m1:영상전 찾아줘\n${LINE}`]])
+})
+
 test('a line for everyone needs no part name: with one job open, tell reaches every open part whatever job says, and a change of parts under that name is still refused', async () => {
   const o = await office()
   await o.assign({ ask: '봄 소풍 도시락', parts: [{ who: '지민', brief: '김밥집 찾아줘' }, { who: '서연', brief: '과일 가게 찾아줘' }] })

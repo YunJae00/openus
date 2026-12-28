@@ -91,7 +91,7 @@ function tableHtml(token: Tokens.Table, inline: (tokens: Tokens.TableCell['token
   const cell = (tag: 'th' | 'td', one: ReturnType<typeof read>[number], column: number): string =>
     `<${tag}${shortCell(one.plain) ? ' data-cell="short"' : ''}${one.align ? ` align="${one.align}"` : numeric[column] ? ' data-num="true"' : ''}${stacks && tag === 'td' && column && head[column]?.plain ? ` data-label="${head[column].label}"` : ''}>${one.html}</${tag}>`
   const row = (tag: 'th' | 'td', cells: ReturnType<typeof read>): string => `<tr>${cells.map((one, column) => cell(tag, one, column)).join('')}</tr>`
-  return `<div class="answer-table"${stacks ? ' data-stack="true"' : ''} tabindex="0"><table><thead>${row('th', head)}</thead><tbody>${body.map(cells => row('td', cells)).join('')}</tbody></table></div>`
+  return `<div class="answer-table"${stacks ? ' data-stack="true"' : ''} tabindex="0"><table>${head.some(one => one.plain) ? `<thead>${row('th', head)}</thead>` : ''}<tbody>${body.map(cells => row('td', cells)).join('')}</tbody></table></div>`
 }
 
 const FILE_LINK = /\[[^\]]*\]\((engram-artifact:[^)\s]+)\)/g
@@ -159,6 +159,25 @@ export function streamParts(text: string): { settled: string; tail: string } {
 
 const TABLE_ROW = /^\s*\|/
 const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
+const DELIMITER_BEGUN = /^\s*\|[\s:|-]*$/
+const cellsOf = (row: string): number => row.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).length
+
+function drawnTables(text: string): string {
+  const lines = text.split('\n'), out: string[] = []
+  let fenced = false
+  for (let at = 0; at < lines.length;) {
+    if (FENCE.test(lines[at]!)) fenced = !fenced
+    let end = at
+    while (!fenced && end < lines.length && TABLE_ROW.test(lines[end]!)) end++
+    if (end === at) { out.push(lines[at++]!); continue }
+    const rows = lines.slice(at, end), cells = cellsOf(rows[0]!), ruled = DELIMITER_ROW.test(rows[0]!)
+    const bare = cells > 1 && /\|\s*$/.test(rows[0]!) && !DELIMITER_ROW.test(rows[1] ?? '') && rows.every((row, index) => cellsOf(row) === cells || index === rows.length - 1 && cellsOf(row) < cells)
+    if (bare) out.push('|  '.repeat(cells) + '|', ...ruled ? [] : ['|---'.repeat(cells) + '|'])
+    out.push(...rows)
+    at = end
+  }
+  return out.join('\n')
+}
 
 function heldTable(lines: string[]): number {
   const end = lines.at(-1) === '' ? lines.length - 1 : lines.length
@@ -166,7 +185,7 @@ function heldTable(lines: string[]): number {
   while (start > 0 && TABLE_ROW.test(lines[start - 1]!)) start--
   const rows = end - start
   if (rows === 1) return start
-  return rows === 2 && DELIMITER_ROW.test(lines[start + 1]!) && end === lines.length ? start : lines.length
+  return rows === 2 && DELIMITER_BEGUN.test(lines[start + 1]!) && end === lines.length ? start : lines.length
 }
 
 const CLOSERS: Record<string, string> = { '`': '`', '**': '**', '~~': '~~', '*': '*', '[': ']()' }
@@ -260,5 +279,5 @@ function renderAnswerHtml(text: string, sourceUrls: string[], roster: readonly C
   renderer.checkbox = token => `<span class="answer-check"${token.checked ? ' data-checked="true"' : ''}></span>`
   const code = renderer.code.bind(renderer)
   renderer.code = token => `<div class="answer-code"><div class="answer-code-head"><button type="button" data-copy-code="true" aria-label="${t('answer.copyCode')}" title="${t('answer.copyCode')}">${COPY_ICON}${COPIED_ICON}</button></div>${code(token)}</div>`
-  return marked.parse(dedent(visible), { async: false, breaks: true, renderer, tokenizer: markdownTokenizer() }) as string
+  return marked.parse(drawnTables(dedent(visible)), { async: false, breaks: true, renderer, tokenizer: markdownTokenizer() }) as string
 }

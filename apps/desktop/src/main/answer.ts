@@ -238,23 +238,29 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (SAYS.has(tool.name)) sayFirst(args['say'])
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
-    const read = args['separate'] === true ? (await changes.at(-1)?.read)?.change : undefined
-    const fact = tool.run(read && (read.off.length || read.swap.length || read.add.length) ? { ...args, separate: false } : args, ctx)
-    if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; if (inGroup && !internal) handedSay ??= sayOf(args['say']); workStarts() }, () => undefined))
+    const read = args['separate'] === true ? (await changes.at(-1))?.change : undefined
+    const joins = args['separate'] !== true || !!read && !!(read.off.length || read.swap.length || read.add.length)
+    const fact = tool.run(joins && args['separate'] === true ? { ...args, separate: false } : args, ctx)
+    if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; secondJob ||= !joins; if (inGroup && !internal) handedSay ??= sayOf(args['say']); workStarts() }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
-  const changes: { read: Promise<{ job: DelegatedTask; change: JobChange } | undefined>; since: number }[] = []
-  const readChange = (said: string): void => {
+  type Reading = { first: DelegatedTask; last: DelegatedTask; change: JobChange }
+  const heardOn: { said: readonly string[]; job: Promise<DelegatedTask | undefined> }[] = [], changes: Promise<Reading | undefined>[] = []
+  let secondJob = false
+  const readChange = (said: readonly string[]): void => {
     if (internal && !heard.length || scheduled || resultRow || teammate) return
     const before = world.history.filter(row => row.role === 'assistant' && !row.progress).at(-1)?.text
-    changes.push({ since: delegations, read: (async () => {
-      const job = openJobOf(await listTasks(paths), room?.id ?? botId)
-      if (!job) return undefined
-      const read = await inCallerSlot(() => collectResult(engine, { prompt: jobChangePrompt(job, { message: said, language, ...(before ? { before } : {}) }), tier: MODEL_TIER.lead, jsonSchema: jobChangeSchema(job), workdir: engineCwd(paths), ...(signal ? { signal } : {}) }))
-      return { job, change: readJobChange(extractJson(read), job) }
-    })().catch(error => { if (!signal?.aborted) flog('job-change', error); return undefined }) })
+    heardOn.push({ said, job: listTasks(paths).then(tasks => openJobOf(tasks, room?.id ?? botId)) })
+    const sofar = [...heardOn]
+    changes.push((async () => {
+      const jobs = await Promise.all(sofar.map(one => one.job)), last = jobs.at(-1)
+      if (!last) return undefined
+      const messages = sofar.filter((_, at) => jobs[at]?.id === last.id).flatMap(one => one.said), first = jobs.find(job => job?.id === last.id)!
+      const read = await inCallerSlot(() => collectResult(engine, { prompt: jobChangePrompt(last, { messages, language, ...(before ? { before } : {}) }), tier: MODEL_TIER.lead, jsonSchema: jobChangeSchema(last), workdir: engineCwd(paths), ...(signal ? { signal } : {}) }))
+      return { first, last, change: readJobChange(extractJson(read), last) }
+    })().catch(error => { if (!signal?.aborted) flog('job-change', error); return undefined }))
   }
-  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); readChange(words.join('\n')) } return words })
+  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); readChange(words) } return words })
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
   const handOver = handOverFirst(!teammate)
@@ -323,7 +329,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   try {
     memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
     const jobs = await listTasks(paths), changesJob = everyTool.find(tool => tool.name === 'steer')
-    readChange(message)
+    readChange([message])
     if (waits && !resultRow && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
     const bots = await loadBots(paths)
     const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
@@ -356,9 +362,9 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (groupSay()) delete trace.first
     else if (streamed.slice(sent).trim() && !handedOff()) letOut(streamed.slice(sent))
     await Promise.all(handing)
-    if (changesJob && !nothingToAdd) for (const { read, since } of changes) {
-      const said = await read
-      for (const args of said && !signal?.aborted ? jobChangeCalls(said.change, delegations > since, said.job) : []) { onStep?.(`steer: ${Object.values(args)[0]}`); await changesJob.run(args, { task: message, ...(signal ? { signal } : {}) }) }
+    if (changesJob && !nothingToAdd) for (const reading of new Map((await Promise.all(changes)).flatMap(one => one ? [[one.last.id, one] as const] : [])).values()) {
+      const now = (await listTasks(paths)).find(job => job.id === reading.last.id)
+      for (const args of now && !signal?.aborted ? jobChangeCalls(reading.change, { ...reading, now, apart: secondJob }) : []) { onStep?.(`steer: ${Object.values(args)[0]}`); await changesJob.run(args, { task: message, ...(signal ? { signal } : {}) }) }
     }
     const draft = handedOff() ? '' : groupSay() ?? (result.answer.trim() ? `${head}${result.answer}` : streamed.trim())
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }

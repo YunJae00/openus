@@ -230,7 +230,6 @@
       "against": [
         "apps/desktop/src/main/ipc.ts#registerIpc(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel)))",
         "apps/desktop/src/main/task-closing.ts#closingLang(asked ?? goal)",
-        "apps/desktop/src/main/team-runner.ts#teamRunner(goal)",
         "text"
       ],
       "owner": "step3-pgen-e"

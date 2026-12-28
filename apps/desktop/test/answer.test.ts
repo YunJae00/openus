@@ -10,6 +10,9 @@ const KOREAN_THREAD = roomLine('Korean')
 import { SPEAK_RULE, roomLine } from '../../../packages/core/src/prompt.js'
 import { PERSON_MEMORY, recordFacts } from '../../../packages/core/src/bot-memory.js'
 import { createBot, updateBot } from '../../../packages/core/src/bots.js'
+import { steerTool, tellParts, type AssignHost } from '../../../packages/core/src/company-tools.js'
+import { listTasks, updateTask, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
+import type { VaultPaths } from '../../../packages/core/src/vault.js'
 import { changeRooms, newRoom } from '../../../packages/core/src/group-rooms.js'
 import { calendarLine } from '../../../packages/core/src/team-hire-tools.js'
 import { appTurn, continuationPrompt, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
@@ -801,15 +804,16 @@ describe('a change of an open job and the line about it are one call, and a repl
   const steer = (facts: object[]): AgentTool => ({ name: 'steer', description: 'steer', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify(facts.shift() ?? {}) })
   type Round = (job: ToolSessionJob) => Promise<string>
   const words = (text: string): Round => async job => { job.onToken?.(text); return text }
-  const turn = async (rounds: Round[], tools: AgentTool[], message: string, options: Parameters<typeof answer>[2] = {}, read = async (): Promise<string> => '{"off":[],"swap":[],"condition":null}') => {
+  const turn = async (rounds: Round[], given: AgentTool[] | ((paths: VaultPaths) => AgentTool[]), message: string, options: Parameters<typeof answer>[2] = {}, read = async (): Promise<string> => '{"off":[],"swap":[],"condition":null}') => {
     const prompts: string[] = [], shown: string[] = [], firsts: string[] = [], reads: string[] = []
     const world = await openWorld(await temp(), { ...fake(async job => { prompts.push(job.prompt); return rounds.shift()!(job) }), run: async function* (call) { reads.push(call.prompt); yield { type: 'result', text: await read() } } })
     const part = (id: string, title: string) => ({ id, title, role: 'helper', brief: `${title} 심는 때`, background: true, state: 'working', parentId: null, depth: 1, sessionKey: `part-${id}`, hiredAt: new Date().toISOString() })
     const job = { id: 't-garden', goal: '구근 세 가지 심는 때 알아봐줘', botId: world.botId, state: 'waiting', turns: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), approvals: [], log: [], awaitingEmployees: true, team: { members: [part('m1', '튤립'), part('m2', '수선화'), part('m3', '크로커스')], ask: '구근 세 가지', hires: 3, maxHires: 8, maxDepth: 2, big: false } }
     await writeFile(join(world.paths.cache, 'tasks.json'), JSON.stringify({ version: 2, tasks: [job] }))
+    const tools = typeof given === 'function' ? given(world.paths) : given
     const done = await answer(world, message, { tools, onToken: text => shown.push(text), onFirst: async text => { firsts.push(text) }, ...options })
     expect(rounds, 'every round was used').toEqual([])
-    return { done, prompts, shown: shown.join(''), firsts, reads }
+    return { done, prompts, shown: shown.join(''), firsts, reads, job: (await listTasks(world.paths))[0]! }
   }
 
   it.each(['고마워, 천천히 해', '장갑 어디 뒀더라?', '왜 이리 굼뜬 거야', '튤립은 이제 됐어'])('%s, answered in words, is one model call', async message => {
@@ -857,6 +861,11 @@ describe('a change of an open job and the line about it are one call, and a repl
   }
   const change = (said: object) => async (): Promise<string> => JSON.stringify({ off: [], swap: [], condition: null, ...said })
   const calling = (name: string, args: Record<string, unknown>, line: string): Round => async job => { await job.tools.find(tool => tool.name === name)!.run(args, { task: '' }); return line }
+  const stored = (paths: VaultPaths): AgentTool[] => {
+    const on = async <T>(work: (task: DelegatedTask) => T): Promise<T | undefined> => { let out: T | undefined; await updateTask(paths, 't-garden', task => { out = work(task as DelegatedTask) }); return out }
+    const host: AssignHost = { self: '', change: on, release: async () => undefined, later: async () => undefined, peer: async () => ({ ok: false, reason: 'target-gone' }), job: () => ({ change: on, later: async () => undefined }), running: async () => [{ parts: (await listTasks(paths))[0]!.team!.members, change: on, release: async () => undefined, later: async () => undefined, steerable: () => true, rebrief: () => undefined, tell: async line => (await on(task => tellParts(task, line)))!.map(m => m.id) }] }
+    return [steerTool(paths, host, () => undefined)]
+  }
   const refusing: AgentTool = { name: 'assign', description: 'assign', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify({ started: [], refused: [{ reason: 'has-part' }] }) }
 
   it.each<[string, Round[], number]>([
@@ -876,19 +885,34 @@ describe('a change of an open job and the line about it are one call, and a repl
 
   it('a replacement and a condition are carried out when the reply only spoke, and not a second time when the turn changed the work itself', async () => {
     const read = change({ swap: [{ part: '수선화', to: '히아신스' }], condition: '화분에서 키울 수 있는 것만' })
-    const spoke = recorded(), did = recorded()
+    const spoke = recorded()
     await turn([words('네, 그렇게 볼게요.')], [spoke.tool], '수선화 말고 히아신스로, 다 화분용으로', {}, read)
     expect(spoke.calls).toEqual([{ job: 'm2', replace: [{ covers: '히아신스', brief: '히아신스' }] }, { tell: '화분에서 키울 수 있는 것만' }])
-    await turn([calling('steer', { say: '바꿀게요.', ask: '', job: '수선화', replace: [{ covers: '히아신스', brief: '히아신스' }] }, '')], [did.tool], '수선화 말고 히아신스로, 다 화분용으로', {}, read)
-    expect(did.calls).toHaveLength(1)
+    const did = await turn([calling('steer', { say: '바꿀게요.', ask: '', job: '수선화', replace: [{ covers: '히아신스', brief: '히아신스' }], tell: '화분용만' }, '')], stored, '수선화 말고 히아신스로, 다 화분용으로', {}, read)
+    expect(did.job.team!.members.map(m => [m.title, m.state])).toEqual([['튤립', 'working'], ['히아신스', 'working'], ['크로커스', 'working']])
+    expect(did.job.team!.told).toEqual(['화분용만'])
   })
 
   it('words sent while the turn runs are read as well', async () => {
     const desk = recorded(), typed = ['튤립은 됐어']
     const reads = [change({}), change({ off: ['튤립'] })]
     const got = await turn([words('튤립은 이번 주가 좋대요.'), words('튤립은 뺄게요.')], [desk.tool], '어디까지 봤어?', { takeSteer: () => typed.splice(0) }, () => reads.shift()!())
-    expect(got.reads.map(prompt => /Their message: (.*)/.exec(prompt)![1])).toEqual(['어디까지 봤어?', '튤립은 됐어'])
+    expect(got.reads.map(prompt => /Their (?:new )?messages?[^:]*:\s([^]*?)\noff:/.exec(prompt)![1])).toEqual(['어디까지 봤어?', '- 어디까지 봤어?\n- 튤립은 됐어'])
     expect(desk.calls).toEqual([{ off: 'm1' }])
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['took one part off', { off: '수선화' }],
+    ['added the item', { add: [{ covers: '히아신스' }] }],
+    ['told everyone the condition', { tell: '화분에서 키울 수 있는 것만' }],
+    ['took one part off and added the item', { job: '수선화', replace: [], add: [{ covers: '히아신스' }] }],
+  ])('of three messages sent in a row about the open job none is lost and none is carried out twice when the turn\'s own call only %s', async (_what, own) => {
+    const typed = ['수선화는 빼 줘', '전부 화분에서 키울 수 있는 걸로'], none = change({}), all = change({ off: ['수선화'], add: [{ name: '히아신스', covers: '히아신스' }], condition: '화분에서 키울 수 있는 것만' })
+    let asked = 0
+    const got = await turn([calling('steer', { say: '그렇게 할게요.', ask: '', ...own }, '')], stored, '히아신스도 같이 봐 줘', { takeSteer: () => typed.splice(0) }, () => asked++ ? all() : none())
+    expect(got.job.team!.members.map(m => [m.title, m.state])).toEqual([['튤립', 'working'], ['수선화', 'released'], ['크로커스', 'working'], ['히아신스', 'hired']])
+    expect(got.job.team!.told).toEqual(['화분에서 키울 수 있는 것만'])
+    expect(got.job.team!.members.filter(m => m.state !== 'released' && !m.brief.includes('화분에서'))).toEqual([])
   })
 
   it.each<[string, object, boolean]>([
