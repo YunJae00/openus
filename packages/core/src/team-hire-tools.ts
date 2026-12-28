@@ -39,7 +39,7 @@ export function skipWalls(tool: AgentTool): AgentTool {
 export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
 type Item = HandBack['items'][number]
 const titled = (item: Item, titles?: ReadonlyMap<string, string>): Item => { const own = item.sources.flatMap(source => titles?.has(source) ? [[source, titles.get(source)!] as const] : []); return own.length ? { ...item, titles: Object.fromEntries(own) } : item }
-export const wordsBack = (words: string, sources: Iterable<string>, titles?: ReadonlyMap<string, string>): HandBack | undefined => words.trim() ? { items: [titled({ text: words.trim(), sources: [...sources] }, titles)], status: 'partial' } : undefined
+export const wordsBack = (words: string, sources: Iterable<string>, titles?: ReadonlyMap<string, string>): HandBack | undefined => words.trim() ? { items: [titled({ text: words.trim(), sources: [...sources].filter(source => !isSearchPage(source)) }, titles)], status: 'partial' } : undefined
 export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>): AgentTool {
   const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
   return {

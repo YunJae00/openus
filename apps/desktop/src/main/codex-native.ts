@@ -50,6 +50,7 @@ interface Turn {
   turnId: string
   settled: boolean
   ready: boolean
+  untaken?: string
   restart?: string
   reopen?: string
   reported?: () => void
@@ -145,7 +146,7 @@ class CodexSession {
 
   private stop(turn: Turn): void {
     if (turn.settled) return
-    if (!turn.turnId) { this.close(); return }
+    if (!turn.turnId || turn.untaken !== undefined) { this.close(); return }
     void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
     this.finish(turn, { answer: turn.answer, error: 'canceled' })
     this.quiet = endsClean(this.rpc.endCommands?.() ?? true, done => { this.hushed = done }).then(clean => {
@@ -177,6 +178,7 @@ class CodexSession {
   }
 
   private async startTurn(turn: Turn, words: string): Promise<void> {
+    turn.untaken = words
     turn.job.onResponseStart?.()
     turn.job.onStart?.()
     const started = await this.rpc.send('turn/start', {
@@ -204,7 +206,7 @@ class CodexSession {
     if (turn.turnId) this.completedTurns.add(turn.turnId)
     turn.turnId = ''
     turn.stalled = false
-    void ending.then(go => go ? this.startTurn(turn, words) : undefined)
+    void ending.then(go => go ? this.startTurn(turn, [turn.untaken, words].filter(Boolean).join('\n\n')) : undefined)
       .catch((error: unknown) => { this.finish(turn, { answer: turn.answer, error: error instanceof Error ? error.message : String(error) }); this.close() })
   }
 
@@ -260,6 +262,7 @@ class CodexSession {
     const { job, recorded } = turn
     const item = object(params['item']), id = text(item['id']), type = text(item['type'])
     const acting = type !== '' && type !== 'agentMessage' && type !== 'userMessage' && type !== 'reasoning'
+    if (type) turn.untaken = undefined
     if (acting && method === 'item/started') turn.running.add(id)
     if (method === 'item/completed') turn.running.delete(id)
     this.watch(turn)

@@ -36,7 +36,7 @@ it('a message the person sends in a bot room starts the search browser, a teamma
       const free = await pool.acquire()
       order.push('part')
       free?.()
-      const said = 'The night ferry leaves at 23:10'
+      const said = '밤 배는 23시 10분에 떠나요.'
       await job.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text: said, sources: ['https://ferry.example/night'] }], status: 'done' }, { task: '' })
       return { answer: said }
     }

@@ -24,7 +24,7 @@ function finder(rows: Row[], fetchPage: (url: string, signal?: AbortSignal) => P
 }
 async function session(tool: AgentTool, ask: string, queries: string[], finishAfter?: number): Promise<{ got: string[]; raw: string[] }> {
   const got: string[] = [], raw: string[] = [], finish = new AbortController()
-  const kept: AgentTool = { ...tool, run: async (args, context) => { const out = await tool.run(args, context); raw.push(out); return out } }
+  const kept: AgentTool = { ...tool, run: async (args, context) => { const out = await tool.run(args, context); raw.push(tool.told!(out)); return out } }
   const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => {
     for (const [i, query] of queries.entries()) { if (i === finishAfter) finish.abort(); got.push(unwrapped(String(await job.tools[0]!.run({ query, kind: 'news' })))) }
     return { answer: '' }

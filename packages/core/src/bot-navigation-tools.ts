@@ -139,6 +139,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
       },
       {
         name: 'search_web', effect: 'read', acts: false, parallel: true,
+        told: out => out.replace(/^(results for "[^\n]*") at https?:\/\/\S+:(?=\n|$)/, '$1:'),
         description: 'Search the web, their intranet included. Returns each result with its title, address, snippet and date; kind news searches news articles with outlet and date.',
         argsSchema: { type: 'object', properties: { query: { type: 'string' }, kind: { type: 'string', enum: ['news'] }, period: { type: 'string', enum: ['day', 'week', 'month'] } }, required: ['query'] },
         async run(args, context) {

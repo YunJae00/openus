@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ANSWER_FROM_THIS, HAND_BACK_MS, createBot, createTask, jobDueMs, listTasks, partWindowMs, runBot, updateTask, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
+import { answer, openWorld } from '../src/main/answer.js'
 import { MIN_PART_MS, peerWork } from '../src/main/part-tools.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { fakeClock } from './helpers/fake-clock.js'
@@ -114,10 +115,56 @@ for (const id of ['claude', 'codex'] as const) {
     const both = new Promise<void>(go => { release = go })
     const open: AgentTool = { name: 'open_page', effect: 'read', acts: false, parallel: true, description: '', argsSchema: {}, run: async args => { running.push(++now); if (now === 2) release(); await both; now--; return body(Number(String(args['url']).at(-1)), 300) } }
     const work = peerWork(peerOf(20_000), [open], [])
-    const { engine } = vendor(id, async turn => { await Promise.all([turn.call('open_page', { url: address(1) }), turn.call('open_page', { url: address(2) })]); return '둘 다 읽었어요.' })
-    await runBot({ engine, workdir: '/w' as EngineCwd, tools: work.tools }, '선석별 접안료 알아봐 줘', { signal: work.handed, session: 'bot-berth', guided: false, role: 'teammate', onStart: () => work.begin(), ...work.limits })
+    const { engine } = vendor(id, async turn => { await Promise.all([turn.call('open_page', { url: address(1) }), turn.call('open_page', { url: address(2) })]); await turn.call('hand_back', { items: [{ text: tail(1), sources: [address(1)] }], status: 'done' }).catch(() => undefined); return '' })
+    await runBot({ engine, workdir: '/w' as EngineCwd, tools: work.tools }, '선석별 접안료 알아봐 줘', { signal: work.handed, session: 'bot-berth', guided: false, role: 'teammate', onStart: () => work.begin(), ...work.limits }).catch(() => undefined)
     work.end()
     expect(running).toEqual([1, 2])
+  })
+}
+
+for (const id of ['claude', 'codex'] as const) {
+  const asTeammate = async (engine: Engine, work: ReturnType<typeof peerWork>) => {
+    const root = fileURLToPath(new URL('../../../tmp', import.meta.url))
+    await mkdir(root, { recursive: true })
+    return (await answer(await openWorld(await mkdtemp(join(root, 'engram-part-')), engine), '선석별 접안료 알아봐 줘', { signal: work.handed, internal: true, role: 'teammate', teammate: { who: 'You are 보리.', rule: 'Hand back.' }, language: 'Korean', tools: work.tools, onStart: () => work.begin(), ...work.limits })).result
+  }
+
+  it(`${id}: a named teammate that answers a change with a promise has not ended its part: it is told nothing is handed back, an empty hand-back before any read does not end it either, and it does the part`, async () => {
+    const { open, opened } = pages(300)
+    const work = peerWork(peerOf(20_000), [open], [])
+    let rounds = 0
+    const { engine, given } = vendor(id, async turn => {
+      if (++rounds === 1) return '네, 야간 접안료 위주로 알아볼게요.'
+      if (rounds === 2) { expect(await turn.call('hand_back', { items: [], status: 'nothing' })).toContain('"keepLooking":true'); return '아직 찾은 것이 없어요.' }
+      await turn.call('open_page', { url: address(1) })
+      await turn.call('hand_back', { items: [{ text: tail(1), sources: [address(1)] }], status: 'done' }).catch(() => undefined)
+      return ''
+    })
+    await asTeammate(engine, work)
+    work.end()
+    expect(rounds).toBe(3)
+    expect(given.join('\n')).toContain('"handedBack":false')
+    expect(opened).toEqual([address(1)])
+    expect(work.back()).toMatchObject({ status: 'done', items: [{ text: tail(1), sources: [address(1)] }] })
+  })
+
+  it(`${id}: a part that read a page and never hands back keeps its words with the page it read, and one that made a file is not asked again`, async () => {
+    const { open } = pages(300)
+    const read = peerWork(peerOf(20_000), [open], [])
+    let rounds = 0
+    const reader = vendor(id, async turn => { if (++rounds === 1) await turn.call('open_page', { url: address(1) }); return tail(1) })
+    const ran = await asTeammate(reader.engine, read)
+    read.end()
+    expect(rounds).toBeGreaterThan(1)
+    expect(read.back(ran!.answer)).toMatchObject({ status: 'partial', items: [{ text: tail(1), sources: [address(1)] }] })
+    const making = peerWork({ ...peerOf(20_000), part: { brief: '접안료 표 만들어 줘' } }, [{ name: 'write_file', effect: 'write', acts: false, description: '', argsSchema: {}, run: async () => 'wrote 접안료.md' }], [])
+    let turns = 0
+    const maker = vendor(id, async turn => { turns++; await turn.call('write_file', {}); return '접안료 표를 만들었어요.' })
+    const made = await asTeammate(maker.engine, making)
+    making.end()
+    expect(turns).toBe(1)
+    expect(making.back(made!.answer)).toBeUndefined()
+    expect(made!.answer).toBe('접안료 표를 만들었어요.')
   })
 }
 

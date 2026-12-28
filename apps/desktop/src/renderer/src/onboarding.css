@@ -24,6 +24,7 @@
 .claude-install { display: grid; gap: var(--space-2); }
 .onboard-field { display: grid; gap: 6px; color: var(--text-2); font: var(--t-caption); }
 .onboard-field input { height: 44px; padding: 0 var(--space-4); border-color: transparent; border-radius: var(--radius-box); background: var(--fill-card); color: var(--text); font: var(--t-chat); }
+.onboard-field + .setting-hint { margin-top: var(--space-2); }
 .onboard-fail { display: grid; justify-items: start; gap: var(--space-2); margin-top: var(--space-4); color: var(--danger-text); font: var(--t-secondary); }
 .onboard-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-6); }
 .onboard-actions > .secondary { margin-right: auto; }

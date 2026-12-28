@@ -148,8 +148,8 @@ it('a part that has made seven reads inside its time is not refused the eighth',
   const open = reader()
   const work = peerWork(peerOf(20_000), [open], [])
   const read: string[] = []
-  const { engine } = vendor(async turn => { for (const name of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) read.push(await turn.call('open_page', { url: bed(name) })); return '' })
-  await asPart(engine, work)
+  const { engine } = vendor(async turn => { for (const name of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) read.push(await turn.call('open_page', { url: bed(name) })); await turn.call('hand_back', { items: [{ text: leaf('a'), sources: [bed('a')] }], status: 'done' }).catch(() => undefined); return '' })
+  await asPart(engine, work).catch(() => undefined)
   work.end()
   expect(read.map((out, i) => out.includes(leaf('abcdefgh'[i]!)))).toEqual(Array(8).fill(true))
 })

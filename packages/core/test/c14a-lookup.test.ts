@@ -6,7 +6,7 @@ import { unwrapped } from './outside-text.js'
 import { navigationTools } from '../src/bot-navigation-tools.js'
 import type { BotToolDeps } from '../src/bot-tools.js'
 import { continuationPrompt, type MemberData, type TeamMember } from '../src/delegated-tasks.js'
-import { HAND_BACK_MS, keepSources, MEMBER_RULE, memberPersona, settleMember, TEAM_ANSWER_MS } from '../src/team-hire-tools.js'
+import { HAND_BACK_MS, keepSources, MEMBER_RULE, memberPersona, settleMember, TEAM_ANSWER_MS, wordsBack } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 import { readCard, type CardPart } from './result-card.js'
 
@@ -24,7 +24,7 @@ function finder(rows: ReturnType<typeof row>[], batchReads = true) {
 }
 async function session(tool: AgentTool, ask: string, queries: string[], finishAfter?: number): Promise<{ got: string[]; raw: string[] }> {
   const got: string[] = [], raw: string[] = [], finish = new AbortController()
-  const kept: AgentTool = { ...tool, run: async (args, context) => { const out = await tool.run(args, context); raw.push(out); return out } }
+  const kept: AgentTool = { ...tool, run: async (args, context) => { const out = await tool.run(args, context); raw.push(tool.told!(out)); return out } }
   const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => {
     for (const [i, query] of queries.entries()) { if (i === finishAfter) finish.abort(); got.push(unwrapped(String(await job.tools[0]!.run({ query, kind: 'news' })))) }
     return { answer: '' }
@@ -83,6 +83,12 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     expect(fetched).toHaveLength(1)
     expect([...out.matchAll(/https:\/\/press-\d\.example\/\d/g)].map(one => one[0])).toEqual(shown)
     expect([...seen]).toEqual([`https://find.example/?q=${encodeURIComponent(ASK)}`])
+    const { got } = await session(tool, ASK, [ASK])
+    expect(got[0]).toContain(`results for "${ASK}":`)
+    expect(got[0]).not.toContain('find.example')
+    expect(addresses(got[0]!)).toEqual(shown)
+    expect(wordsBack('네 곳이 인수됐어요.', [...seen, shown[0]!])!.items[0]!.sources).toEqual([shown[0]])
+    expect(wordsBack('네 곳이 인수됐어요.', seen)!.items).toEqual([{ text: '네 곳이 인수됐어요.', sources: [] }])
   })
 
   it('the deadline is the one clock: a call made 15 s into the turn still runs whole, with no closing line', async () => {

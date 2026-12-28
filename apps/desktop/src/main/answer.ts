@@ -275,7 +275,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       if (goesOn) return JSON.stringify({ unfinished: { reason: `the person saw your reply only up to ${JSON.stringify(streamed.slice(0, sent).trim().slice(-SEEN_CHARS))}: what came after it ${amiss(streamed.slice(sent))}, the language of this room. Go on from there in ${language}, with only what comes after it and no word about this note` } })
       return JSON.stringify({ unfinished: { reason: `your reply ${amiss(text)}, the language of this room, so the person never saw it. Write the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} itself in ${language}, with no word about this note or an earlier reply; it is the only reply they see` } })
     }
-    return handOver.owed()
+    return teammate ? loop.owed?.() : handOver.owed()
   }
   const reset = (tool?: string, cut?: true): boolean => {
     const seen = out || !cut

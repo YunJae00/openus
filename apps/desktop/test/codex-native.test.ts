@@ -8,7 +8,8 @@ import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
 type Data = Record<string, unknown>
 type Script = (server: { notify(method: string, params: Data): void; request(method: string, params: Data): Promise<unknown> }) => Promise<void>
-function fakeServer(script: Script, sent: { method: string; params: Data }[] = []): CodexRpcFactory {
+const TAKEN = ['item/completed', { item: { id: 'said', type: 'userMessage' } }] as const
+function fakeServer(script: Script, sent: { method: string; params: Data }[] = [], takes: (turn: number) => boolean = () => true): CodexRpcFactory {
   return (_options, notify, request) => {
     let turns = 0
     return {
@@ -19,7 +20,11 @@ function fakeServer(script: Script, sent: { method: string; params: Data }[] = [
       if (method === 'thread/start') return { thread: { id: 't1' } }
       if (method === 'turn/start') {
         const turnId = `u${++turns}`
-        setTimeout(() => void script({ notify: (m, p) => notify(m, { threadId: 't1', turnId, ...p }), request: (m, p) => request(m, { threadId: 't1', turnId, ...p }) }), 0)
+        const taken = takes(turns)
+        setTimeout(() => {
+          if (taken) notify(TAKEN[0], { threadId: 't1', turnId, ...TAKEN[1] })
+          void script({ notify: (m, p) => notify(m, { threadId: 't1', turnId, ...p }), request: (m, p) => request(m, { threadId: 't1', turnId, ...p }) })
+        }, 0)
         return { turn: { id: turnId } }
       }
       return {}
@@ -71,6 +76,23 @@ describe('ChatGPT with its own tools', () => {
     expect(sent.at(-1)!.params).toMatchObject({ threadId: 't1', input: [{ type: 'text', text: 'Only tomorrow', text_elements: [] }] })
     expect(sent.some(one => one.method === 'turn/steer')).toBe(false)
     expect(offered.at(-1)).toBeNull()
+  })
+  it('gives the words of a turn cut before the runtime took them again with the new ones, however often it is cut, and only once after it took them', async () => {
+    const sent: { method: string; params: Data }[] = [], words = ['By ferry only', 'And under two hours', 'Leave out the museum']
+    let cut: ((text: string) => Promise<boolean>) | null = null, turns = 0
+    const result = await runCodexNative({ ...job(native(async () => ({ behavior: 'allow' }))), onSteerable: one => { cut = one } }, spec(fakeServer(async (server) => {
+      const next = words[turns++]
+      if (next) {
+        await cut!(next)
+        server.notify('turn/completed', { turn: { status: 'interrupted' } })
+        return
+      }
+      server.notify(...completed({ id: 'm1', type: 'agentMessage', text: 'Four piers' }))
+      server.notify('turn/completed', { turn: { status: 'completed' } })
+    }, sent, turn => turn > 2)))
+    expect(result).toEqual({ answer: 'Four piers' })
+    const given = sent.filter(one => one.method === 'turn/start').map(one => (one.params['input'] as { text: string }[])[0]!.text)
+    expect(given).toEqual(['Sum the column', 'Sum the column\n\nBy ferry only', 'Sum the column\n\nBy ferry only\n\nAnd under two hours', 'Leave out the museum'])
   })
   it('ends the commands of a cut turn only after the runtime reports the interrupted turn, so a command killed early never hands its output back', async () => {
     const order: string[] = []
@@ -489,7 +511,7 @@ it('reuses a directly opened session after spare warming without changing its wo
 
 describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
   type Proc = { id: number; sent: { method: string; params: Data }[]; shutdown: ReturnType<typeof vi.fn>; crash(error: Error): void }
-  function kept(reply: (turn: { proc: Proc; words: string; notify(method: string, params: Data): void }) => void | Promise<void>) {
+  function kept(reply: (turn: { proc: Proc; words: string; notify(method: string, params: Data): void }) => void | Promise<void>, takes = true) {
     const procs: Proc[] = []
     const rpc: CodexRpcFactory = (_options, notify, _request, ended) => {
       const proc: Proc = { id: procs.length + 1, sent: [], shutdown: vi.fn(async () => {}), crash: ended }
@@ -505,7 +527,10 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
           if (method === 'turn/start') {
             const turnId = `turn-${proc.id}-${++turns}`
             const words = String((params['input'] as Data[])[0]!['text'])
-            setTimeout(() => void reply({ proc, words, notify: (m, p) => notify(m, { threadId, turnId, ...p }) }), 0)
+            setTimeout(() => {
+              if (takes) notify(TAKEN[0], { threadId, turnId, ...TAKEN[1] })
+              void reply({ proc, words, notify: (m, p) => notify(m, { threadId, turnId, ...p }) })
+            }, 0)
             return { turn: { id: turnId } }
           }
           return {}
@@ -667,6 +692,20 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
       expect(server.procs).toHaveLength(1)
       expect(server.procs[0]!.shutdown).not.toHaveBeenCalled()
       expect(server.procs[0]!.sent.filter(one => one.method === 'thread/start')).toHaveLength(1)
+    } finally { closeCodexSessions() }
+  })
+
+  it('a turn stopped before the runtime took its words opens a new thread for the next message, which gets the rules and the opening', async () => {
+    const server = kept(({ words, notify }) => { if (!words.includes('Long job')) answers('next')({ notify }) }, false)
+    const stop = new AbortController()
+    try {
+      const pending = runCodexNative(plain('early', 'Long job', { signal: stop.signal }), rules(server.rpc))
+      await new Promise(resolve => setTimeout(resolve, 5))
+      stop.abort()
+      expect(await pending).toEqual({ answer: '', error: 'canceled' })
+      expect(await runCodexNative(plain('early', 'Next'), rules(server.rpc))).toEqual({ answer: 'next' })
+      expect(server.procs).toHaveLength(2)
+      expect((server.procs[1]!.sent.find(one => one.method === 'turn/start')!.params['input'] as { text: string }[])[0]!.text).toMatch(/^harbor rules\n\n[^]*Next$/)
     } finally { closeCodexSessions() }
   })
 

@@ -40,11 +40,12 @@ export async function peerJob(paths: VaultPaths, botId: string, peer: PeerTurn):
   return { persona: peerPersona(member.role, mate), task: memberTask(member, peer.goal, undefined, new Date(), mate, peer.board) }
 }
 
-export interface PeerWork { tools: AgentTool[]; limits: { lookup?: true; finishNow?: AbortSignal }; handed: AbortSignal; begin(): void; end(): void; cut(): boolean; timedOut(): boolean; back(wrote?: string): HandBack | undefined; said(): string }
+const NOT_BACK = JSON.stringify({ unfinished: { handedBack: false, reason: 'nothing of your part is handed back, and words written here reach nobody. What you are told on the way changes the part and is not a question to answer. Do the part now with your tools and hand it back' } })
+export interface PeerWork { tools: AgentTool[]; limits: { owed(): string | undefined; lookup?: true; finishNow?: AbortSignal }; handed: AbortSignal; begin(): void; end(): void; cut(): boolean; timedOut(): boolean; back(wrote?: string): HandBack | undefined; said(): string }
 export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[], scale = 1, notes: () => string[] = () => []): PeerWork {
   const round = new AbortController(), sources = new Set<string>(), names = new Set<string>(), titles = new Map<string, string>(), finish = finishClock(sources)
   const windowMs = Math.max(peer.window, MIN_PART_MS) * scale
-  let ready: HandBack | undefined, given: HandBack | undefined, words = '', ceiling: ReturnType<typeof setTimeout> | undefined, late = false, begun = false, due = Date.now() + windowMs
+  let ready: HandBack | undefined, given: HandBack | undefined, words = '', ceiling: ReturnType<typeof setTimeout> | undefined, late = false, begun = false, worked = false, due = Date.now() + windowMs
   const overdue = (): void => { late = true; round.abort() }
   const arm = (ms: number): void => { clearTimeout(ceiling); ceiling = setTimeout(overdue, ms) }
   arm(windowMs + LATE_CEILING_MS * scale)
@@ -52,15 +53,16 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
   const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => partAsk(peer.part), { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles, !!peer.part.lookup)
   const handBack = handBackTool(peer.part, left, (back, done, wrote) => { if (back) given = back; if (done) { ready = back; words = wrote ?? ''; round.abort() } }, names, () => finish.now.aborted, titles)
+  const owed = (): string | undefined => ready || given && (worked || given.items.length) || Date.now() >= due || finish.now.aborted || (peer.part.lookup ? sources.size > 0 && left() < REPORT_ROUND_MS : worked) ? undefined : NOT_BACK
   return {
-    tools: [...own.map(tool => withNotes(keepNames(reads.find(one => one.name === tool.name) ?? tool, names), notes)), ...asking, handBack],
-    limits: peer.part.lookup ? { lookup: true, finishNow: finish.now } : {},
+    tools: [...own.map(tool => withNotes(keepNames(reads.find(one => one.name === tool.name) ?? tool, names), () => { worked = true; return notes() })), ...asking, handBack],
+    limits: { owed, ...(peer.part.lookup ? { lookup: true, finishNow: finish.now } : {}) },
     handed: round.signal,
     begin: () => { if (begun) return; begun = true; due = Date.now() + windowMs; if (peer.part.lookup) finish.start(due, scale); arm(windowMs + LATE_CEILING_MS * scale) },
     end: () => { finish.stop(); clearTimeout(ceiling) },
     cut: () => finish.now.aborted && !ready,
     timedOut: () => late && !ready,
-    back: (wrote = '') => ready ?? (given ??= finish.now.aborted ? wordsBack(wrote || words, sources, titles) : undefined),
+    back: (wrote = '') => ready ?? (given ??= peer.part.lookup && sources.size ? wordsBack(wrote || words, sources, titles) : undefined),
     said: () => (ready ?? given)?.items.map(handedText).join('\n') ?? '',
   }
 }

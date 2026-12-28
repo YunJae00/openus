@@ -961,6 +961,10 @@
       "prose": 218,
       "owner": "step3-pgen-g"
     },
+    "apps/desktop/src/main/part-tools.ts": {
+      "prose": 201,
+      "owner": "step3-pgen-d"
+    },
     "apps/desktop/src/main/render-file.ts": {
       "prose": 193,
       "owner": "step3-pgen-g"

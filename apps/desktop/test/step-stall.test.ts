@@ -51,6 +51,7 @@ function codexRpc(stalls: number, seen: Seen): CodexRpcFactory {
         if (method !== 'turn/start') return {}
         const turnId = `u${++turns}`
         seen.sent.push((params['input'] as { text: string }[])[0]!.text)
+        setTimeout(() => notify('item/completed', { threadId: 't1', turnId, item: { id: 'said', type: 'userMessage' } }), 0)
         if (seen.sent.length > stalls) setTimeout(() => {
           notify('item/completed', { threadId: 't1', turnId, item: { id: 'm1', type: 'agentMessage', text: ANSWER } })
           notify('turn/completed', { threadId: 't1', turnId, turn: { id: turnId, status: 'completed' } })

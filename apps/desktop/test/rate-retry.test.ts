@@ -50,6 +50,7 @@ function codexRpc(failures: string[], toolFirst: boolean, seen: Seen): CodexRpcF
         const turnId = `u${++turns}`, first = turns === 1
         seen.sent.push((params['input'] as { text: string }[])[0]!.text)
         setTimeout(() => {
+          notify('item/completed', { threadId: 't1', turnId, item: { id: 'said', type: 'userMessage' } })
           if (first && toolFirst) {
             notify('item/started', { threadId: 't1', turnId, item: { id: 'c1', type: 'mcpToolCall', tool: 'open_page' } })
             seen.reads++
