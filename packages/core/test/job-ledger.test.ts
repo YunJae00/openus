@@ -550,6 +550,14 @@ describe('the job board a part works from', () => {
     expect(line).toContain(`[1:[이끼 키우기 물 주기 초보](${page}), 2:[이끼 돌보기](${other})]`)
   })
 
+  it('a source is a link the first time each part cites it and its number after that inside the part, so a part that cites a page another part cited first still holds its link', () => {
+    const page = 'https://bakery.example/hours', menu = 'https://bakery.example/menu'
+    const items = (texts: [string, string[]][]) => ({ handBack: { status: 'done' as const, items: texts.map(([text, sources]) => ({ text, sources })) } })
+    const line = continuationPrompt(job([found('a', items([['빵집은 아침 7시에 열어요', [page]], ['소금빵은 9시에 나와요', [menu, page]]])), found('b', items([['월요일은 쉬어요', [page]]]))]), 'report')
+    expect(line).toContain(`빵집은 아침 7시에 열어요[1:[bakery.example](${page})]\n소금빵은 9시에 나와요[2:[bakery.example](${menu}), 1]`)
+    expect(line).toContain(`월요일은 쉬어요[1:[bakery.example](${page})]`)
+  })
+
   it('parts that share one brief are each told the label that sets them apart, and a part whose brief says it all is told it once', () => {
     const shared = '봄 학기 개강 전에 시작하는 주 2회 저녁 강좌와 수강료를 알아봐 줘.'
     const asked = ['도예', '목공', '제과'].map(title => memberTask(part(title, 'hired', { title: `${title} 강좌`, brief: shared }), '세 가지 강좌 비교', undefined, NOW))

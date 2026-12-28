@@ -230,14 +230,18 @@ const urlOf = (head: string, size: number): string => `${head}?q=${'w'.repeat(si
 const markAllowance = (parts: { items: { sources: string[] }[] }[]): number => {
   const listed: string[] = []
   let n = 0
-  for (const url of parts.flatMap(p => p.items.flatMap(item => [...new Set(item.sources)]))) {
-    if (listed.includes(url)) n += 2 + String(listed.indexOf(url) + 1).length
-    else n += listed.push(url) && link(url).length + 6
+  for (const part of parts) {
+    const linked = new Set<string>()
+    for (const url of part.items.flatMap(item => [...new Set(item.sources)])) {
+      if (!listed.includes(url)) listed.push(url)
+      if (linked.has(url)) n += 2 + String(listed.indexOf(url) + 1).length
+      else n += linked.add(url) && link(url).length + 6
+    }
   }
   return n
 }
 const pagesA = 'https://library.example.kr/a/hours', pagesB = 'https://library.example.kr/b/events', pagesC = 'https://library.example.kr/c/notice'
-test('the report prompt sent is longer than the base report prompt for the same parts only by each page once with its first mark, plus a short mark per later citation', () => {
+test('the report prompt sent is longer than the base report prompt for the same parts only by each page once per part that cites it, plus a short mark per later citation inside that part', () => {
   const short = urlOf('https://ice.example.kr/a', 30), long = urlOf('https://market.example.kr/winter/notice/2026/12/13', 194), hall = urlOf('https://hall.example.kr/notice/12', 160)
   const combos = [[pagesA], [pagesB], [pagesC], [pagesA, pagesB], [pagesA, pagesC], [pagesB, pagesC], [pagesA, pagesB, pagesC]]
   const cases = [
@@ -257,7 +261,7 @@ test('the report prompt sent is longer than the base report prompt for the same 
   cases.forEach((one, i) => {
     const prompt = sent[i]!
     const pages = [...new Set(one.parts.flatMap(p => p.items.flatMap(item => item.sources)))]
-    for (const url of pages) expect(prompt.split(url)).toHaveLength(2)
+    for (const url of pages) expect(prompt.split(url)).toHaveLength(1 + one.parts.filter(p => p.items.some(item => item.sources.includes(url))).length)
     const base = baseReport(one.ask, one.parts.map(p => ({ role: p.role, topic: p.topic, result: p.items.map(handedText).join('\n') })))
     expect(prompt.length).toBeLessThanOrEqual(base + markAllowance(one.parts))
     expect(prompt.endsWith(`Ask card:\n${one.ask}`)).toBe(true)
@@ -270,14 +274,14 @@ test('the report prompt sent is longer than the base report prompt for the same 
   expect(readCard(plain).parts).toEqual([{ who: '이든', part: '단체석 예약 확인', state: 'done', result: '단체석은 12월 28일 저녁만 남았어요' }])
 })
 
-test('a multi-part result: each page appears once in the report prompt however many parts and items cite it, and each part keeps its own pages', () => {
+test('a multi-part result: each page appears once for each part that cites it, however many of its items do, so each part keeps the links of its own pages', () => {
   const market = 'https://market.example.kr/winter', hall = 'https://hall.example.kr/notice/12', bus = 'https://bus.example.kr/route/7'
   const prompt = sentReport('이번 달 동네 겨울 장터랑 구민회관 행사, 셔틀버스까지 정리해줘', [
     handing('a', '소윤', [{ text: '겨울 장터는 13일에 열려요', sources: [market], date: '2026-12-13' }, { text: '장터 셔틀은 7번 버스가 다녀요', sources: [market, bus] }]),
     settled(member({ id: 'b', role: '태오', brief: '구민회관 행사' }), '구민회관은 12월 20일에 송년 음악회를 해요', [hall, market]),
     handing('c', '라온', [{ text: '7번 버스는 20분마다 와요', sources: [bus] }], { want: 2 }),
   ])
-  for (const url of [market, hall, bus]) expect(prompt.split(url)).toHaveLength(2)
+  expect([market, hall, bus].map(url => prompt.split(url).length - 1)).toEqual([2, 1, 2])
   expect(readCard(prompt).parts).toEqual([
     { who: '소윤', state: 'done', result: '겨울 장터는 13일에 열려요 (2026-12-13)\n장터 셔틀은 7번 버스가 다녀요', sources: [market, market, bus] },
     { who: '태오', state: 'done', result: '구민회관은 12월 20일에 송년 음악회를 해요', sources: [hall, market] },
@@ -300,14 +304,14 @@ test('items reach the result step in the order the teammate handed them back, wh
   expect(prompt.length).toBeLessThanOrEqual(baseReport('이번 주말 섬 들어가는 배 시간 알려줘', [{ role: '하린', result: items.map(handedText).join('\n') }]) + markAllowance([{ items }]))
 })
 
-test('a long counted hand-back costs one short mark per later citation, never a repeated page', () => {
+test('a long counted hand-back costs one short mark per later citation, never a page repeated inside a part', () => {
   const pool = 'https://pool.example.kr/lanes/winter-schedule', gym = 'https://gym.example.kr/classes', park = 'https://park.example.kr/rink'
   const slots = Array.from({ length: 40 }, (_, i) => ({ text: `${i + 1}번째 자유수영은 오전 ${6 + (i % 4)}시예요`, sources: [i % 3 === 0 ? gym : i % 3 === 1 ? pool : park], date: `2026-12-${String(1 + (i % 28)).padStart(2, '0')}` }))
   const crossed = Array.from({ length: 30 }, (_, i) => ({ text: `강습 ${i + 1}반`, sources: i % 2 ? [pool, gym] : [gym] }))
   const ask = '이번 달 동네 수영장이랑 체육관 시간표 다 모아줘'
   const parts = [{ role: '보람', items: slots }, { role: '하윤', items: crossed }]
   const prompt = sentReport(ask, parts.map((p, i) => handing(`p${i}`, p.role, p.items)))
-  for (const url of [pool, gym, park]) expect(prompt.split(url)).toHaveLength(2)
+  expect([pool, gym, park].map(url => prompt.split(url).length - 1)).toEqual([2, 2, 1])
   const base = baseReport(ask, parts.map(p => ({ role: p.role, result: p.items.map(handedText).join('\n') })))
   expect(prompt.length).toBeLessThanOrEqual(base + markAllowance(parts))
   expect(prompt.length - sentReport(ask, parts.map((p, i) => handing(`p${i}`, p.role, p.items.map(item => ({ ...item, sources: [] }))))).length).toBeLessThanOrEqual(markAllowance(parts))

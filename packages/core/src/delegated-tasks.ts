@@ -346,8 +346,8 @@ function partLine(task: DelegatedTask, m: TeamMember, cite: (sources: readonly s
 }
 function resultCard(task: DelegatedTask, helper?: HelperName): string[] {
   const seen: string[] = []
-  const cite = (sources: readonly string[], titles?: Titles): string => sources.length ? `[${[...new Set(sources)].map(source => seen.includes(source) ? `${seen.indexOf(source) + 1}` : `${seen.push(source)}:${sourceLink(source, titles)}`).join(', ')}]` : ''
-  return ['', ...(endedAlike(task) ? [] : ['Results:', ...jobParts(task).map(m => partLine(task, m, cite, helper))]), resultFacts(task, helper), '', 'Ask card:', askCard(task.team) || task.goal]
+  const cite = (linked = new Set<string>()) => (sources: readonly string[], titles?: Titles): string => sources.length ? `[${[...new Set(sources)].map(source => { const n = seen.includes(source) ? seen.indexOf(source) + 1 : seen.push(source); if (linked.has(source)) return `${n}`; linked.add(source); return `${n}:${sourceLink(source, titles)}` }).join(', ')}]` : ''
+  return ['', ...(endedAlike(task) ? [] : ['Results:', ...jobParts(task).map(m => partLine(task, m, cite(), helper))]), resultFacts(task, helper), '', 'Ask card:', askCard(task.team) || task.goal]
 }
 
 export const appTurn = (goal: string): string => `The app wrote this; write every sentence for the person in ${scriptLanguage(goal) || 'their language'}, whatever language the results are in.`

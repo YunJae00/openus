@@ -238,7 +238,7 @@ test('r3: two teammates citing one page are two reports with that page each, in 
     expect(answer).toBe(draft)
     expect(got[0]).toContain(handed)
     expect(rows(handed)).toEqual(order.map(m => `- ${m.role} [done]:`))
-    expect(order.map(m => inside(handed, m.role))).toEqual([`${order[0]!.result}[1:[garden.example](https://garden.example/hours)]`, `${order[1]!.result}[1]`])
+    expect(order.map(m => inside(handed, m.role))).toEqual([`${order[0]!.result}[1:[garden.example](https://garden.example/hours)]`, `${order[1]!.result}[1:[garden.example](https://garden.example/hours)]`])
   }
 })
 
