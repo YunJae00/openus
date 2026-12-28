@@ -843,16 +843,30 @@ describe('a change of an open job and the line about it are one call, and a repl
     expect(got.shown).toBe(honest)
   })
 
-  it.each([
-    ['물', '', '물뿌리개는 창고에 있어요.\n\n튤립은 뺄게요.'],
-    ['물뿌리개는 창고에 있어요. 튤', '물뿌리개는 창고에 있어요.', '튤립은 뺄게요.'],
-    ['물뿌리개는 창고에 있어요.', '물뿌리개는 창고에 있어요.', '튤립은 뺄게요.'],
-  ])('a reply cut by their next message before any of it was seen keeps only its finished sentences: %s', async (written, kept, rest) => {
-    const got = await turn([async job => { job.onToken?.(written); job.onReset?.(undefined, true); job.onToken?.(rest); return rest }], [steer([])], '물뿌리개 어디 뒀더라?')
-    expect(got.firsts).toEqual(kept ? [kept] : [])
+  it.each(['물', '물뿌리개는 창고에 있어요. 튤', '물뿌리개는 창고에 있어요.'])('a reply cut by their next message before any of it was seen is no bubble, and the session is told it was not seen: %s', async written => {
+    const rest = '물뿌리개는 창고에 있어요.\n\n튤립은 뺄게요.', seen: unknown[] = []
+    const got = await turn([async job => { job.onToken?.(written); seen.push(job.onReset?.(undefined, true)); job.onToken?.(rest); return rest }], [steer([])], '물뿌리개 어디 뒀더라?')
+    expect(seen).toEqual([false])
+    expect(got.firsts).toEqual([])
     expect(got.shown).toBe(rest)
     expect(got.done.result!.answer).toBe(rest)
-    expect(got.done.trace.first?.text).toBe(kept || rest.split('\n')[0])
+    expect(got.done.trace.first?.text).toBe('물뿌리개는 창고에 있어요.')
+  })
+
+  it('a finished reply their next message overtakes before it was shown is still shown, before the reply to that message', async () => {
+    const waiting: string[] = []
+    const got = await turn([async job => { job.onToken?.('물뿌리개는 창고에 있어요.'); waiting.push('호스는?'); return '물뿌리개는 창고에 있어요.' }, words('호스는 마당 수도 옆에 있어요.')], [steer([])], '물뿌리개 어디 뒀더라?', { takeSteer: () => waiting.splice(0) })
+    expect(got.firsts).toEqual(['물뿌리개는 창고에 있어요.'])
+    expect(got.done.result!.answer).toBe('호스는 마당 수도 옆에 있어요.')
+    expect(got.prompts[1]).not.toContain('물뿌리개 어디 뒀더라?')
+  })
+
+  it('a reply cut by their next message after part of it was seen keeps what was seen as a bubble, and the session is told so', async () => {
+    const seen: unknown[] = [], rest = '튤립은 뺄게요.', written = `${'물뿌리개는 창고 왼쪽 선반에 있어요. '.repeat(8)}\n\n호스도 `
+    const got = await turn([async job => { job.onToken?.(written); seen.push(job.onReset?.(undefined, true)); job.onToken?.(rest); return rest }], [steer([])], '물뿌리개 어디 뒀더라?')
+    expect(seen).toEqual([true])
+    expect(got.firsts.join('')).toContain('물뿌리개는 창고 왼쪽 선반에 있어요.')
+    expect(got.done.result!.answer).toBe(rest)
   })
 
   const recorded = (facts: (args: Record<string, unknown>) => object = args => typeof args['off'] === 'string' ? { takenOff: [args['off']] } : { told: ['m1', 'm2', 'm3'] }) => {

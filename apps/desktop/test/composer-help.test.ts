@@ -69,7 +69,7 @@ describe('the list that helps call a teammate in', () => {
     expect(html).toContain('<code>@Mina</code>')
     expect(html.replace(/<[^>]+>/g, '')).toContain('@도쿄 항공권 봇 한테 맡길게요. @Mina 도 같이 봐요. @서연 은 없어요.')
     expect(answerHtml('@도쿄 항공권 봇 <b>', [])).not.toContain('mention-chip')
-    expect(answerHtml('@도쿄 항공권 봇 <b>', [], roster)).toContain('&lt;b&gt;')
+    expect(answerHtml('@도쿄 항공권 봇 <main>', [], roster)).toContain('&lt;main&gt;')
   })
 })
 

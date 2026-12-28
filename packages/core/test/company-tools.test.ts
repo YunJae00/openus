@@ -841,8 +841,9 @@ test('a call that could start nothing comes back as facts with nothing started a
   expect(facts(await o.assign({ ask: '온천 요금', parts: seven }))).toEqual(none('parts-count', { min: 1, max: 6 }))
   expect(facts(await o.assign({ ask: '온천 요금', parts: [] }))).toEqual(none('parts-count', { min: 1, max: 6 }))
   expect(facts(await o.assign({ ask: '온천 요금', parts: [{ who: '지민', brief: ' ' }] }))).toEqual(none('no-brief'))
-  expect(facts(await o.assign({ ask: '온천 요금', parts: [{ brief: '노천탕 요금' }], then: { who: '서연', brief: '한 줄 소개' } }))).toEqual(none('then-needs-after'))
-  expect(facts(await o.assign({ ask: '온천 요금', parts: [{ who: '서연', brief: '노천탕 요금' }], then: { who: '서연', brief: '한 줄 소개' } }))).toEqual(none('then-same-teammate', { who: '서연' }))
+  expect(facts(await o.assign({ ask: '온천 요금', parts: [{ who: '지민', brief: ' ' }], then: { who: '', brief: '' } }))).toEqual(none('no-brief'))
+  expect(facts(await o.assign({ ask: '온천 요금', parts: [], then: { who: '서연', brief: '한 줄 소개' } }))).toEqual(none('then-needs-after', { who: '서연' }))
+  expect(facts(await o.assign({ ask: '온천 요금', parts: [], then: { who: '서연', brief: '한 줄 소개', after: '서연' } }))).toEqual(none('then-same-teammate', { who: '서연' }))
   o.steerable(true)
   expect(facts(await o.steer({ ask: '온천 요금', add: seven }))).toEqual(none('parts-count', { min: 1, max: 6 }))
   const build = companyTools.buildTool({ change: async work => work(o.task, []), later: async () => undefined, running: async () => [] })
@@ -862,8 +863,8 @@ test('every refusal assign can give leaves the team, the removed teammates and t
     { why: 'no running job', setup: o => { o.task.state = 'waiting' }, args: { ask: '전시 일정', parts: [{ who: '서연', brief: '미술관 전시 일정' }] } },
     { why: 'no running job for a hand-over', setup: o => { o.task.state = 'waiting' }, args: { ask: '전시 일정', parts: [{ who: '지민', brief: '미술관 전시 일정' }], then: { who: '서연', brief: '전시 소개 한 줄', after: '지민' } } },
     { why: 'missing brief', args: { ask: '전시', parts: [{ who: '서연', brief: '' }] } },
-    { why: 'then without who', args: { ask: '전시', parts: [{ who: '서연', brief: '미술관 전시 일정' }], then: { who: '', brief: '소개 한 줄' } } },
-    { why: 'then without after', args: { ask: '전시', parts: [{ brief: '미술관 전시 일정' }], then: { who: '서연', brief: '소개 한 줄' } } },
+    { why: 'then without who', args: { ask: '전시', parts: [], then: { who: '', brief: '소개 한 줄' } } },
+    { why: 'then without after', args: { ask: '전시', parts: [], then: { who: '서연', brief: '소개 한 줄' } } },
     { why: 'hand-over to a removed teammate when the job is out of steps', setup: o => { o.holding(true); o.task.turns = 999 }, args: { ask: '지민이 하던 꽃시장 조사로 지도 설명', then: { who: '서연', brief: '꽃시장 지도 설명 두 줄', after: '지민' } } },
     { why: 'hand-over to a new teammate when the job is out of steps', setup: o => { o.holding(true); o.task.turns = 999 }, args: { ask: '지민이 하던 꽃시장 조사로 지도 설명', then: { who: '하린', brief: '꽃시장 지도 설명 두 줄', after: '지민' } } },
     { why: 'steer with nothing running', args: { ask: '전시', job: '전시 일정', add: [{ who: '서연', brief: '박물관 전시 일정' }] }, steer: true },
@@ -1807,11 +1808,22 @@ test('a chained ask with the names as they are on the team goes to the team as i
   expect(o.task.team!.members.map(m => m.role)).toEqual(['서연'])
 })
 
-test('a hand-over back to the same teammate is refused before anything starts, whether the giver is a part of this call or named in after', async () => {
+test('a hand-over that can not stand is refused on its own and every part of the call still starts: one to the giver itself, one with no giver, one left blank or half filled; a part with no words is refused beside the others', async () => {
   const o = await office()
-  expect(facts(await o.assign({ ask: '도서관 세 곳 열람실 좌석 수를 모아 한 줄로', parts: [{ who: '서연', brief: '시립 도서관 좌석 수' }, { who: '지민', brief: '구립 도서관 좌석 수' }], then: { who: '서연', brief: '두 결과를 한 줄로 묶기' } }))).toEqual({ started: [], refused: [{ reason: 'then-same-teammate', who: '서연' }] })
-  expect(facts(await o.assign({ ask: '전시 목록으로 감상 한 줄', parts: [{ who: '지민', brief: '전시 목록 찾기' }], then: { who: '지민', brief: '감상 한 줄', after: '지민' } }))).toEqual({ started: [], refused: [{ reason: 'then-same-teammate', who: '지민' }] })
-  expect(o.task.team?.members ?? []).toEqual([])
+  expect(facts(await o.assign({ ask: '도서관 세 곳 열람실 좌석 수를 모아 한 줄로', parts: [{ who: '서연', brief: '시립 도서관 좌석 수' }, { who: '지민', brief: '구립 도서관 좌석 수' }], then: { who: '서연', brief: '두 결과를 한 줄로 묶기' } }))).toEqual({ started: [{ who: '서연', part: '시립 도서관 좌석 수' }, { who: '지민', part: '구립 도서관 좌석 수' }], refused: [{ reason: 'then-same-teammate', who: '서연' }], ...RUNS })
+  expect(o.task.team!.members.map(m => [m.role, m.then])).toEqual([['서연', undefined], ['지민', undefined]])
+  const rows = [{ covers: '수국 개화' }, { covers: '장미 개화' }]
+  for (const [then, refused] of [
+    [{ who: '', brief: '' }, undefined], [{ who: ' ', brief: ' ', after: '' }, undefined],
+    [{ who: '하린', brief: '표로 묶기' }, [{ who: '하린', reason: 'then-needs-after' }]], [{ who: '하린', brief: '' }, [{ who: '하린', reason: 'no-brief' }]],
+  ] as const) {
+    const each = await office(), before = (await loadBots(each.paths)).length, got = facts(await each.assign({ ask: '꽃 피는 때', parts: rows, then }))
+    expect([got.started, got.refused], JSON.stringify(then)).toEqual([[{ part: '수국 개화' }, { part: '장미 개화' }], refused])
+    expect((await loadBots(each.paths)).length, 'nobody is added for a refused hand-over').toBe(before)
+  }
+  const mixed = await office(), some = facts(await mixed.assign({ ask: '꽃 피는 때', parts: [{ who: '지민', covers: '수국 개화' }, { who: '서연', brief: ' ' }] }))
+  expect([some.started, some.refused]).toEqual([[{ who: '지민', part: '수국 개화' }], [{ who: '서연', reason: 'no-brief' }]])
+  o.finish(['m1', 'm2'])
   expect(facts(await o.assign({ ask: '전시 목록으로 감상 한 줄', parts: [{ who: '지민', brief: '전시 목록 찾기' }], then: { who: '서연', brief: '감상 한 줄', after: '지민' } })).started).toEqual([{ who: '지민', part: expect.any(String) as string, thenTo: '서연' }])
 })
 
@@ -1886,17 +1898,22 @@ test('in a room that keeps one job, an assign marked as a different ask is refus
   expect(facts(await desk.assign({ ask: '물뿌리개도', parts: [{ covers: '물뿌리개 파는 곳', brief: '물뿌리개 파는 곳 찾아줘' }] })).started).toEqual([{ part: '물뿌리개 파는 곳' }])
 })
 
-test('a part with the label of an open part, or the brief of one in other spacing and case, does not start: it is refused with the reason and the name of the bot that has the part', async () => {
+test('a part with the label of an open part in other spacing and case does not start, and one with another label is another part whatever its brief: it is refused with the reason and the name of the bot that has the part', async () => {
   const o = await office()
   const first = facts(await o.assign({ ask: '울진 대게 철', parts: [{ who: '지민', covers: 'crab 시세', brief: 'Uljin crab prices this week' }, { covers: 'ＣＲＡＢ  시세', brief: '울진 대게 값 알아봐줘' }, { covers: '찜집', brief: 'uljin  CRAB prices   this week' }] }))
-  expect(first.started).toEqual([{ who: '지민', part: 'crab 시세' }])
-  expect(first.refused).toEqual([{ part: 'ＣＲＡＢ 시세', reason: 'same-part', owner: '지민' }, { part: '찜집', reason: 'same-part', owner: '지민' }])
-  expect(o.task.team!.members.map(m => [m.role, m.title])).toEqual([['지민', 'crab 시세']])
+  expect(first.started).toEqual([{ who: '지민', part: 'crab 시세' }, { part: '찜집' }])
+  expect(first.refused).toEqual([{ part: 'ＣＲＡＢ 시세', reason: 'same-part', owner: '지민' }])
+  expect(o.task.team!.members.map(m => [m.role, m.title])).toEqual([['지민', 'crab 시세'], ['helper', '찜집']])
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
   expect(facts(await o.assign({ ask: '울진 대게 철', parts: [{ covers: 'Crab 시세', brief: '다른 말로 쓴 같은 일' }] }))).toEqual({ started: [], refused: [{ part: 'Crab 시세', reason: 'same-part', owner: '지민' }] })
   expect(facts(await o.assign({ ask: '울진 대게 철', parts: [{ who: '서연', covers: 'ＣＲＡＢ  시세', brief: '울진 대게 값 알아봐줘' }] }))).toEqual({ started: [], refused: [{ who: '서연', part: 'ＣＲＡＢ 시세', reason: 'same-part', owner: '지민' }] })
-  expect(o.task.team!.members).toHaveLength(1)
+  expect(o.task.team!.members).toHaveLength(2)
+  const shared = await office(), towns = ['군산', '목포', '통영'].map(covers => ({ covers, brief: '걷기 좋은 골목과 가는 법' }))
+  expect(facts(await shared.assign({ ask: '골목 산책할 도시 셋', parts: towns }))).toMatchObject({ started: towns.map(one => ({ part: one.covers })) })
+  for (const m of shared.task.team!.members) m.state = 'working'
+  shared.steerable(true)
+  expect(facts(await shared.assign({ ask: '여수도', parts: [{ covers: '여수', brief: '걷기 좋은 골목과 가는 법' }] })).started).toEqual([{ part: '여수' }])
 })
 
 test('a bot with an open part in the job gets no second one, a helper\'s part is owned by the lead, and a finished bot can take a new part', async () => {
@@ -1913,15 +1930,15 @@ test('a bot with an open part in the job gets no second one, a helper\'s part is
   expect(facts(await o.assign({ ask: '삼척 동굴', parts: [{ who: '지민', covers: '주차', brief: '동굴 주차장 찾아줘' }] })).started).toEqual([{ who: '지민', part: '주차' }])
 })
 
-test('the same words asked of two named teammates are two parts, each its own; the same label for both is two parts too, and so is the row of the lead itself or of one helper beside them, wherever it stands; a second helper with those words, or a row for a label already open, is still the same part', async () => {
+test('the same words asked of two named teammates are two parts, each its own; the same label for both is two parts too, and so is the row of the lead itself or of one helper beside them, wherever it stands; a second helper with those words under its own label is one too, and a row for a label already open is still the same part', async () => {
   const o = await office(), brief = '소풍 도시락 메뉴를 하나 골라 이유와 함께 적어 주세요'
   const out = facts(await o.assign({ ask: '소풍 도시락 메뉴를 각자 하나씩', parts: [{ who: '지민', covers: '지민 도시락', brief }, { who: '서연', covers: '서연 도시락', brief }, { covers: '도우미 도시락', brief }, { covers: '또 다른 도시락', brief }, { who: '도윤', covers: '지민 도시락', brief: '다른 말' }] }))
-  expect(out.started).toEqual([{ who: '지민', part: '지민 도시락' }, { who: '서연', part: '서연 도시락' }, { part: '도우미 도시락' }, { who: '도윤', part: '지민 도시락' }])
-  expect(out.refused).toEqual([{ part: '또 다른 도시락', reason: 'same-part', owner: '엔그램' }])
+  expect(out.started).toEqual([{ who: '지민', part: '지민 도시락' }, { who: '서연', part: '서연 도시락' }, { part: '도우미 도시락' }, { part: '또 다른 도시락' }, { who: '도윤', part: '지민 도시락' }])
+  expect(out.refused).toBeUndefined()
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
   expect(facts(await o.assign({ ask: '소풍 도시락 메뉴를 각자 하나씩', parts: [{ who: '하린', covers: '서연 도시락' }] })).refused).toEqual([{ who: '하린', part: '서연 도시락', reason: 'same-part', owner: '서연' }])
-  expect(o.task.team!.members.map(m => [m.role, m.brief])).toEqual([['지민', brief], ['서연', brief], ['helper', brief], ['도윤', '다른 말']])
+  expect(o.task.team!.members.map(m => [m.role, m.brief])).toEqual([['지민', brief], ['서연', brief], ['helper', brief], ['helper', brief], ['도윤', '다른 말']])
   for (const own of [{ who: '엔그램', covers: '산책길 한 곳' }, { covers: '산책길 한 곳' }]) {
     const each = await office(), rows = [own, { who: '지민', covers: '산책길 한 곳' }, { who: '서연', covers: '산책길 한 곳' }]
     const got = facts(await each.assign({ ask: '비 온 뒤 걷기 좋은 산책길을 저마다 하나씩', parts: rows }))
@@ -1944,14 +1961,15 @@ test('in a group, work asked of each member is one share for all: every member o
 })
 
 test('asked for a bot per part, a part with no name becomes a bot named after what it covers; words the person never wrote, or none, leave it a helper, and in a group room there is no such choice', async () => {
-  const run = async (said: string, botWord: string, host = {}): Promise<[(string | undefined)[], number]> => {
+  const run = async (said: string, newBots: string, host = {}): Promise<[(string | undefined)[], number]> => {
     const o = await office(), before = (await loadBots(o.paths)).length
-    await assignTool(o.paths, { ...o.host, said: () => said, ...host }, o.changed).run({ ask: said, botWord, parts: [{ who: '오름 담당', covers: '제주 오름' }, { covers: '울릉 해안길' }, { who: 'helper', covers: '거제 섬길' }] }, { task: '' })
+    await assignTool(o.paths, { ...o.host, said: () => said, ...host }, o.changed).run({ ask: said, newBots, parts: [{ who: '오름 담당', covers: '제주 오름' }, { covers: '울릉 해안길' }, { who: 'helper', covers: '거제 섬길' }] }, { task: '' })
     return [o.task.team!.members.map(m => m.botId ? m.role : undefined), (await loadBots(o.paths)).length - before]
   }
   expect(await run('제주 오름이랑 울릉 해안길, 거제 섬길을 봇한테 하나씩 시켜 줘', '봇한테 하나씩')).toEqual([['오름 담당', '울릉 해안길', '거제 섬길'], 3])
-  for (const word of ['', 'a bot each', '새 봇']) expect(await run('제주 오름이랑 울릉 해안길, 거제 섬길을 나눠서 봐 줘', word), word).toEqual([['오름 담당', undefined, undefined], 1])
-  expect(JSON.stringify(assignTool({} as never, { members: async () => ['하람'] } as unknown as AssignHost, () => {}).argsSchema)).not.toContain('botWord')
+  for (const word of ['봇 세 마리, 한 곳씩', '세 봇, 하나씩', '봇: 하나씩', '3 bots, one each']) expect((await run('제주 오름이랑 울릉 해안길, 거제 섬길을 봇한테 하나씩 시켜 줘', word))[1], word).toBe(3)
+  for (const word of ['', '0', 'a bot each', '새 봇']) expect(await run('제주 오름이랑 울릉 해안길, 거제 섬길을 나눠서 봐 줘', word), word).toEqual([['오름 담당', undefined, undefined], 1])
+  expect(JSON.stringify(assignTool({} as never, { members: async () => ['하람'] } as unknown as AssignHost, () => {}).argsSchema)).not.toContain('newBots')
 })
 
 test('one more item for a job whose every part has a bot made for it gets a bot of its own, by steer or by assign; a job of helpers, or of a bot the person had before, gets a helper', async () => {

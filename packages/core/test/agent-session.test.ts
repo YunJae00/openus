@@ -123,13 +123,13 @@ it('takes words said after the last tool result as the next input of the same se
     job.onToken?.('애플로 바꿨어요. 애플은 230달러예요.')
     return { answer: '애플로 바꿨어요. 애플은 230달러예요.' }
   })
-  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [tool] }, '엔비디아 오늘 주가 알려줘', { takeSteer: () => waiting.splice(0), onReset: tool => resets.push(tool) })
+  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [tool] }, '엔비디아 오늘 주가 알려줘', { takeSteer: () => waiting.splice(0), onReset: tool => { resets.push(tool) } })
   expect(result.answer).toBe('애플로 바꿨어요. 애플은 230달러예요.')
   expect(prompts).toHaveLength(2)
   expect(prompts[1]).not.toContain('엔비디아는 189달러예요.')
   expect(prompts[1]).not.toContain(prompts[0]!)
   expect(prompts[1]).toBe(withSteer('', ['그냥 애플로 바꿔']))
-  expect(resets).toEqual([])
+  expect(resets, 'the finished reply is closed as its own bubble').toEqual([''])
   expect(waiting).toEqual([])
 })
 

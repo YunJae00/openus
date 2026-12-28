@@ -210,6 +210,18 @@ it('a turn that ends while a teammate it added holds no part gets one more round
   expect(plain.trace.final.text).toBe('Finch is on the team.')
   expect(shown).toEqual(['Finch is on the team.'])
   jobs.length = 0
+  shown.length = 0
+  const foreign = scripted(jobs, async job => {
+    if (job.prompt.includes('"added"')) return { answer: '' }
+    if (job.prompt.includes('"unfinished"')) { job.onToken?.('등대 봇을 팀에 넣었어요.'); return { answer: '등대 봇을 팀에 넣었어요.' } }
+    await run(job, 'team', { add: [{ name: '등대', role: '물때 담당' }] })
+    job.onToken?.('Are there any harbours you want them to watch first?')
+    return { answer: 'Are there any harbours you want them to watch first?' }
+  }, async () => ({ answer: 'made' }))
+  const korean = await answer(await world('build-tier-owed-language', foreign), '물때 봐 주는 등대라는 봇 하나 두자', { onToken: text => { shown.push(text) } })
+  expect(korean.trace.final.text, 'a reply in another language is written again after a teammate was added with no part').toBe('등대 봇을 팀에 넣었어요.')
+  expect(shown.join('')).toBe('등대 봇을 팀에 넣었어요.')
+  jobs.length = 0
   await answer(await world('build-tier-owed-none', engine), 'what are museum hours like on Mondays')
   expect(jobs.length).toBe(1)
 }, 60_000)

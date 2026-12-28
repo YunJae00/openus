@@ -127,6 +127,7 @@ export function laterFiles(messages: readonly (Filed & { role: string })[]): str
 }
 
 const LINE_BREAK = /^<br\s*\/?>$/i
+const STYLE_TAG = /<\/?(?:b|strong|i|em|u|s|small|big|sub|sup|span|font|center)>/gi
 const SAFE_HREF = /^(?:https?:\/\/|mailto:|engram-artifact:)/i
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, char => HTML_ESCAPES[char]!)
@@ -264,7 +265,7 @@ function renderAnswerHtml(text: string, sourceUrls: string[], roster: readonly C
   }
   const plain = renderer.text.bind(renderer)
   renderer.text = token => 'tokens' in token && token.tokens || ('escaped' in token && token.escaped) || !roster.length ? plain(token) : mentionChips(token.text, roster).map(part => part.one ? renderToStaticMarkup(createElement(MentionChip, { one: part.one, text: part.text })) : escapeHtml(part.text)).join('')
-  renderer.html = token => LINE_BREAK.test(token.text) ? '<br>' : escapeHtml(token.text)
+  renderer.html = token => LINE_BREAK.test(token.text) ? '<br>' : escapeHtml(token.text.replace(STYLE_TAG, ''))
   renderer.image = token => SAFE_HREF.test(token.href) ? `<a href="${escapeHtml(token.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(token.text || token.href)}</a>` : escapeHtml(token.text)
   const paragraph = renderer.paragraph.bind(renderer)
   renderer.paragraph = token => {

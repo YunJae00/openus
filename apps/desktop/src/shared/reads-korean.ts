@@ -3,6 +3,9 @@ const PIECE_END = /\n\s*\n|(?<=[.!?])\s+/
 const LATIN_ALONE = 4
 const LATIN_AMONG_KOREAN = 5
 const ENGLISH_RUN = /(?<![A-Za-z'’])[a-z]+(?: +[a-z]+){2}(?![A-Za-z'’가-힣])/
+const SENTENCE_HEAD = /(?<=^|\n|[.!?] )[\s*_(]*([A-Z][a-z]+ +[a-z]{4,})(?![A-Za-z가-힣]| +[A-Za-z])/g
+const LINKED_OR_QUOTED = /`[^`]*`|\[[^\]]*\]\([^)]*\)|"[^"]*"|“[^”]*”|「[^」]*」|『[^』]*』/g
+const OTHER_SCRIPT = /(?<=[가-힣])[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]{2,}|[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]{2,}(?=[가-힣])/gu
 const LONE_WORD = /(?<![^\s(,])(?<![A-Za-z][.,]? +)[a-z]{4,}(?= +[^\sA-Za-z]|[),]|[.!?]?(?:\n|$))/g
 
 function mostlyLatin(piece: string): boolean {
@@ -17,7 +20,8 @@ export function readsKorean(text: string): boolean {
 
 export function strayIn(text: string, given = ''): string | undefined {
   const prose = text.replace(NOT_PROSE, ' ')
-  return ENGLISH_RUN.exec(prose)?.[0] ?? prose.match(LONE_WORD)?.find(word => !given.toLowerCase().includes(word))
+  const strays = [...[...prose.matchAll(SENTENCE_HEAD)].map(found => found[1]!), ...prose.match(LONE_WORD) ?? [], ...text.replace(LINKED_OR_QUOTED, ' ').match(OTHER_SCRIPT) ?? []]
+  return ENGLISH_RUN.exec(prose)?.[0] ?? strays.find(word => !given.toLowerCase().includes(word.toLowerCase()))
 }
 
 export function readsIn(text: string, language: string, given = ''): boolean {

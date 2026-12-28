@@ -77,7 +77,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   const named = listed.filter(one => [one.name, ...one.aliases ?? []].some(name => name.trim() && asked.includes(name.trim().toLocaleLowerCase())))
   const front = inputs.app ?? (named.length === 1 ? named[0] : listed.find(one => one.foreground))?.name
   let view: DeskView = { snapshot: '', app: inputs.app ?? '', window: '', open, controls: [], more: 0, bare: false }
-  let acted = 0, cacheable = true, identity = '', readOnce = false
+  let acted = 0, cacheable = true, identity = '', readOnce = false, sentBack = false
   const made: DeskSkillStep[] = [], places = new Set<string>()
   const canLook = !!inputs.look && LOOK_TOOLS.every(name => inputs.tools.some(tool => tool.name === name))
 
@@ -116,7 +116,11 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
     await unheld()
     if (run.epoch !== epoch || signal.aborted) return { end: 'stopped', reason: 'discarded' }
     if (acted >= DESK_MAX_ACTIONS) return { end: 'out_of_budget', reason: 'actions' }
-    if (action.do === 'chat') return { end: 'blocked', reason: DESK_NOT_APP }
+    if (action.do === 'chat') {
+      if (!inputs.app || sentBack) return { end: 'blocked', reason: DESK_NOT_APP }
+      sentBack = true
+      return { fact: `from_chat: chat already gave this goal to you, to do in ${JSON.stringify(inputs.app)}; plan it there, opening that app when it shows no window` }
+    }
     if (action.do === 'open') {
       acted++
       inputs.step('open', action.app!)

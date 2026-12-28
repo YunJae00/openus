@@ -80,7 +80,6 @@ const OPENING_CHARS = 120
 const REWRITES = 2
 const SEEN_CHARS = 120
 const PAST_LINE = /\n\s*\S/
-const FINISHED = /^[\s\S]*[\p{Sentence_Terminal}…][\p{Pe}\p{Pf}"'*_]*(?=\s|$)/u
 const PARAGRAPH_END = /\n[ \t]*\n\s*/
 const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || PAST_LINE.test(text)
 const PARTS_OUT = JSON.stringify({ refused: { reason: 'parts-out', work: 'the parts of this job are with the teammates and helpers now; their one result comes here by itself' } })
@@ -267,7 +266,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
   const owed = (): string | undefined => {
     const text = streamed.slice(sent).trim()
-    rewriting = !handOver.owes() && !handOver.unhanded() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && !groupSay() && rewrites < REWRITES && !!text && !reads(text)
+    rewriting = !handOver.owes() && !handOver.untold() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && !groupSay() && rewrites < REWRITES && !!text && !reads(text)
     if (rewriting) {
       rewrites++
       rewrote = true
@@ -278,11 +277,12 @@ export async function answer(world: World, message: string, options: AnswerOptio
     }
     return handOver.owed()
   }
-  const reset = (tool?: string, cut?: true): void => {
-    if (goesOn && tool === undefined) { streamed = head = streamed.slice(0, sent); goesOn = false; rewrote = false; flowing = false; stuck = false; return }
+  const reset = (tool?: string, cut?: true): boolean => {
+    const seen = out || !cut
+    if (goesOn && tool === undefined) { streamed = head = streamed.slice(0, sent); goesOn = false; rewrote = false; flowing = false; stuck = false; return true }
     head = ''
     goesOn = false
-    const text = out ? streamed.slice(0, sent).trim() : cut ? FINISHED.exec(streamed.trim())?.[0] ?? '' : streamed.trim()
+    const text = out ? streamed.slice(0, sent).trim() : cut ? '' : streamed.trim()
     const ours = reads(text), again = tool === undefined && (handOver.voided() || rewrote || !!cut && !text)
     if (text && !said && !ours && !out) unread = true
     if (cut && !opened && text && trace.first) trace.first.text = text.split('\n')[0]!
@@ -291,6 +291,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (opening && settles) opening.quiet = true
     if (opening && !settles && (out || tool !== undefined || !text)) openWith()
     said = text || said; streamed = ''; out = false; sent = 0; flowing = false; stuck = false; before = false; if (trace.first) firstDone = !again || first !== undefined; rewrote = false; onReset?.(tool)
+    return seen
   }
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
     const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal

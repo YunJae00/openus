@@ -238,9 +238,8 @@ test('beside the hand-off tool, a teammate added with the part it starts on is h
   const alone = teamTool(paths, () => {})
   expect(addsWithWork([alone], () => '')[0]).toBe(alone)
   const [team] = addsWithWork([alone, assign], () => '포구 세 곳 물때 알아봐줘')
-  expect(team!.description.endsWith('add.now: work asked now, run at once.')).toBe(true)
-  expect(team!.description.length).toBeLessThanOrEqual(alone.description.length + 4)
-  expect(JSON.stringify(team!.argsSchema)).toContain('"now":{"type":"string"}')
+  expect(alone.description).toBe(`${team!.description} Not for work asked now: assign adds a new teammate.`)
+  expect(JSON.stringify(team!.argsSchema)).toContain('"now":{"type":"string","description":"Work wanted now, not what the bot is for. Else empty."}')
   expect(JSON.stringify(team!.argsSchema)).toContain('"required":["name","role"]')
   expect(JSON.stringify(alone.argsSchema)).not.toContain('"now"')
   const out = JSON.parse(await team!.run({ add: [{ name: '갯바위', role: '물때 담당', now: '동쪽 포구 물때' }, { name: '등대', role: '물때 담당', now: '서쪽 포구 물때' }, { name: '부표', role: '날씨 담당' }] }, { task: '' }) as string) as { started: { who: string }[]; added: { name: string }[] }

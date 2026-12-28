@@ -5,7 +5,7 @@ import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 import { unwrapped } from './outside-text.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
-const [, , STILL_RUNNING, , CUT_SHOWN, CUT_COMMAND] = EMITTERS.find(row => row.row === 'message')!.texts
+const [, , STILL_RUNNING, , CUT_SHOWN, CUT_COMMAND, STEER_BOTH, , CUT_UNSEEN] = EMITTERS.find(row => row.row === 'message')!.texts
 const POINTS = ['before the first word', 'after the first answer word', 'while a host tool runs', 'while a native command runs', 'while handed-out parts run', 'while the result is being written'] as const
 type Point = (typeof POINTS)[number]
 const WRITTEN = ['장날은 매달 2일과 7일이고, ', '오전 여덟 시에 열려요. ', '주차는 시장 뒤편에 있어요.']
@@ -135,6 +135,60 @@ it('words sent while a call waits for the person to press a card are answered fr
   expect(UNPRESSED).toMatch(/has not run/)
   expect(UNPRESSED).toMatch(/ask them to press it there; you cannot see its buttons, so name none/)
   expect(unwrapped(inputs.at(-1)!)).toContain('moved to the bin')
+})
+
+describe('messages sent while a reply is still unseen', () => {
+  const run = async (texts: string[], unseen: number, step = false): Promise<{ inputs: string[]; answer: string }> => {
+    const waiting: string[] = [], inputs: string[] = [], wakes = new Set<() => void>()
+    const tool: AgentTool = { name: 'read_pages', effect: 'read', description: 'Read pages', argsSchema: {}, run: async () => '화요일 휴관' }
+    const engine: Engine = {
+      id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: () => { throw new Error('not used') },
+      runTools: async job => {
+        inputs.push(job.prompt)
+        job.onResponseStart?.()
+        if (step) { await job.tools[0]!.run({}); job.onResponseStart?.() }
+        for (const next of texts) {
+          const cut = new Promise<string>(go => { job.onSteerable?.(async text => { go(text); return true }) })
+          job.onToken?.('쓰다 만 답')
+          setTimeout(() => { waiting.push(next); for (const go of [...wakes]) go() }, 30)
+          inputs.push(await cut)
+          job.onResponseStart?.()
+        }
+        job.onToken?.('한 번에 답해요.')
+        return { answer: '한 번에 답해요.' }
+      },
+    }
+    let resets = 0
+    const result = await runToolSession({ engine, workdir: '/w' as EngineCwd, tools: [tool] }, '한 시간은 몇 초야?', {
+      guided: false, session: `unseen-${texts.length}-${unseen}-${step}`, takeSteer: () => waiting.splice(0), onReset: (_tool, cut) => cut ? resets++ >= unseen : undefined,
+      steered: signal => new Promise<void>(go => { const done = (): void => { wakes.delete(done); go() }; wakes.add(done); signal.addEventListener('abort', done, { once: true }) }),
+    })
+    return { inputs, answer: result.answer }
+  }
+
+  it('every message whose reply was never seen is given again with the next one as one message, so none is left out', async () => {
+    const got = await run(['도서관 몇 시에 닫아?', '아 토요일 말고 일요일'], 2)
+    expect(got.answer).toBe('한 번에 답해요.')
+    expect(got.inputs).toHaveLength(3)
+    expect(got.inputs[1]!.startsWith(`${CUT_UNSEEN} ${STEER_BOTH}`)).toBe(true)
+    for (const said of ['한 시간은 몇 초야?', '도서관 몇 시에 닫아?', '아 토요일 말고 일요일']) expect(got.inputs[2]!.split(said).length - 1, said).toBe(1)
+    for (const input of got.inputs) expect(input).not.toContain('쓰다 만 답')
+  })
+
+  it('a message whose reply was seen is not given again', async () => {
+    const got = await run(['도서관 몇 시에 닫아?', '아 토요일 말고 일요일'], 0)
+    expect(got.inputs[1]).toContain(CUT_SHOWN!)
+    expect(got.inputs[1]).not.toContain('한 시간은 몇 초야?')
+    expect(got.inputs[2]).not.toContain('도서관 몇 시에 닫아?')
+  })
+
+  it('after a step has run, a message whose reply was never seen is still given again, beside the work done', async () => {
+    const got = await run(['도서관 몇 시에 닫아?', '아 토요일 말고 일요일'], 2, true)
+    expect(got.inputs[1]).toContain(CUT_UNSEEN!)
+    expect(got.inputs[1]).not.toContain(STEER_BOTH!)
+    expect(got.inputs[2]).toContain('도서관 몇 시에 닫아?')
+    expect(got.inputs[2]).toContain('아 토요일 말고 일요일')
+  })
 })
 
 it('a cut tells the model that nothing after the shown words was said or run, so undone work is carried on instead of written up as done or in progress', () => {

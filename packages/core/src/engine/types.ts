@@ -133,7 +133,7 @@ export interface ToolSessionJob {
   maxCalls: number
   signal?: AbortSignal
   onToken?(text: string): void
-  onReset?(tool?: string, cut?: true): void
+  onReset?(tool?: string, cut?: true): boolean | void
   onInput?(written: string): void
   onProgress?(): void
   onSteerable?(cut: ((text: string) => Promise<boolean>) | null): void

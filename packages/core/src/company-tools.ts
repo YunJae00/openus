@@ -294,7 +294,7 @@ const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part
 const helperless = (who: string): string => fold(who) === UNNAMED ? '' : who
 const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
-const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate, or a bot they want: a new name, after its work. Else empty.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Only what the ask lacks.' }, want: { type: 'integer', minimum: 1, description: 'Count asked.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'To make or change a file or act on a page.' } } } } as const
+const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate, or a bot they want: a new name, after its work. Else empty.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Only what the ask lacks.' }, want: { type: 'integer', minimum: 1, description: 'Count asked.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'Make or change a file, or act on a page.' } } } } as const
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return sayFirst({
@@ -302,13 +302,13 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
     facts: true,
     description: 'A teammate\'s work is theirs: hand an ask\'s parts to teammates or helpers side by side, faster than you. then hands a part\'s result to another teammate. One merged result comes here.',
     argsSchema: {
-      type: 'object', additionalProperties: false, required: host.members ? ['allWord', 'each', 'ask'] : ['ask', 'botWord', 'parts'],
-      properties: { ...(host.members ? { allWord: { type: 'string', description: 'The word in their message that gives every member the same work, one meaning each, everyone or one per person, copied as they wrote it, untranslated. Empty when it names who does what, or has no such word.' }, each: { type: 'string', description: 'With allWord: what one member does, in a few words, and no parts, no then. Else empty.' } } : {}), ask: { type: 'string', description: 'Count, period, constraints, in their words.' }, ...(host.members ? {} : { botWord: { type: 'string', description: 'Their words that want a bot for each part, copied untranslated. Empty when they want none.' } }), separate: { type: 'boolean', description: 'True: a job apart from the open one.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose; default first.' } } } },
+      type: 'object', additionalProperties: false, required: host.members ? ['allWord', 'each', 'ask'] : ['ask', 'newBots', 'parts'],
+      properties: { ...(host.members ? { allWord: { type: 'string', description: 'The word in their message that gives every member the same work, one meaning each, everyone or one per person, copied as they wrote it, untranslated. Empty when it names who does what, or has no such word.' }, each: { type: 'string', description: 'With allWord: what one member does, in a few words, and no parts, no then. Else empty.' } } : {}), ask: { type: 'string', description: 'Count, period, constraints, in their words.' }, ...(host.members ? {} : { newBots: { type: 'string', description: 'Whom they said to give it to, in their own words, untranslated: a number of bots, a bot each. Empty: helpers, no bots.' } }), separate: { type: 'boolean', description: 'Apart from the open job.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose; default first.' } } } },
     },
     async run(args, { say = '' }) {
-      const copied = (value: unknown): boolean => { const message = fold(host.said?.() ?? ''), copy = fold(said(value, 60)).split(' ').filter(Boolean); return copy.filter(word => message.includes(word)).length * 2 > copy.length }
-      const each = host.members && copied(args['allWord']) ? said(args['each'], COVERS_CHARS) : '', bots = !host.members && copied(args['botWord'])
-      const parts = (each ? (await host.members!()).map(name => ({ who: name, covers: each })) : rows(args['parts'])).map(partOf).map(briefed).map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || part.covers } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
+      const copied = (value: unknown): number => { const message = fold(host.said?.() ?? ''), copy = fold(said(value, 60)).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return copy.filter(word => message.includes(word)).length / (copy.length || 1) }
+      const each = host.members && copied(args['allWord']) > 0.5 ? said(args['each'], COVERS_CHARS) : '', asked = rows(args['parts']), bots = !host.members && (copied(args['newBots']) > 0 || Number(/\d+/.exec(said(args['newBots'], 60))?.[0]) === asked.length)
+      const parts = (each ? (await host.members!()).map(name => ({ who: name, covers: each })) : asked).map(partOf).map(briefed).map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || part.covers } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
       if ((!parts.length && !then) || parts.length > TEAM_MAX_HIRES) return nothing('parts-count', { min: 1, max: TEAM_MAX_HIRES })
@@ -350,7 +350,7 @@ export const MADE_FOR_OTHER = 'made-for-other-work'
 export const ANSWERS_ITSELF = 'answers-this-message-itself'
 type Work = Pick<Held, 'covers' | 'brief'> & { who?: string }
 const twoBots = (a: Work, b: Work): boolean => !!(a.who && b.who && fold(a.who) !== fold(b.who))
-export const sameWork = (a: Work, b: Work): boolean => !!a.covers && fold(a.covers) === fold(b.covers) || fold(a.brief) === fold(b.brief) && !twoBots(a, b)
+export const sameWork = (a: Work, b: Work): boolean => a.covers && b.covers ? fold(a.covers) === fold(b.covers) : fold(a.brief) === fold(b.brief) && !twoBots(a, b)
 function doubled(held: Held[], rows: readonly Part[], lead: string): Map<Part, Twice> {
   const twice = new Map<Part, Twice>(), open = [...held], named = (part: Part): Part => ({ ...part, who: part.who || part.self || '' })
   const askedOfEach = (part: Part): boolean => new Set(rows.map(named).filter(one => one.who && sameWork(one, part)).map(one => fold(one.who))).size > 1
@@ -387,7 +387,10 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     off = undefined
   }
   const on = job ?? host
-  if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) return nothing('no-brief')
+  const blank = [...parts, ...(then ? [then] : [])].filter(one => !one.brief || one === then && !one.who), dropped: Twice[] = blank.filter(one => one.who || one.brief).map(one => ({ who: one.who, reason: 'no-brief' }))
+  parts = parts.filter(part => !blank.includes(part))
+  if (then && blank.includes(then)) then = undefined
+  if (!parts.length && !then && blank.length) return nothing('no-brief')
   const giver = then && (then.after || parts.find(part => part.who)?.who), receiver = then?.who, handed = then?.brief ?? ''
   const theirs = giver && giver !== receiver ? parts.filter(part => part.who === receiver && !part.note && !swap.includes(part)) : []
   if (then && theirs.length) { then.brief = [...theirs.map(part => part.brief).filter(brief => !handed.includes(brief)), handed].join('\n').slice(0, 1500); parts = parts.filter(part => !theirs.includes(part)) }
@@ -397,12 +400,20 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const refusals: { who: string; reason: string }[] = then && [me, UNNAMED].includes(helperless(then.who) || UNNAMED) ? [{ who: then.who, reason: 'the-one-result' }] : []
   if (refusals.length) then = undefined
   if (parts.some(part => part.who !== me && !part.note)) parts = parts.map(part => part.who === me && !part.note ? { ...part, who: '', self: me, ...(part.told ? { brief: `${part.brief}\n${part.told}` } : {}) } : part)
-  if (then && !then.after && !parts.some(part => part.who)) return nothing('then-needs-after')
+  if (then && !then.after && !parts.some(part => part.who)) { dropped.push({ who: then.who, reason: 'then-needs-after' }); then = undefined }
   const staff = new Map(teammates(active, host.self).map(bot => [bot.name.trim(), bot]))
   const noted = parts.filter(part => part.note && part.who)
   parts = parts.filter(part => !noted.includes(part))
   if (then) then.after ||= parts.find(part => part.who)!.who
-  if (then && then.after === then.who) return nothing('then-same-teammate', { who: then.who })
+  if (then && then.after === then.who) { dropped.push({ who: then.who, reason: 'then-same-teammate' }); then = undefined }
+  const besides = async (refused: Twice[], rest: Part[], after?: Then): Promise<AssignPlan | string> => {
+    if (!rest.length && !after) return JSON.stringify({ started: [], refused })
+    const plan = await assignPlan(paths, host, changed, card, rest, after, job, off, swap)
+    if (typeof plan !== 'string') return { ...plan, twice: [...refused, ...plan.twice] }
+    const told = JSON.parse(plan) as { refused?: unknown[] }
+    return JSON.stringify({ ...told, refused: [...refused, ...told.refused ?? []] })
+  }
+  if (dropped.length) return besides([...dropped, ...refusals], [...parts, ...noted], then)
   const source = then && !parts.some(part => part.who === then!.after) ? then.after : undefined
   const hiring = new Map<string, string>()
   for (const one of [...parts.filter(part => part.who), ...noted, ...(then ? [then] : [])]) {
@@ -415,11 +426,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const elsewhere = (name: string, job: string, covers = ''): Bot | undefined => { const bot = staff.get(name); return bot?.madeFor && bot.madeFor.job !== job && !here.includes(name) && fold(bot.madeFor.covers) !== fold(covers) && !words.includes(fold(bot.name)) ? bot : undefined }
   if (refusals.length) {
     const out = new Set(refusals.map(one => one.who)), rest = [...parts, ...noted].filter(part => !out.has(part.who)), after = then && !out.has(then.who) && !out.has(then.after) ? then : undefined
-    if (!rest.length && !after) return JSON.stringify({ started: [], refused: refusals })
-    const plan = await assignPlan(paths, host, changed, card, rest, after, job, off, swap)
-    if (typeof plan !== 'string') return { ...plan, twice: [...refusals, ...plan.twice] }
-    const told = JSON.parse(plan) as { refused?: unknown[] }
-    return JSON.stringify({ ...told, refused: [...refusals, ...told.refused ?? []] })
+    return besides(refusals, rest, after)
   }
   if (source && !staff.has(source)) return JSON.stringify({ started: [], refused: [{ who: source, reason: 'Not on the team, so there is no work of theirs to hand over.' }] })
   const from = source ? staff.get(source) : undefined
@@ -607,7 +614,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
   return sayFirst({
     name: 'steer', effect: 'act', acts: false,
     facts: true,
-    description: 'Only this changes a running job: add joins parts; off: part or teammate to take off; job: the one replace swaps; tell: a line to all.',
+    description: 'Only this changes a running job: add parts; off: part or teammate to take off; job: the one replace swaps; tell: a line to all.',
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes, off: who, tell: who } },
     async run(args) {
       const drop = said(args['off'], 60)
@@ -633,7 +640,7 @@ export function stopTool(stopAll: () => Promise<string[]>): AgentTool {
   return {
     name: 'stop', effect: 'act', acts: false,
     facts: true,
-    description: 'Stop every job here now, teammates included.',
+    description: 'Stop every job here, teammates included.',
     argsSchema: { type: 'object', properties: {} },
     run: async () => JSON.stringify({ stopped: await stopAll() }),
   }

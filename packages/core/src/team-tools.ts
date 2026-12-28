@@ -53,7 +53,7 @@ export function whatStarted(fact: string): { started: boolean; changed: boolean 
 export const endsWords = (tool: string, fact: string): boolean => whatStarted(fact)[tool === 'steer' ? 'changed' : 'started']
 export const startedLines = (steps: readonly { tool: string; observation: string }[]): string[] => steps.filter(step => HAND_OFFS.has(step.tool)).map(step => { const { started, changed } = whatStarted(step.observation); return `${step.tool}: ${started ? 'started work' : changed ? 'changed work already handed out' : 'started nothing'}` })
 
-export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; owes(): boolean; unhanded(): boolean; voided(): boolean } {
+export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; owes(): boolean; unhanded(): boolean; untold(): boolean; voided(): boolean } {
   const idle = new Set<string>()
   const refused = new Set<string>()
   let told = false, handed: boolean | undefined, voided = false
@@ -86,11 +86,10 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
       for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
       return out
     },
-  }, { owed, owes, unhanded: () => idle.size > 0, voided: () => { const now = voided; voided = false; return now } })
+  }, { owed, owes, unhanded: () => idle.size > 0, untold: () => idle.size > 0 && !told, voided: () => { const now = voided; voided = false; return now } })
 }
 
 const NOT_WORK = 'Not for work asked now: assign adds a new teammate.'
-const NOW_WORK = 'add.now: work asked now, run at once.'
 export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[] {
   const assign = tools.find(tool => tool.name === 'assign')
   if (!assign) return tools
@@ -99,8 +98,8 @@ export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[]
     const schema = tool.argsSchema as { properties: { add: { items: { properties: Record<string, unknown> } } } }, add = schema.properties.add
     return {
       ...tool,
-      description: tool.description.replace(NOT_WORK, NOW_WORK),
-      argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, now: text } } } } },
+      description: tool.description.replace(` ${NOT_WORK}`, ''),
+      argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, now: { ...text, description: 'Work wanted now, not what the bot is for. Else empty.' } } } } } },
       async run(args, context) {
         const asked = rows(args['add']), working = asked.filter(row => said(row['now'], BOT_LABEL_CHARS))
         if (!working.length) return tool.run(args, context)
@@ -128,7 +127,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[], removed
         remove: { type: 'array', items: text },
         restore: { type: 'array', items: text },
         done: { type: 'array', items: text },
-        link: { type: 'array', items: { type: 'object', required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: 'Weekdays, 0 Sunday.' }, hours: { type: 'object', properties: { from: { type: 'integer' }, to: { type: 'integer' } } }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person each time.' } } } },
+        link: { type: 'array', items: { type: 'object', required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: '0 Sunday.' }, hours: { type: 'object', properties: { from: { type: 'integer' }, to: { type: 'integer' } } }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person each time.' } } } },
         unlink: { type: 'array', items: { type: 'object', required: ['from', 'to'], properties: { from: text, to: text } } },
         links: { type: 'boolean' },
         avatar: { type: 'array', items: text, description: `[who, attached picture name or ${TINTS.join(', ')}, none]` },

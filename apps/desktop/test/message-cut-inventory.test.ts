@@ -10,8 +10,8 @@ describe('where a message that comes mid-answer can erase shown words', () => {
   it('never drops shown words: no first line is hidden and no reset of the answer erases text', () => {
     expect(PRODUCT.flatMap(file => lines(file, /onReset\?*\.?\(true\)|drop: true|dropDraft/))).toEqual([])
     expect(source('apps/desktop/src/shared/ipc-types-2.ts')).not.toContain('drop?: boolean')
-    expect(source('packages/core/src/engine/types.ts')).toContain('onReset?(tool?: string, cut?: true): void')
-    expect(source('packages/core/src/agent-loop.ts')).toContain('onReset?(tool?: string, cut?: true): void')
+    expect(source('packages/core/src/engine/types.ts')).toContain('onReset?(tool?: string, cut?: true): boolean | void')
+    expect(source('packages/core/src/agent-loop.ts')).toContain('onReset?(tool?: string, cut?: true): boolean | void')
   })
 
   it('never puts the written answer into a prompt and never sends the job prompt again in the same session', () => {

@@ -350,12 +350,16 @@ describe('an answer is drawn as one card and changes no character of what is sho
 })
 
 describe('answerHtml: line breaks, images and empty bodies', () => {
-  it('turns a <br> tag into a line break, in a table cell and in prose, and keeps other tags as text', () => {
+  it('turns a <br> tag into a line break, in a table cell and in prose, draws words inside a styling tag without the tag, and keeps every other tag as text', () => {
     const html = answerHtml('| 항목 | 내용 |\n|---|---|\n| 일정 | 월요일<br>화요일<br/>수요일<BR /> |')
     expect(html).toContain('월요일<br>화요일<br>수요일<br>')
     expect(html).not.toContain('&lt;br')
     expect(answerHtml('첫 줄<br>둘째 줄')).toContain('첫 줄<br>둘째 줄')
-    expect(answerHtml('<b>굵게</b>')).toContain('&lt;b&gt;')
+    expect(answerHtml('<b>굵게</b>')).toContain('<p>굵게</p>')
+    expect(answerHtml('<strong>『등대로』</strong>를 <em>먼저</em> 읽어요')).toContain('<p>『등대로』를 먼저 읽어요</p>')
+    expect(answerHtml('| 책 | 분량 |\n|---|---|\n| <B>등대로</B> | 300쪽 |')).toMatch(/<td[^>]*>등대로<\/td>/)
+    expect(answerHtml('`<b>` 태그예요')).toContain('<code>&lt;b&gt;</code>')
+    for (const kept of ['<b onclick=alert(1)>굵게', '<script>x</script>', '<img src=x>', '<a href="https://example.com">글</a>']) expect(answerHtml(kept), kept).toMatch(/&lt;(?:b onclick|script|img|a href)/)
     expect(answerHtml('<br onclick=alert(1)>')).toContain('&lt;br onclick')
   })
 

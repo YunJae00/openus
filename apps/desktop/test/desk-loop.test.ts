@@ -788,10 +788,20 @@ describe('desk loop, a plan still arriving and no app named', () => {  it('carri
     expect(rest.prompts[0]).toContain('no app in the view yet: open one first\nopen "Fixture" "Notes"')
   })
 
-  it('a first plan that gives the goal back ends as not app work with nothing done', async () => {
+  it('a first plan that gives the goal back ends as not app work with nothing done when no app was named', async () => {
     const desk = scriptedDesk([field('c1', 'Title')])
-    const result = await deskLoop(inputs(desk, [plan([act({ do: 'chat' })])]))
+    const result = await deskLoop(unnamed(desk, [plan([act({ do: 'chat' })])]))
     expect(result).toMatchObject({ status: 'blocked', reason: 'not_app_work', steps: [] })
-    expect(desk.calls.map(one => one.name)).toEqual(['app_read'])
+    expect(desk.calls).toEqual([])
+  })
+
+  it('a goal that came with its app is planned again once with that fact when the plan gives it back, and ends as not app work only when it is given back twice', async () => {
+    const back = plan([act({ do: 'chat' })]), desk = scriptedDesk([field('c1', 'Title')])
+    const run = inputs(desk, [back, plan([act({ do: 'set', id: 'c1', text: '모종 네 판', reader: 'app' })])])
+    const result = await deskLoop(run)
+    expect(result).toMatchObject({ status: 'done', steps: [{ do: 'set', target: 'Title' }] })
+    expect(run.prompts[1]).toContain('from_chat: chat already gave this goal to you, to do in "Fixture"')
+    const twice = await deskLoop(inputs(scriptedDesk([field('c1', 'Title')]), [back, back]))
+    expect(twice).toMatchObject({ status: 'blocked', reason: 'not_app_work', steps: [] })
   })
 })
