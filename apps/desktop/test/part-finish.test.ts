@@ -334,6 +334,36 @@ it.each([1_200, 2_500, 9_000])('a helper still writing its hand-back at its due 
   expect(w.reported[1]!).toBeGreaterThanOrEqual(Date.parse(slow!.finishedAt!) - 50)
 })
 
+it('named teammates that land a moment after the due time, while a teammate added later still works, get the first result when the last of them is home', async () => {
+  const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  await mkdir(root, { recursive: true })
+  const paths = { cache: join(await mkdtemp(join(root, 'engram-finish-named-after-due-')), '.engram') } as unknown as VaultPaths
+  for (const name of ['미르', '가람', '나래', '다솜']) await createBot(paths, { name })
+  const created = await createTask(paths, '부두별 계류비 알아봐 줘', 'b1'), start = Date.parse(created.createdAt)
+  await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
+  const reported: number[] = []
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, sendPeer: async () => ({ ok: true, position: 0 }) as never })
+  const kit: TurnKit = { engine: {} as Engine, workdir: '/w' as EngineCwd, guided: false, said: () => '', toolsFor: async () => [] }
+  team.reportTo(() => { reported.push(Date.now()) })
+  const assign = (names: string[]) => team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '부두별 계류비', parts: names.map(who => ({ who, covers: `${who} 부두 계류비` })) }, { task: '' })
+  const home = (id: string) => team.peerBack(created.id, id, { state: 'done', handBack: { items: [{ text: tail(1), sources: [address(1)] }], status: 'partial' } })
+  const at = (ms: number) => new Promise(go => setTimeout(go, ms - (Date.now() - start)))
+  await assign(['가람', '나래'])
+  await at(14_000)
+  await assign(['다솜'])
+  const due = jobDueMs((await listTasks(paths)).find(t => t.id === created.id)!.team!.members)
+  await at(due + 1_000)
+  await home('m1')
+  await at(due + 2_000)
+  expect(reported).toEqual([])
+  await home('m2')
+  await vi.waitFor(() => expect(reported.length).toBe(1))
+  expect(reported[0]! - start).toBeLessThan(due + 3_000)
+  await at(due + 12_000)
+  await home('m3')
+  await vi.waitFor(() => expect(reported.length).toBe(2))
+})
+
 it('the finish moment comes with its timer, also when the timer wakes a moment before the clock says so', () => {
   const clock = finishClock(new Set(['https://harbour.example/berth-1'])), start = Date.now()
   clock.start(start + 20_000)

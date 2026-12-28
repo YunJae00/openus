@@ -370,6 +370,19 @@ export function teamRunner(deps: {
     void landed.then(() => tell(taskId, channel)).catch(error => flog('team', error))
     return { ok: true }
   }
+  async function tellDue(taskId: string, leadChannel: string, home = false): Promise<void> {
+    const late = await change(taskId, t => {
+      const ids = markLate(t)
+      for (const m of t.team?.members ?? []) { const read = reading.get(`${taskId}/${m.id}`); if (ids.includes(m.id) && read?.size) m.sources = [...read] }
+      return { tell: ids.length ? handedBackYet(t) : home && dueOwed(t), ids }
+    })
+    for (const id of late?.ids ?? []) { const wait = partWaits.get(`${taskId}/${id}`); partWaits.delete(`${taskId}/${id}`); wait?.go() }
+    if (late?.tell) void tell(taskId, leadChannel, true).catch(error => flog('team', error))
+  }
+  async function firstHome(taskId: string, leadChannel: string): Promise<void> {
+    const task = await find(taskId)
+    if (task && jobParts(task).filter(memberOpen).every(m => !!m.askedAt)) await tellDue(taskId, leadChannel, true)
+  }
   async function peerBack(taskId: string, part: string, back: PeerBack): Promise<void> {
     let landed: ReturnType<typeof peerLanded>, channel = '', next: string | undefined
     let done: Parameters<typeof employeeWriteBack>[1] | undefined
@@ -390,6 +403,7 @@ export function teamRunner(deps: {
     partWaits.delete(`${taskId}/${part}`)
     if (wait) wait.go(next)
     else if (next) void waitPeer(taskId, channel, next).then(() => tell(taskId, channel)).catch(error => flog('team', error))
+    if (!wait && !next) await firstHome(taskId, channel)
     if (landed! === 'late') told.delete(taskId)
     if (!wait && !next) await tell(taskId, channel)
   }
@@ -464,27 +478,17 @@ export function teamRunner(deps: {
     told.delete(taskId)
     const all = await dispatch(taskId, leadChannel, ids, kit)
     let cap: ReturnType<typeof setTimeout> | undefined, closed = false
-    const tellDue = async (home = false): Promise<void> => {
-      const late = await change(taskId, t => {
-        const ids = markLate(t)
-        for (const m of t.team?.members ?? []) { const read = reading.get(`${taskId}/${m.id}`); if (ids.includes(m.id) && read?.size) m.sources = [...read] }
-        return { tell: ids.length ? handedBackYet(t) : home && dueOwed(t), ids }
-      })
-      for (const id of late?.ids ?? []) { const wait = partWaits.get(`${taskId}/${id}`); partWaits.delete(`${taskId}/${id}`); wait?.go() }
-      if (late?.tell) void tell(taskId, leadChannel, true).catch(error => flog('team', error))
-    }
     const arm = async (): Promise<void> => {
       const task = await find(taskId)
       if (!task || closed) return
       const wait = taskDue(task) - Date.now()
       if (wait > 0) cap = setTimeout(() => void arm().catch(error => flog('team', error)), wait)
-      else await tellDue()
+      else await tellDue(taskId, leadChannel)
     }
-    const firstHome = async (): Promise<void> => { const task = await find(taskId); if (task && jobParts(task).filter(memberOpen).every(m => !!m.askedAt)) await tellDue(true) }
     await arm()
     let resolveReport!: () => void
     pendingReports.set(taskId, new Promise<void>(resolve => { resolveReport = resolve }))
-    void all().finally(() => { closed = true; clearTimeout(cap) }).then(firstHome).then(() => tell(taskId, leadChannel)).catch(error => flog('team', error)).finally(() => { pendingReports.delete(taskId); resolveReport() })
+    void all().finally(() => { closed = true; clearTimeout(cap) }).then(() => firstHome(taskId, leadChannel)).then(() => tell(taskId, leadChannel)).catch(error => flog('team', error)).finally(() => { pendingReports.delete(taskId); resolveReport() })
   }
 
   async function halt(channel: string, only?: string): Promise<string[]> {
