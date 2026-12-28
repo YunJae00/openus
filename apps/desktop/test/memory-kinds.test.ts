@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { loadBotMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, recordFacts, syncPersonNote, type Engine, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { rememberTurn } from '../src/main/bot-memory.js'
+import type { TurnStep } from 'core'
 import { learningTools } from '../src/main/learning-wiring.js'
 
 async function tempPaths(): Promise<VaultPaths> {
@@ -54,7 +55,7 @@ describe('keep_in_mind takes a kind', () => {
 })
 
 describe('the after-turn call gives a kind per fact', () => {
-  const turn = (paths: VaultPaths, reply: unknown) => rememberTurn({ engine: saying(JSON.stringify(reply)), workdir: paths.workspace as never, paths, botId: 'florist', message: '앞으로 이렇게 해 줘', answer: '그렇게 할게요.' })
+  const turn = (paths: VaultPaths, reply: unknown, steps: TurnStep[] = []) => rememberTurn({ steps, engine: saying(JSON.stringify(reply)), workdir: paths.workspace as never, paths, botId: 'florist', message: '앞으로 이렇게 해 줘', answer: '그렇게 할게요.' })
 
   it('keeps each fact under its kind, as the person\'s', async () => {
     const paths = await tempPaths()
@@ -65,6 +66,15 @@ describe('the after-turn call gives a kind per fact', () => {
     ], outdated: [] })
     expect(await kinds(paths, PERSON_MEMORY)).toEqual([['꽃집 사장님 이름은 하늘이다', 'profile'], ['견적서는 부가세 포함 금액으로 쓴다', 'how'], ['어버이날 꽃바구니 예약은 5월 6일에 마감한다', 'project']])
     expect(await kinds(paths, 'florist')).toEqual([])
+  })
+
+  it('one keeper a turn: a turn whose own answer kept a fact makes no after-turn call, and one whose keeping failed still does', async () => {
+    const step = (observation: string) => ({ tool: 'keep_in_mind', args: { kind: 'profile', facts: ['작업실은 3층이다'] }, observation })
+    const paths = await tempPaths(), reply = { facts: [{ kind: 'profile', text: '작업실이 3층이라고 알려 줌' }], outdated: [] }
+    await turn(paths, reply, [step(JSON.stringify({ kept: ['작업실은 3층이다'] }))])
+    expect(await kinds(paths, PERSON_MEMORY)).toEqual([])
+    await turn(paths, reply, [step(JSON.stringify({ error: 'the store did not open' }))])
+    expect(await kinds(paths, PERSON_MEMORY)).toEqual([['작업실이 3층이라고 알려 줌', 'profile']])
   })
 
   it('keeps nothing from a reply where one fact has no kind', async () => {

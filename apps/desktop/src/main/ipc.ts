@@ -1635,6 +1635,7 @@ export function registerIpc(ctx: VaultContext): Voice {
             message: request.message,
             answer: result.answer,
             handed: startedLines(result.steps),
+            steps: result.steps,
             ...(previousAnswer ? { previous: previousAnswer } : {}),
             places: [...new Set(visited.map(url => safeAddress(url)).filter((url): url is string => !!url))].slice(-6),
           }))).catch(error => flog('bot-memory', error))

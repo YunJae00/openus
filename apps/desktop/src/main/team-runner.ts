@@ -208,7 +208,7 @@ export function teamRunner(deps: {
         } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
-          const handBack = handBackTool(me, left, (back, ready, wrote) => { if (back) candidate = back; if (ready) { handed = back; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup, refused: text => { words = text || words } })
+          const handBack = handBackTool(me, left, (back, ready, wrote) => { if (back) candidate = back; if (ready) { handed = back; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup, landed: () => takeNotes(lane), refused: text => { words = text || words } })
           const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
             if (tool.effect !== 'read') acted = true
             inTools++
@@ -313,9 +313,10 @@ export function teamRunner(deps: {
   async function spread(taskId: string, id: string): Promise<void> {
     const task = await find(taskId), landed = task?.team?.members.find(m => m.id === id)
     if (!task || !landed || partFact(landed).as !== 'found') return
-    const line = landedLine(task, landed), channel = channelOf(task)
+    const channel = channelOf(task)
     for (const m of jobParts(task)) {
       if (m.id === id || m.friend || m.own || !memberOpen(m)) continue
+      const line = landedLine(task, landed, m)
       if (m.botId) deps.peers?.note(taskId, m.id, line)
       else leaveNote(memberLane(channel, taskId, m.id), line)
     }

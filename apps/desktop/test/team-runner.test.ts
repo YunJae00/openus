@@ -1152,6 +1152,27 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(told).not.toContain('Landed on the job board')
   })
 
+  it('of two asked for the same one thing, the second to hand back is given the first one\'s before its own is taken, and the result holds what it then sends', async () => {
+    fakeClock(2_000)
+    let first!: () => void
+    const landed = new Promise<void>(resolve => { first = resolve }), heard: Record<string, unknown>[] = []
+    const w = await staffed(async turn => {
+      if (turn.role === '지민') return '식혜를 골랐어요.'
+      await landed
+      const send = async (text: string) => JSON.parse(await use(turn.tools, 'hand_back', { items: [{ text, sources: ['https://drink.example/list'] }], status: 'done' }))
+      heard.push(await send('식혜를 골랐어요.'), await send('수정과를 골랐어요.'))
+      return ''
+    }, {}, 5)
+    const part = (who: string) => ({ who, covers: '명절 음료 하나', brief: '명절에 낼 음료 하나 고르기', make: true })
+    expect(facts(await w.assign({ ask: '명절 음료 각자 하나씩', parts: [part('지민'), part('서연')] })).started).toHaveLength(2)
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'working']))
+    await new Promise(resolve => setTimeout(resolve, 30))
+    first()
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
+    expect(heard).toEqual([{ accepted: false, landed: [expect.stringMatching(/지민.*식혜를 골랐어요/s)], reason: expect.any(String) }, expect.objectContaining({ accepted: true })])
+    expect((await w.members()).map(m => m.result)).toEqual(['식혜를 골랐어요.', '수정과를 골랐어요.'])
+  })
+
   it('a part taken off alone leaves the rest of the handed-off work to finish into the one result', async () => {
     let go!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })

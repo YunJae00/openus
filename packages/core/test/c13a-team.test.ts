@@ -135,7 +135,7 @@ test('stack-13 (c13a r3 #1): a part added after the deadline answer is in the wh
   expect(after).toContain('https://www.canva.com/newsroom/1')
   expect(after).toContain('https://miro.com/changelog/1')
   expect(after).toContain('https://www.figma.com/release-notes/1')
-  expect(after).toContain('This takes the place of your earlier result message')
+  expect(after).toContain('They read this message alone, as the first result they get')
   lateShown(job)
   expect(lateOwed(job)).toBe(false)
 })

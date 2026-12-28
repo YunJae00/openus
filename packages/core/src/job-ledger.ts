@@ -189,7 +189,7 @@ export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
     alike ? `Every part ended the same way: ${alike}: ${parts.map(label).join('; ')}. Your whole message is one sentence that says so; nothing follows it, no row and no table.` : '',
     told.length ? `Conditions the person added while the job ran: ${told.length}: ${told.map(line => JSON.stringify(line)).join('; ')}. The result answers each one from what was found, or says plainly that it could not be checked.` : '',
     counted.length ? `Items asked for in all: ${want}; short of that${back.length < counted.length ? ' so far' : ''}: ${short}.` : '',
-    rewrite ? 'This takes the place of your earlier result message, which is gone from their screen: write the whole result again, every part.' : '',
+    rewrite ? 'They read this message alone, as the first result they get: write it whole, every part, with no word about an earlier one.' : '',
   ].filter(Boolean).join(' ')
 }
 
@@ -228,7 +228,8 @@ export function jobBoard(task: DelegatedTask, exceptPart?: string): string {
   const giver = task.team?.members.find(m => m.id === exceptPart)?.givenBy?.part
   return ['The job board, from live state:', ...(ask ? [`Ask card: ${ask}`] : []), ...(parts.length ? ['The other parts, each theirs to cover:', ...parts.map(m => `- ${boardLine(task, m, true, m.id !== giver)}`)] : [])].join('\n')
 }
-export const landedLine = (task: Parts, m: TeamMember): string => `Landed on the job board: ${boardLine(task, m, false)}`
+export const SAME_ASK = 'It was asked for the same as you. If your pick is the one it has, hand back a different one.'
+export const landedLine = (task: Parts, m: TeamMember, to: TeamMember): string => `Landed on the job board: ${boardLine(task, m, false)}${m.title && fold(m.title) === fold(to.title ?? '') ? `\n${SAME_ASK}` : ''}`
 
 export const jobRoom = (task: Pick<DelegatedTask, 'room' | 'botId'>): string => task.room ?? task.botId
 

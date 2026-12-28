@@ -19,6 +19,8 @@ import {
   outside,
   isTeamRecord,
   markRecordDone,
+  successfulTurnSteps,
+  type TurnStep,
 } from 'core'
 import { applyKinds, memoryIds, keptFacts, ownKept, SORT_LINES, SORT_SCHEMA, sortedKinds, sortPrompt } from 'core/src/bot-memory'
 import { flog } from './flog.js'
@@ -93,8 +95,10 @@ export async function rememberTurn(deps: {
   handed?: string[]
   previous?: string
   places?: string[]
+  steps: TurnStep[]
   signal?: AbortSignal
 }): Promise<void> {
+  if (successfulTurnSteps(deps.steps).some(step => step.tool === 'keep_in_mind')) return
   if (!memorableTurn(deps.message, deps.answer)) return
   let known: string[] = []
   let raw = ''

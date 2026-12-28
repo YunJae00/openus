@@ -2,6 +2,7 @@ import type { AgentTool } from './agent-loop.js'
 import type { WebCourier } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
 import { linksOf, notThere, pageReport, readingReport } from './page-report.js'
+import { lettersOf } from './tool-args.js'
 import { checkPage } from './work-evidence.js'
 import { pastWall, WALL_UNREAD, type SignIn } from './bot-page-tools.js'
 
@@ -28,7 +29,7 @@ function normalizedUrl(value: string): string {
 
 export function browserReadBatch(courier: WebCourier, signIn?: SignIn, emit?: (metric: HarnessMetric) => void): AgentTool {
   return {
-    name: 'read_pages', effect: 'read', acts: false, parallel: true,
+    name: 'read_pages', effect: 'read', acts: false, parallel: true, told: lettersOf,
     description: 'Read 1 to 4 known web addresses in order in the current tab, each checked for its ready text. Stops at the first mismatch, sign-in or error and never submits.',
     argsSchema: { type: 'object', properties: { pages: { type: 'array', minItems: 1, maxItems: 4, items: {
       type: 'object', properties: { url: { type: 'string' }, ready: { type: 'string' }, find: { type: 'string' } }, required: ['url', 'ready'], additionalProperties: false,

@@ -97,6 +97,16 @@ describe('a source is a ready link wherever the model reads it', () => {
     expect(Object.fromEntries(read)).toEqual({ 'https://tides.example/mokpo': 'Mokpo tide times', 'https://tides.example/yeosu': 'Yeosu harbour notice' })
   })
 
+  it('an address read with its letters escaped keeps its title when it is handed back with the letters written, and the other way round', async () => {
+    const escaped = 'https://tides.example/%EB%AC%BC%EB%95%8C/?q=a%20b', letters = 'https://tides.example/물때/?q=a%20b', back: string[] = []
+    for (const [read, handed] of [[escaped, letters], [letters, escaped]] as const) {
+      const titles = new Map<string, string>()
+      await keepSources({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => `results for "tide" at https://find.example/?q=tide:\n- Tide notice — ${read} — high water` }, new Set(), titles).run({ query: 'tide' }, { task: '' })
+      await handBackTool({ brief: 'tide table' }, () => 0, kept => { back.push(sourceLink(kept!.items[0]!.sources[0]!, kept!.items[0]!.titles)) }, new Set(), () => false, titles).run({ items: [{ text: 'High water 06:40', sources: [handed] }], status: 'done' }, { task: '' })
+    }
+    expect(back).toEqual([`[Tide notice](${letters})`, `[Tide notice](${letters})`])
+  })
+
   it('the board, a landed line, the live jobs and the result input give every source as a link, also one kept with no title, and a repeated source by its number', () => {
     const titledPart = part('a', 'done', { result: 'High water 06:40', handBack: { items: [{ text: 'High water 06:40', sources: ['https://tides.example/a', 'harbour memo'], titles: { 'https://tides.example/a': 'Port office' } }, { text: 'Low water 12:50', sources: ['https://tides.example/a'], titles: { 'https://tides.example/a': 'Port office' } }], status: 'done' } })
     const bare = part('b', 'done', { result: 'Low water 12:05', handBack: { items: [{ text: 'Low water 12:05', sources: ['https://tides.example/b?x=1'] }], status: 'done' } })
@@ -104,7 +114,7 @@ describe('a source is a ready link wherever the model reads it', () => {
     const task = job([titledPart, bare, words, part('d', 'working')])
     const want = ['[Port office](https://tides.example/a)', '[tides.example](https://tides.example/b?x=1)']
     const input = continuationPrompt(task, 'report')
-    for (const text of [jobBoard(task, 'd'), `${landedLine(task, titledPart)}\n${landedLine(task, bare)}`, jobFacts([task], 'lead', new Date(AT)), input]) {
+    for (const text of [jobBoard(task, 'd'), `${landedLine(task, titledPart, words)}\n${landedLine(task, bare, words)}`, jobFacts([task], 'lead', new Date(AT)), input]) {
       expect(linksIn(text)).toEqual(expect.arrayContaining(want))
       expect(text).toContain('harbour memo')
       expect(text.replace(/\]\(https?:\/\/[^\s)]+\)/g, ']')).not.toMatch(/https?:\/\//)

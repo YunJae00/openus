@@ -41,3 +41,6 @@ export function requireNoLocalPage(text: string, anywhere = false): void {
   const named = anywhere && (/(?<![a-z0-9])file:\S/i.test(text) || /\.x?html?(?![a-z0-9])/i.test(rest) && /(?:^|[\s"'`(<=])(?:~[^\s\\/]*|[a-z]:)?[\\/]/i.test(rest))
   if (/^\s*file:/i.test(text) || localPageUrl(text) || localPageUrl(text.trim().replace(/^~[^\s\\/]*[\\/]/, '/')) || named) throw new Error('A local file is not opened in another app or an external browser. Open it with open_page (file:///… or its absolute path): it opens in the built-in browser, where the form can be filled and its submit asks the person. If open_page cannot open it, say so and stop; do not try another app.')
 }
+
+const ESCAPED = /(?:%[89a-f][0-9a-f])+/gi
+export const lettersOf = (address: string): string => address.replace(ESCAPED, run => { try { return decodeURIComponent(run).replace(/[\p{Z}\p{C}]/gu, encodeURIComponent) } catch { return run } })

@@ -8,6 +8,7 @@ import { promptParts } from '../src/prompt.js'
 import type { AgentTool } from '../src/agent-loop.js'
 import { ANSWER_NOW, runToolSession } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
+import { SAME_ASK } from '../src/job-ledger.js'
 import { handBackTool, MEMBER_RULE, TEAM_ANSWER_MS, HAND_BACK_MS, ANSWER_FROM_THIS, keepNames, keepSources, calendarLine, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { askPart, assignTool, steerTool, teamContext, TEAM_LINES_CHARS, type AssignHost } from '../src/company-tools.js'
@@ -96,6 +97,26 @@ describe('team hire tools', () => {
     const before = received.length
     expect((await call([loose])).accepted).toBe(false)
     expect(received).toHaveLength(before)
+  })
+  it('a hand-back that has not seen that a mate with the same ask just landed is given it once and kept meanwhile; other news, no time left or nothing found never holds it up', async () => {
+    const received: { text: string | undefined; ready: boolean }[] = []
+    let left = 9000, late = false, news: string[] = []
+    const tool = handBackTool({ brief: '집들이 선물 하나 고르기' }, () => left, (back, ready) => received.push({ text: back?.items[0]?.text, ready }), new Set(), () => late, undefined, { looked: () => true, landed: () => news.splice(0), refused: () => undefined })
+    const call = (text: string, status = 'done') => tool.run({ items: text ? [{ text, sources: ['https://gift.example/a'] }] : [], status }, { task: '' }).then(JSON.parse)
+    const same = `Landed on the job board: 가온 (집들이 선물): 화분이에요.\n${SAME_ASK}`
+    news = ['Landed on the job board: 나래 (주차): 두 시간 무료예요.', same]
+    expect(await call('화분을 골랐어요.')).toEqual({ accepted: false, landed: ['Landed on the job board: 나래 (주차): 두 시간 무료예요.', same], reason: 'This landed before yours. Send yours again if it is a different one.' })
+    expect(received).toEqual([{ text: '화분을 골랐어요.', ready: false }])
+    expect(await call('수건 세트를 골랐어요.')).toMatchObject({ accepted: true })
+    expect(received.at(-1)).toEqual({ text: '수건 세트를 골랐어요.', ready: true })
+    news = ['Landed on the job board: 나래 (주차): 두 시간 무료예요.']
+    expect(await call('화분을 골랐어요.')).toMatchObject({ accepted: true })
+    news = [same]; left = 2000
+    expect(await call('화분을 골랐어요.')).toMatchObject({ accepted: true })
+    left = 9000; late = true
+    expect(await call('화분을 골랐어요.')).toMatchObject({ accepted: true })
+    left = 5000; late = false
+    expect(await call('', 'nothing')).toMatchObject({ accepted: true, status: 'nothing' })
   })
   it('keeps ferry timetable item bytes and addresses through the shared lifecycle', async () => {
     const state = { task: { id: 't1', goal: 'Compare ferry timetables', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }

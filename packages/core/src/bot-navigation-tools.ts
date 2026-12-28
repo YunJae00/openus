@@ -6,7 +6,7 @@ import { findOf, linkReport, linksOf, notThere, pageReport, partOf, passagesFor,
 import { pageTools, pastWall, readPastWall, WALL_UNREAD } from './bot-page-tools.js'
 import { browserReadBatch } from './browser-read-batch.js'
 import { measuredCourier } from './harness-metrics.js'
-import { localPageUrl } from './tool-args.js'
+import { lettersOf, localPageUrl } from './tool-args.js'
 import { fileNames } from './file-work.js'
 import { periodSpans } from './team-hire-tools.js'
 export const HOST_TODAY = /^\S+ calendar, today first: .*$/gm
@@ -69,14 +69,14 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
     if (batch) tools.push(browserReadBatch(courier, deps.signIn, deps.onMetric))
     tools.push(
       {
-        name: 'open_page', effect: 'read', acts: false, parallel: true,
+        name: 'open_page', effect: 'read', acts: false, parallel: true, told: lettersOf,
         description:
           'Open a web address or a local .html file in the built-in browser and read it. A long page comes in parts: part picks one, find jumps to the part holding a word.',
         argsSchema: { type: 'object', properties: { url: { type: 'string' }, part: { type: 'integer' }, find: { type: 'string' } }, required: ['url'] },
         async run(args, context) {
           const asked = str(args, 'url')
           const local = localPageUrl(asked)
-          const url = local ?? asked
+          const url = local ?? (/\P{ASCII}/u.test(asked) && URL.canParse(asked) ? new URL(asked).href : asked)
           const host = hostOf(url)
           if (!local && (!/^https?:\/\//i.test(url) || !host)) return 'open_page needs a full web address, starting with https://, or a local .html file as file:///… or its absolute path. Other local files are not opened in a browser, here or in another app.'
           if (local) {
@@ -139,7 +139,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
       },
       {
         name: 'search_web', effect: 'read', acts: false, parallel: true,
-        told: out => out.replace(/^(results for "[^\n]*") at https?:\/\/\S+:(?=\n|$)/, '$1:'),
+        told: out => lettersOf(out).replace(/^(results for "[^\n]*") at https?:\/\/\S+:(?=\n|$)/, '$1:'),
         description: 'Search the web, their intranet included. Returns each result with its title, address, snippet and date; kind news searches news articles with outlet and date.',
         argsSchema: { type: 'object', properties: { query: { type: 'string' }, kind: { type: 'string', enum: ['news'] }, period: { type: 'string', enum: ['day', 'week', 'month'] } }, required: ['query'] },
         async run(args, context) {
@@ -205,7 +205,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
         },
       },
       {
-        name: 'read_open_page', effect: 'read', acts: false,
+        name: 'read_open_page', effect: 'read', acts: false, told: lettersOf,
         description:
             'Read the page that is open, form values included. A delta replaces only the lines it names; a long page comes in parts (part, find). An unchanged page is not proof that something worked.',
         argsSchema: { type: 'object', properties: { part: { type: 'integer' }, find: { type: 'string' } } },

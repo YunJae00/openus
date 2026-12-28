@@ -332,7 +332,7 @@ test('the turns after the result: a later turn of the job carries no hand-back, 
   task.team!.members[0]!.told = true
   const second = continuationPrompt(task, 'report')
   expect(readCard(second).parts).toEqual([{ who: '도하', state: 'done', result: '가람도서관은 월요일에 쉬어요', sources: [early] }, { who: '이안', state: 'done', result: '누리도서관은 화요일에 쉬어요', sources: [late] }])
-  expect(second).toContain('This takes the place of your earlier result message')
+  expect(second).toContain('They read this message alone, as the first result they get')
   expect(second).not.toContain('already in your result message')
 })
 

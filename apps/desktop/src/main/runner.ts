@@ -213,8 +213,8 @@ async function seedTasks(world: World, kept: KeptTask[], now: Date): Promise<{ i
   return made
 }
 
-async function rememberAfter(world: World, message: string, said: string, signal: AbortSignal): Promise<void> {
-  await rememberTurn({ engine: world.engine, workdir: engineCwd(world.paths), paths: world.paths, botId: world.botId, message, answer: said, signal })
+async function rememberAfter(world: World, message: string, { trace, result }: Awaited<ReturnType<typeof answer>>, signal: AbortSignal): Promise<void> {
+  await rememberTurn({ engine: world.engine, workdir: engineCwd(world.paths), paths: world.paths, botId: world.botId, message, answer: trace.final.text, steps: result?.steps ?? [], signal })
 }
 
 async function handBack(world: World, as: 'teammate' | 'helper', message: string, signal: AbortSignal): Promise<AnswerTrace> {
@@ -483,9 +483,9 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
       }
     }
     for (const ask of one.before ?? []) {
-      const said = (await answer(world, ask, { signal: stop.signal })).trace
-      before.push(said)
-      if (one.newRoom) await rememberAfter(world, ask, said.final.text, stop.signal)
+      const said = await answer(world, ask, { signal: stop.signal })
+      before.push(said.trace)
+      if (one.newRoom) await rememberAfter(world, ask, said, stop.signal)
       await settle(settleMs)
     }
     if (one.newRoom) world.history.splice(0)

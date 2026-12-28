@@ -52,7 +52,7 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
   const left = (): number => Math.min(finish.left(), due - Date.now()) / scale
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
   const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => partAsk(peer.part), { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles, !!peer.part.lookup)
-  const handBack = handBackTool(peer.part, left, (back, done, wrote) => { if (back) given = back; if (done) { ready = back; words = wrote || words; round.abort() } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup, refused: text => { words = text || words } })
+  const handBack = handBackTool(peer.part, left, (back, done, wrote) => { if (back) given = back; if (done) { ready = back; words = wrote || words; round.abort() } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup, landed: notes, refused: text => { words = text || words } })
   const owed = (): string | undefined => ready || given && (worked || given.items.length) || Date.now() >= due || finish.now.aborted || (peer.part.lookup ? sources.size > 0 && left() < REPORT_ROUND_MS : worked) ? undefined : NOT_BACK
   return {
     tools: [...own.map(tool => withNotes(keepNames(reads.find(one => one.name === tool.name) ?? tool, names), () => { worked = true; return notes() })), ...asking, handBack],

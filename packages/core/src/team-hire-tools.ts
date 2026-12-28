@@ -4,10 +4,12 @@ import type { Persona } from './prompt.js'
 import { createMember, handedFrom, handedText, hireCap, jobPart, memberOpen, partName, releaseMember, releaseMembers, sourceAddress, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
+import { lettersOf } from './tool-args.js'
 import { jobTitle } from './company-tools.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
 import { sayFirst } from './team-tools.js'
 import { SETTLES_AT_ONCE } from './lead-turn.js'
+import { SAME_ASK } from './job-ledger.js'
 
 export { SETTLES_AT_ONCE }
 
@@ -39,9 +41,9 @@ export function skipWalls(tool: AgentTool): AgentTool {
 
 export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
 type Item = HandBack['items'][number]
-const titled = (item: Item, titles?: ReadonlyMap<string, string>): Item => { const own = item.sources.flatMap(source => titles?.has(source) ? [[source, titles.get(source)!] as const] : []); return own.length ? { ...item, titles: Object.fromEntries(own) } : item }
+const titled = (item: Item, titles?: ReadonlyMap<string, string>): Item => { const own = item.sources.flatMap(source => { const title = titles?.get(lettersOf(source)); return title ? [[source, title] as const] : [] }); return own.length ? { ...item, titles: Object.fromEntries(own) } : item }
 export const wordsBack = (words: string, sources: Iterable<string>, titles?: ReadonlyMap<string, string>): HandBack | undefined => words.trim() ? { items: [titled({ text: words.trim(), sources: [...sources].filter(source => !isSearchPage(source)) }, titles)], status: 'partial' } : undefined
-export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; refused(words: string): void }): AgentTool {
+export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void }): AgentTool {
   const unseen = (): boolean => !told() && part?.looked() === false
   const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
   return {
@@ -77,6 +79,8 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
       if ((back.status === 'nothing' || missing > 0) && !told() && left() >= ROUND_LEFT_MS) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
       if (back.status === 'nothing' && unseen()) return JSON.stringify(NOT_LOOKED)
+      const landed = !back.items.length || told() || left() < ROUND_LEFT_MS ? [] : part?.landed() ?? []
+      if (landed.some(line => line.endsWith(SAME_ASK))) { receive(kept(back), false); return JSON.stringify({ accepted: false, landed, reason: 'This landed before yours. Send yours again if it is a different one.' }) }
       receive(kept(back), true)
       return JSON.stringify({ accepted: true, status: missing ? 'partial' : back.status, missing })
     },
@@ -124,8 +128,8 @@ export const rowsOf = (out: string): Row[] => out.split('\n').flatMap(line => {
 export function keepSources(tool: AgentTool, seen: Set<string>, titles?: Map<string, string>): AgentTool {
   if (!PAGE_TOOLS.includes(tool.name)) return tool
   return noting(tool, (args, out) => {
-    if (tool.name === 'search_web') { const at = /^results for "[^\n]*" at (https?:\/\/\S+):(?:\n|$)/.exec(out)?.[1]; if (at) { seen.add(at); for (const row of rowsOf(out)) if (row.title) titles?.set(row.url, row.title) } }
-    else if (tool.name === 'open_page') { const head = /^https?:\/\/\S+ /.test(out) ? null : /^page "(?:(.*)" at https?:\/\/)?/m.exec(out); if (head && typeof args['url'] === 'string' && /^https?:\/\//i.test(args['url'])) { seen.add(args['url']); if (head[1]) titles?.set(args['url'], head[1]) } }
+    if (tool.name === 'search_web') { const at = /^results for "[^\n]*" at (https?:\/\/\S+):(?:\n|$)/.exec(out)?.[1]; if (at) { seen.add(at); for (const row of rowsOf(out)) if (row.title) titles?.set(lettersOf(row.url), row.title) } }
+    else if (tool.name === 'open_page') { const head = /^https?:\/\/\S+ /.test(out) ? null : /^page "(?:(.*)" at https?:\/\/)?/m.exec(out); if (head && typeof args['url'] === 'string' && /^https?:\/\//i.test(args['url'])) { seen.add(args['url']); if (head[1]) titles?.set(lettersOf(args['url']), head[1]) } }
     else for (const page of (JSON.parse(out.replace(/^that did not work: /, '')) as { pages?: { url?: unknown; ready?: unknown }[] }).pages ?? []) if (page.ready === true && typeof page.url === 'string') seen.add(page.url)
   })
 }

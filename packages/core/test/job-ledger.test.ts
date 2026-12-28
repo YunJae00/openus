@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, peerLanded, reopenFriendPart, RETRY_CAP, retryPart, teamFiles } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, peerItemId, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { askCard, openJobsOf, backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partCause, partLabel, partFact, partRetry, partView, requestEnd, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { askCard, openJobsOf, backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, SAME_ASK, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partCause, partLabel, partFact, partRetry, partView, requestEnd, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { memberTask, TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import { handoffBrief } from '../src/company-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -242,9 +242,9 @@ describe('the facts handed to the result step', () => {
     expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' }), part('b', 'done', { ended: 'error' })]))).not.toContain('ended the same way')
     expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' })]))).not.toContain('ended the same way')
     const again = job([found('a', { told: true }), found('b')])
-    expect(resultFacts(again)).toContain('This takes the place of your earlier result message, which is gone from their screen: write the whole result again, every part.')
+    expect(resultFacts(again)).toContain('They read this message alone, as the first result they get: write it whole, every part, with no word about an earlier one.')
     expect(readCard(continuationPrompt(again, 'report')).parts.map(one => one.state)).toEqual(['done', 'done'])
-    expect(resultFacts(job([found('a'), found('b')]))).not.toContain('This takes the place')
+    expect(resultFacts(job([found('a'), found('b')]))).not.toContain('They read this message alone')
     for (const task of [again, failed, whole]) expect(resultFacts(task)).not.toMatch(/button|on the screen/)
   })
 
@@ -518,15 +518,17 @@ describe('the job board a part works from', () => {
   })
 
   it('carries no id, session key or path of any part', () => {
-    const text = [jobBoard(board), landedLine(board, harbor), jobFacts([board], 'lead', NOW)].join('\n')
+    const text = [jobBoard(board), landedLine(board, harbor, fares), jobFacts([board], 'lead', NOW)].join('\n')
     for (const m of board.team!.members) { expect(text).not.toContain(m.sessionKey); if (m.botId) expect(text).not.toContain(m.botId) }
     expect(text).not.toContain(board.id)
     expect(text).not.toMatch(/(?:^|[\s"(])(?:\/|~\/|[A-Za-z]:\\)[\w.-]+\//m)
   })
 
   it('a landed part is one line: who, the label, the first words of its items and their sources', () => {
-    expect(landedLine(board, harbor)).toBe('Landed on the job board: mate a (harbor timetable): First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: [ferry.example](https://ferry.example/a), tide notes')
-    expect(landedLine(board, harbor).split('\n')).toHaveLength(1)
+    expect(landedLine(board, harbor, fares)).toBe('Landed on the job board: mate a (harbor timetable): First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: [ferry.example](https://ferry.example/a), tide notes')
+    expect(landedLine(board, harbor, fares).split('\n')).toHaveLength(1)
+    expect(landedLine(board, harbor, { ...fares, title: ` ${harbor.title!.toUpperCase()}` })).toBe(`${landedLine(board, harbor, fares)}\n${SAME_ASK}`)
+    expect(landedLine(board, { ...harbor, title: '' }, { ...fares, title: '' })).not.toContain(SAME_ASK)
   })
 
   it('a page title with a bar in it stays one link inside one cell of the result table', () => {

@@ -32,7 +32,7 @@ const factsReply = (notation: string): string => {
   }
   return JSON.stringify({ facts, outdated })
 }
-const remember = (paths: VaultPaths, text: string, message = text) => rememberTurn({ engine: engineSaying(factsReply(text)), workdir: paths.workspace as never, paths, botId: 'atlas', message, answer: '목요일 오후입니다.' })
+const remember = (paths: VaultPaths, text: string, message = text) => rememberTurn({ steps: [], engine: engineSaying(factsReply(text)), workdir: paths.workspace as never, paths, botId: 'atlas', message, answer: '목요일 오후입니다.' })
 const texts = async (paths: VaultPaths, id: string) => (await loadBotMemory(paths, id)).facts.map((f) => f.text)
 const noteLines = async (paths: VaultPaths) => profileLines(await readFile(join(paths.notes, `${PROFILE_NOTE_ID}.md`), 'utf8'))
 const KOREAN = ['보고서는 표로 받는 걸 좋아한다', '결정: 배포는 목요일 오후에만 한다', '진행 중인 프로젝트: Falcon 이전, 12월 말 완료 목표']
@@ -51,7 +51,7 @@ it('Korean facts marked everyone are shared and read by a different bot', async 
 
 it('the memory step has no scope of the bot\'s own: every fact it keeps is the person\'s, and it is given what the turn\'s hand-off calls did', async () => {
   const paths = await tempPaths()
-  await rememberTurn({ engine: engineSaying(factsReply('- this bot: 사내 포털 주소는 https://portal.example/ 이다')), workdir: paths.workspace as never, paths, botId: 'atlas', message: '사내 포털 주소는 https://portal.example/ 이야', answer: '둘한테 나눠 줬어요.', handed: ['assign: started nothing'] })
+  await rememberTurn({ steps: [], engine: engineSaying(factsReply('- this bot: 사내 포털 주소는 https://portal.example/ 이다')), workdir: paths.workspace as never, paths, botId: 'atlas', message: '사내 포털 주소는 https://portal.example/ 이야', answer: '둘한테 나눠 줬어요.', handed: ['assign: started nothing'] })
   expect(await texts(paths, 'atlas')).toEqual([])
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['사내 포털 주소는 https://portal.example/ 이다'])
   expect(jobs.at(-1)!.jsonSchema).toEqual(REMEMBER_SCHEMA)
@@ -62,7 +62,7 @@ it('the memory step has no scope of the bot\'s own: every fact it keeps is the p
 
 it('the memory step reads the person\'s line and not the bot\'s answer of that turn, so what a bot says of itself is never kept as theirs', async () => {
   const paths = await tempPaths()
-  await rememberTurn({ engine: engineSaying(factsReply('')), workdir: paths.workspace as never, paths, botId: 'atlas', message: '다들 제일 아끼는 필기구 하나씩 알려 줘', answer: '저는 뭉툭한 연필을 제일 아껴요.', previous: '점심은 국수로 정했어요.' })
+  await rememberTurn({ steps: [], engine: engineSaying(factsReply('')), workdir: paths.workspace as never, paths, botId: 'atlas', message: '다들 제일 아끼는 필기구 하나씩 알려 줘', answer: '저는 뭉툭한 연필을 제일 아껴요.', previous: '점심은 국수로 정했어요.' })
   expect(jobs.at(-1)!.prompt).toContain('Person: 다들 제일 아끼는 필기구 하나씩 알려 줘')
   expect(jobs.at(-1)!.prompt).toContain('What the colleague had just said to them: 점심은 국수로 정했어요.')
   expect(jobs.at(-1)!.prompt).not.toContain('뭉툭한 연필')
@@ -82,7 +82,7 @@ it('a row an earlier memory step kept in a bot\'s own file is not shown back to 
 
 it('a fact the model gave no kind is not kept', async () => {
   const paths = await tempPaths()
-  await rememberTurn({ engine: engineSaying('{"facts":[{"text":"이름은 윤재라고 불러 달라고 했다"}],"outdated":[]}'), workdir: paths.workspace as never, paths, botId: 'atlas', message: '- 이름은 윤재라고 불러 달라고 했다', answer: '목요일 오후입니다.' })
+  await rememberTurn({ steps: [], engine: engineSaying('{"facts":[{"text":"이름은 윤재라고 불러 달라고 했다"}],"outdated":[]}'), workdir: paths.workspace as never, paths, botId: 'atlas', message: '- 이름은 윤재라고 불러 달라고 했다', answer: '목요일 오후입니다.' })
   expect(await texts(paths, PERSON_MEMORY)).toEqual([])
   expect(await texts(paths, 'atlas')).toEqual([])
 })
