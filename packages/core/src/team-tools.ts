@@ -90,6 +90,7 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
 }
 
 const NOT_WORK = 'Not for work asked now: assign adds a new teammate.'
+const NOBODY = 'no bots yet, which holds no work up: a new name in assign makes that bot and starts its part at once; a request for bots is already their yes'
 export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[] {
   const assign = tools.find(tool => tool.name === 'assign')
   if (!assign) return tools
@@ -102,7 +103,10 @@ export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[]
       argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, now: { ...text, description: 'Work wanted now, not what the bot is for. Else empty.' } } } } } },
       async run(args, context) {
         const asked = rows(args['add']), working = asked.filter(row => said(row['now'], BOT_LABEL_CHARS))
-        if (!working.length) return tool.run(args, context)
+        if (!working.length) {
+          const out = await tool.run(args, context), team = parsed(out)['team']
+          return Array.isArray(team) && !team.length ? JSON.stringify({ ...parsed(out), nobody: NOBODY }) : out
+        }
         const others = Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'add')), rest = asked.filter(row => !working.includes(row))
         const changed = rest.length || Object.keys(others).length ? parsed(await tool.run({ ...others, ...(rest.length ? { add: rest } : {}) }, context)) : {}
         const fact = parsed(await assign.run({ ask: ask(), parts: working.map(row => ({ who: cleanName(row['name']), covers: said(row['now'], BOT_LABEL_CHARS) })) }, context))

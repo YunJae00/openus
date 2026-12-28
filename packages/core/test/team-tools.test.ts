@@ -242,6 +242,9 @@ test('beside the hand-off tool, a teammate added with the part it starts on is h
   expect(JSON.stringify(team!.argsSchema)).toContain('"now":{"type":"string","description":"Work wanted now, not what the bot is for. Else empty."}')
   expect(JSON.stringify(team!.argsSchema)).toContain('"required":["name","role"]')
   expect(JSON.stringify(alone.argsSchema)).not.toContain('"now"')
+  const empty = JSON.parse(await team!.run({ add: [], rename: [], done: [] }, { task: '' }) as string) as Record<string, unknown>
+  expect(empty['team']).toEqual([])
+  expect(empty['nobody'], 'a team with nobody on it is told as no obstacle').toMatch(/holds no work up.*already their yes/)
   const out = JSON.parse(await team!.run({ add: [{ name: '갯바위', role: '물때 담당', now: '동쪽 포구 물때' }, { name: '등대', role: '물때 담당', now: '서쪽 포구 물때' }, { name: '부표', role: '날씨 담당' }] }, { task: '' }) as string) as { started: { who: string }[]; added: { name: string }[] }
   expect(handed).toEqual([{ ask: '포구 세 곳 물때 알아봐줘', parts: [{ who: '갯바위', covers: '동쪽 포구 물때' }, { who: '등대', covers: '서쪽 포구 물때' }] }])
   expect(out.started.map(one => one.who)).toEqual(['갯바위', '등대'])
@@ -249,5 +252,6 @@ test('beside the hand-off tool, a teammate added with the part it starts on is h
   expect((await loadBots(paths)).map(bot => bot.name)).toEqual(['부표'])
   handed.length = 0
   await team!.run({ add: [{ name: '닻', role: '장비 담당' }, { name: '돛', role: '일지 담당', now: ' ' }] }, { task: '' })
+  expect(JSON.parse(await team!.run({}, { task: '' }) as string)).not.toHaveProperty('nobody')
   expect(handed).toEqual([])
 })

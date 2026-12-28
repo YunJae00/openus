@@ -127,6 +127,7 @@ test('rows that all carry one new name, or one that differs by its number alone,
   expect((await run('t4', { newBots: '봇 둘', parts: numbered })).started.map(row => row.who)).toEqual(['창가 화분', '문 앞 화분'])
   expect((await run('t5', { newBots: '', parts: numbered }, '화분은 bot 1이랑 bot 2한테 맡겨 줘')).started.map(row => row.who), 'names the person gave').toEqual(['bot 1', 'bot 2'])
   expect((await run('t6', { newBots: '', parts: [{ who: '도우미', covers: '거름' }, { who: '도우미', covers: '물받이' }] }, '새 봇 말고 거름이랑 물받이 나눠서 봐 줘')).started, 'no bots asked for').toEqual([{ part: '거름' }, { part: '물받이' }])
+  for (const [id, newBots] of [['t7', 'none'], ['t8', 'none: helpers, no bots']] as const) expect((await run(id, { newBots, parts: [{ covers: `${id} 비료` }, { covers: `${id} 호스` }] }, 'no new bots please, none at all: helpers can look at 비료 and 호스')).started.map(row => row.who), newBots).toEqual([undefined, undefined])
   expect((await run('t2', { newBots: '봇 둘한테 하나씩 맡아', parts: [{ covers: '토분' }, { covers: '유리 화분' }] })).started.map(row => row.who)).toEqual(['토분', '유리 화분'])
   expect((await run('t3', { newBots: 'two helpers each', parts: [{ covers: '받침' }, { covers: '삽' }] })).started.map(row => row.who)).toEqual([undefined, undefined])
 })

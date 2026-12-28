@@ -73,10 +73,11 @@ struct Target {
 }
 func resolveWindow(_ id: CGWindowID, pid: pid_t) throws -> Target {
     guard AXIsProcessTrusted() else { throw DesktopFailure("Allow Openus in System Settings → Privacy & Security → Accessibility") }
-    guard let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]],
-          let info = windows.first(where: { ($0[kCGWindowNumber as String] as? UInt32) == id }), let owner = info[kCGWindowOwnerPID as String] as? Int32,
-          owner > 0, owner != getpid(), owner != getppid(), pid == 0 || owner == pid,
-          let application = NSRunningApplication(processIdentifier: owner),
+    guard let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else { throw DesktopFailure("This window is unavailable or requires manual control") }
+    guard let info = windows.first(where: { ($0[kCGWindowNumber as String] as? UInt32) == id }), let owner = info[kCGWindowOwnerPID as String] as? Int32,
+          pid == 0 || owner == pid,
+          let application = NSRunningApplication(processIdentifier: owner), !application.isTerminated else { throw DesktopFailure("This window is closed. Read the app again") }
+    guard owner > 0, owner != getpid(), owner != getppid(),
           application.activationPolicy == .regular,
           let rawBounds = info[kCGWindowBounds as String] as? NSDictionary,
           let bounds = CGRect(dictionaryRepresentation: rawBounds) else { throw DesktopFailure("This window is unavailable or requires manual control") }

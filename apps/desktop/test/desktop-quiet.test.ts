@@ -70,6 +70,20 @@ describe('quiet app access', () => {
     expect(deps.bind).not.toHaveBeenCalled()
   })
 
+  it('a window that closes between the look and the read is read again in the window that took its place; a protected one is not tried again', async () => {
+    const { held, request } = binding({ foreground: false, idleMs: 9000 })
+    const opened = { ...held, source: 'window:12:0', window: '12', pid: 120, host: { request: vi.fn(async () => ({ snapshot: 'm'.repeat(32), controls: [], texts: [] })), closed: false, close: vi.fn() } }
+    deps.bind.mockImplementation(async () => { deps.current.mockReturnValue(opened); return opened })
+    request.mockRejectedValue(new Error('This window is closed. Read the app again'))
+    expect((await quietScan('bot-one', 'Claude', undefined)).snapshot).toBe('m'.repeat(32))
+    expect(deps.bind).toHaveBeenCalledTimes(1)
+    deps.current.mockReturnValue(held)
+    deps.bind.mockClear()
+    request.mockRejectedValue(new Error('This application surface requires manual control'))
+    await expect(quietScan('bot-one', 'Claude', undefined)).rejects.toThrow('requires manual control')
+    expect(deps.bind).not.toHaveBeenCalled()
+  })
+
   it('a notes app snapshot from an earlier turn is refused before any input, and a fresh read of this turn is accepted', async () => {
     const { request } = binding({ foreground: false, idleMs: 9000 })
     request.mockImplementation(async (method: DesktopMethod) => method === 'quietState' ? { foreground: false, idleMs: 9000, minimized: false }

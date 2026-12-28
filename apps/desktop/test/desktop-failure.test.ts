@@ -55,6 +55,12 @@ it('recognizes macOS protected windows and transient preparation', () => {
   expect(recoverablePreparation('Release the keyboard modifiers')).toBe(true)
   expect(recoverablePreparation('The selected window is no longer in front')).toBe(true)
 })
+it.each(['This window is closed. Read the app again', 'The selected window was closed or replaced. Select it again.', 'The application window was replaced. Select the window again.'])('a window that is gone is never told as a protected one: %s', reason => {
+  const gone = desktopFailure(reason)
+  expect(gone).toMatchObject({ error: 'element_not_found', delivery: 'not_delivered', retry: 'safe' })
+  expect(gone.hint).toContain('Open the app again')
+  expect(gone.hint).not.toContain('Ask the person')
+})
 it('reports a blocked local read without suggesting a web substitute', () => {
   expect(desktopFailure('Allow Openus in System Settings → Privacy & Security → Screen Recording').hint).toContain('Do not replace a local app read with web search')
 })
