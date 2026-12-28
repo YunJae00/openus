@@ -98,7 +98,7 @@ describe('team hire tools', () => {
     expect((await call([loose])).accepted).toBe(false)
     expect(received).toHaveLength(before)
   })
-  it('a hand-back that has not seen that a mate with the same ask just landed is given it once and kept meanwhile; other news, no time left or nothing found never holds it up', async () => {
+  it('a hand-back that has not seen that a mate with the same ask just landed is given it once and kept meanwhile, also with too little time left for another search; other news, the word to hand back now or nothing found never holds it up', async () => {
     const received: { text: string | undefined; ready: boolean }[] = []
     let left = 9000, late = false, news: string[] = []
     const tool = handBackTool({ brief: '집들이 선물 하나 고르기' }, () => left, (back, ready) => received.push({ text: back?.items[0]?.text, ready }), new Set(), () => late, undefined, { looked: () => true, landed: () => news.splice(0), refused: () => undefined })
@@ -112,7 +112,10 @@ describe('team hire tools', () => {
     news = ['Landed on the job board: 나래 (주차): 두 시간 무료예요.']
     expect(await call('화분을 골랐어요.')).toMatchObject({ accepted: true })
     news = [same]; left = 2000
-    expect(await call('화분을 골랐어요.')).toMatchObject({ accepted: true })
+    expect(await call('화분을 골랐어요.')).toMatchObject({ accepted: false, landed: [same] })
+    expect(received.at(-1)).toEqual({ text: '화분을 골랐어요.', ready: false })
+    expect(await call('디퓨저를 골랐어요.')).toMatchObject({ accepted: true })
+    news = [same]
     left = 9000; late = true
     expect(await call('화분을 골랐어요.')).toMatchObject({ accepted: true })
     left = 5000; late = false

@@ -79,7 +79,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
       if ((back.status === 'nothing' || missing > 0) && !told() && left() >= ROUND_LEFT_MS) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
       if (back.status === 'nothing' && unseen()) return JSON.stringify(NOT_LOOKED)
-      const landed = !back.items.length || told() || left() < ROUND_LEFT_MS ? [] : part?.landed() ?? []
+      const landed = !back.items.length || told() ? [] : part?.landed() ?? []
       if (landed.some(line => line.endsWith(SAME_ASK))) { receive(kept(back), false); return JSON.stringify({ accepted: false, landed, reason: 'This landed before yours. Send yours again if it is a different one.' }) }
       receive(kept(back), true)
       return JSON.stringify({ accepted: true, status: missing ? 'partial' : back.status, missing })
