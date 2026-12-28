@@ -300,7 +300,8 @@ type Running = Awaited<ReturnType<AssignHost['running']>>[number]
 const unnamed = (m: TeamMember): boolean => !m.botId && !m.friend && !m.own
 const isPart = (m: TeamMember, part: Part): boolean => part.who ? !!m.botId && m.role === part.who : unnamed(m) && m.self === part.self && !!part.covers && fold(m.title ?? '') === fold(part.covers)
 const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part.covers }
-const helperless = (who: string): string => fold(who) === UNNAMED ? '' : who
+const NO_BOTS = 'none'
+const helperless = (who: string): string => [UNNAMED, NO_BOTS].includes(fold(who)) ? '' : who
 const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
 const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate, or a bot they want: a new name, after its work. Else empty.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Only what the ask lacks.' }, want: { type: 'integer', minimum: 1, description: 'Count asked.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'Make or change a file, or act on a page.' } } } } as const
@@ -325,7 +326,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const copied = (value: unknown): number => { const message = fold(host.said?.() ?? ''), copy = fold(said(value, 60)).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return copy.filter(word => message.includes(word)).length / (copy.length || 1) }
       const asked = rows(args['parts']), crew = await host.members?.() ?? [], team = crew.length ? await loadBots(paths) : [], names = (text: string): boolean => crew.some(name => fold(text).includes(fold(name)))
       const each = !crew.length ? '' : copied(args['allWord']) > 0.5 && !names(said(args['allWord'], 60)) ? said(args['each'], COVERS_CHARS) : names(host.said?.() ?? '') ? '' : sameForOthers(asked, crew, team.find(bot => bot.id === host.self)?.name.trim() ?? '', said(args['each'], COVERS_CHARS), name => { const bot = team.find(bot => fold(bot.name) === fold(name)); return `${bot?.label ?? ''} ${bot?.purpose ?? ''}` })
-      const wanted = said(args['newBots'], 60), bots = !host.members && !/^none\b/i.test(wanted) && (copied(wanted) > 0 || Number(/\d+/.exec(wanted)?.[0]) === asked.length)
+      const wanted = said(args['newBots'], 60), bots = !host.members && !fold(wanted).startsWith(NO_BOTS) && (copied(wanted) > 0 || Number(/\d+/.exec(wanted)?.[0]) === asked.length)
       const parts = (each ? crew.map(name => ({ who: name, covers: each })) : asked).map(partOf).map(briefed).map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || part.covers } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
@@ -442,6 +443,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     if (staff.has(one.who) || hiring.has(one.who)) continue
     if (one.who === host.person?.()) refusals.push({ who: one.who, reason: 'the-person' })
     else if (active.some(bot => bot.name.trim() === one.who)) refusals.push({ who: one.who, reason: one.who === me ? 'self' : 'target-gone' })
+    else if (one === then && !then.own && !gone.some(bot => bot.name.trim() === one.who)) refusals.push({ who: one.who, reason: 'the-one-result' })
     else hiring.set(one.who, partWords(one))
   }
   const words = fold(host.said?.() ?? ''), answering = new Set(await host.toAnswer?.() ?? []), here = await host.members?.() ?? []
@@ -649,7 +651,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes, off: who, tell: who } },
     async run(args) {
       const drop = said(args['off'], LABEL_CHARS)
-      const add = rows(args['add']).map(partOf).map(briefed), replacing = Array.isArray(args['replace']) || !!drop, swaps = rows(args['replace']).map(partOf), replace = swaps.filter(part => part.brief), bare = swaps.find(part => !part.brief)
+      const add = rows(args['add']).map(partOf).map(briefed), replacing = Array.isArray(args['replace']) || !!drop, swaps = rows(args['replace']).map(partOf), replace = swaps.filter(part => part.brief), bares = swaps.filter(part => !part.brief), bare = bares[0]
       const tell = said(args['tell'], 300)
       if (!add.length && !replacing && !tell) return nothing('nothing-to-change')
       if (add.length + replace.length > TEAM_MAX_HIRES) return nothing('parts-count', { min: 1, max: TEAM_MAX_HIRES })
@@ -660,6 +662,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
       const card = String(args['ask'] ?? '').trim().slice(0, 1500)
       if (tell && !add.length && !replacing && jobs.length === 1 && job.parts.some(m => named(job.parts, m, given)) && job.parts.some(m => !m.friend && memberOpen(m) && !named(job.parts, m, given))) return nothing('tell-reaches-every-part', { named: given, forThatPartAlone: 'off takes it off; replace with a brief changes it' })
       if (replacing && !replace.length && !name) return nothing('name-a-part-in-job', { parts: nameable(job.parts) })
+      if (!drop && name === row && new Set(bares.map(part => fold(part.who || part.covers))).size > 1) return nothing('rows-without-a-brief-name-several-parts', { parts: nameable(job.parts), forOnePartOff: 'off with its name; replace with a brief changes a part' })
       const plan = add.length || replacing ? await assignPlan(paths, host, changed, card, [...replace, ...add], undefined, job, replacing ? m => !name || named(job.parts, m, name) : undefined, replace) : '{}'
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       return tell ? JSON.stringify({ ...JSON.parse(out) as object, told: await job.tell(tell) }) : out
