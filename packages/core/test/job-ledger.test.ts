@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { friendLanded, peerLanded, reopenFriendPart, RETRY_CAP, retryPart, teamFiles } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, peerItemId, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { askCard, openJobsOf, backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, SAME_ASK, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partCause, partLabel, partFact, partRetry, partView, requestEnd, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
-import { memberTask, TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
+import { memberTask, TAKEN_OFF, takeOff, teamNote } from '../src/team-hire-tools.js'
 import { handoffBrief } from '../src/company-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -219,6 +219,19 @@ describe('the facts handed to the result step', () => {
     expect(fact).not.toMatch(/Still running|is coming|is posted/)
     expect(fact).toMatch(/^No part is running; nothing more will arrive by itself\./)
     expect(fact).toContain("Not running, waiting on the person's answer: mate a (Ulleung).")
+    expect(readCard(continuationPrompt(task, 'report')).fact).toBe(fact)
+  })
+
+  it('a part the person had taken off is named to the result step as off, with no row and no word; one that another part was started for in the same change is not', () => {
+    const gone = part('b', 'working', { title: 'Jeju', result: 'Half a list' }), swapped = part('c', 'working', { title: 'Geoje' }), LATER = '2026-11-16T02:00:00.000Z', SWAP = '2026-11-16T03:00:00.000Z'
+    const task = job([found('a', { title: 'Ulleung' }), gone, swapped, found('d', { title: 'Tongyeong', hiredAt: SWAP })])
+    expect(resultFacts(task)).not.toContain('Taken off')
+    takeOff([gone], LATER)
+    takeOff([swapped], SWAP)
+    const fact = resultFacts(task)
+    expect(fact).toContain("Taken off at the person's word: mate b (Jeju). It has no row, and the message says nothing of it.")
+    expect(fact).not.toContain('Half a list')
+    expect(continuationPrompt(task, 'report')).not.toContain('Geoje')
     expect(readCard(continuationPrompt(task, 'report')).fact).toBe(fact)
   })
 

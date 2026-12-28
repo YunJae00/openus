@@ -183,10 +183,12 @@ export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
   const counted = parts.filter(m => m.want), want = counted.reduce((sum, m) => sum + m.want!, 0), back = counted.filter(over)
   const short = back.reduce((sum, m) => sum + Math.max(0, m.want! - partFact(m).count), 0)
   const told = task.team?.told ?? [], rewrite = parts.some(m => m.told) || !!task.team?.lateTold
+  const all = task.team?.members ?? [], off = all.filter(m => m.background && jobPart(m) && m.review?.note === TAKEN_OFF && !all.some(one => one.hiredAt === m.finishedAt)).map(label)
   return [
     running ? `Still running: ${running}. Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.` : `No part is running; nothing more will arrive${asking ? ' by itself' : ''}. Promise no later result${alike ? '' : '; a part that ended without a result gets a row saying so plainly'}.`,
     asking ? `Not running, waiting on the person's answer: ${asking}. Its row says what it needs from them; nothing from it comes until they answer.` : '',
     alike ? `Every part ended the same way: ${alike}: ${parts.map(label).join('; ')}. Your whole message is one sentence that says so; nothing follows it, no row and no table.` : '',
+    off.length ? `Taken off at the person's word: ${off.join('; ')}. It has no row, and the message says nothing of it.` : '',
     told.length ? `Conditions the person added while the job ran: ${told.length}: ${told.map(line => JSON.stringify(line)).join('; ')}. The result answers each one from what was found, or says plainly that it could not be checked.` : '',
     counted.length ? `Items asked for in all: ${want}; short of that${back.length < counted.length ? ' so far' : ''}: ${short}.` : '',
     rewrite ? 'They read this message alone, as the first result they get: write it whole, every part, with no word about an earlier one.' : '',

@@ -527,6 +527,23 @@ test('a condition added by handing four working parts out again reaches all four
   expect(o.task.team!.members.map(m => [m.role, m.state, m.brief])).toEqual(narrowed.map(part => [part.who, 'working', part.brief]))
 })
 
+test('parts that are closing their work are left as they are when the lead hands them out again in other words to add one more: none is taken off or started anew, and only the new part starts', async () => {
+  const o = await office()
+  const towns = ['여수', '순천', '광양', '보성']
+  expect(facts(await o.assign({ ask: '남도 차밭 구경', newBots: '봇 4개', parts: towns.map(town => ({ covers: `${town} 차밭` })) })).started).toHaveLength(4)
+  const before = o.task.team!.members.map(m => m.id)
+  for (const m of o.task.team!.members) { m.state = 'working'; o.finishing(m.id) }
+  o.steerable(true)
+  const again = [...towns, '하동'].map(town => ({ who: `${town} 차밭`, covers: `${town} 차밭`, brief: '입장료와 가는 길, 사진 찍기 좋은 때' }))
+  const out = facts(await o.assign({ ask: '남도 차밭 구경, 하동도', newBots: 'none', parts: again }))
+  expect(out.started).toEqual([{ who: '하동 차밭', part: '하동 차밭' }])
+  expect(out).not.toHaveProperty('takenOff')
+  expect(out).not.toHaveProperty('changedInPlace')
+  expect(out.refused).toHaveLength(4)
+  expect(o.task.team!.members.slice(0, 4).map(m => [m.id, m.state, m.brief, m.review])).toEqual(before.map((id, at) => [id, 'working', `${towns[at]} 차밭`, undefined]))
+  expect(o.task.team!.members).toHaveLength(5)
+})
+
 test('a replacement that names another teammate takes the first one off, and one that names nobody goes to the bot already on that part', async () => {
   const o = await office()
   await o.assign({ ask: '봄 꽃 축제', parts: [{ who: '지민', covers: '진해 벚꽃 축제', brief: '진해 벚꽃 축제 찾아줘' }, { who: '서연', covers: '광양 매화 축제', brief: '광양 매화 축제 찾아줘' }] })

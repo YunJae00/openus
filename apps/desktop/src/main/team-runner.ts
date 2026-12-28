@@ -9,7 +9,7 @@ import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
 import { laneWaits, laneWorks } from './work-pulse.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, leaveNote, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
-import { assignTool, buildTool, ownShare, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, buildTool, ownShare, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, dueOwed, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
 import { finishClock, MIN_PART_MS, partTools, REPORT_ROUND_MS } from './part-tools.js'
 
@@ -464,14 +464,14 @@ export function teamRunner(deps: {
     told.delete(taskId)
     const all = await dispatch(taskId, leadChannel, ids, kit)
     let cap: ReturnType<typeof setTimeout> | undefined, closed = false
-    const tellDue = async (): Promise<void> => {
+    const tellDue = async (home = false): Promise<void> => {
       const late = await change(taskId, t => {
         const ids = markLate(t)
         for (const m of t.team?.members ?? []) { const read = reading.get(`${taskId}/${m.id}`); if (ids.includes(m.id) && read?.size) m.sources = [...read] }
-        return { ids, tell: handedBackYet(t) }
+        return { tell: ids.length ? handedBackYet(t) : home && dueOwed(t), ids }
       })
       for (const id of late?.ids ?? []) { const wait = partWaits.get(`${taskId}/${id}`); partWaits.delete(`${taskId}/${id}`); wait?.go() }
-      if (late?.ids.length && late.tell) void tell(taskId, leadChannel, true).catch(error => flog('team', error))
+      if (late?.tell) void tell(taskId, leadChannel, true).catch(error => flog('team', error))
     }
     const arm = async (): Promise<void> => {
       const task = await find(taskId)
@@ -480,7 +480,7 @@ export function teamRunner(deps: {
       if (wait > 0) cap = setTimeout(() => void arm().catch(error => flog('team', error)), wait)
       else await tellDue()
     }
-    const firstHome = async (): Promise<void> => { const task = await find(taskId); if (task && jobParts(task).filter(memberOpen).every(m => !!m.askedAt)) await tellDue() }
+    const firstHome = async (): Promise<void> => { const task = await find(taskId); if (task && jobParts(task).filter(memberOpen).every(m => !!m.askedAt)) await tellDue(true) }
     await arm()
     let resolveReport!: () => void
     pendingReports.set(taskId, new Promise<void>(resolve => { resolveReport = resolve }))

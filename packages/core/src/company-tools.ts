@@ -337,7 +337,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const again = { started: [...retried].flatMap(([part, out]) => out.ok ? [{ who: part.who, part: partWords(part), again: true }] : []), refused: [...retried].flatMap(([part, out]) => out.ok ? [] : [{ who: part.who, reason: out.reason }]) }
       if (!fresh.length && !then) return JSON.stringify({ started: again.started, ...(again.refused.length ? { refused: again.refused } : {}) })
       const theirOpen = (part: Part): TeamMember | undefined => job?.parts.find(m => jobPart(m) && memberOpen(m) && isPart(m, part))
-      const rebriefs = fresh.filter(part => { const m = theirOpen(part); return !!m && !!part.covers && fold(m.title ?? '') === fold(part.covers) && fold(m.brief) !== fold(part.brief) })
+      const rebriefs = fresh.filter(part => { const m = theirOpen(part); return !!m && !m.friend && (m.state === 'hired' || !!job?.steerable(m.id)) && !!part.covers && fold(m.title ?? '') === fold(part.covers) && fold(m.brief) !== fold(part.brief) })
       const plan = await assignPlan(paths, host, changed, onCard(String(args['ask'] ?? '').trim().slice(0, 1500), say && `They were told: ${say.slice(0, 300)}`), fresh, then, job, rebriefs.length ? m => rebriefs.some(part => theirOpen(part)!.id === m.id) : undefined, rebriefs)
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       if (!retried.size) return out

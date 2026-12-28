@@ -287,6 +287,31 @@ it('a part added twelve seconds in does not hold the first result: it is written
   expect(w.reported[1]! - w.created).toBeGreaterThanOrEqual(12_000 + jobDueMs([added!]) - HAND_BACK_MS)
 })
 
+it('first parts that land a moment after the due time, while a part added later still works, get the first result then and not when the added part lands', async () => {
+  const { open } = pages(700)
+  let jobs = 0
+  const { engine } = vendor('claude', async turn => {
+    const mine = ++jobs
+    await turn.call('open_page', { url: address(mine) })
+    await turn.cut()
+    await new Promise(go => setTimeout(go, HAND_BACK_MS - 500))
+    await turn.call('hand_back', { items: [{ text: tail(mine), sources: [address(mine)] }], status: 'partial' }).catch(() => undefined)
+    return ''
+  })
+  const slowStart = { ...engine, runTools: async (job: ToolSessionJob) => { await new Promise(go => setTimeout(go, 1_500)); return engine.runTools(job) } } as Engine
+  const w = await room('after-due', slowStart, open)
+  await w.assign(['동쪽 부두 계류비', '서쪽 부두 계류비'])
+  await new Promise(go => setTimeout(go, 14_000 - (Date.now() - w.created)))
+  await w.assign(['남쪽 부두 계류비'])
+  await vi.waitFor(() => expect(w.reported.length).toBe(2))
+  const [first, second, added] = await w.members()
+  expect(added).toMatchObject({ state: 'done', late: true })
+  expect(Date.parse(second!.finishedAt!) - w.created).toBeGreaterThan(jobDueMs([first!, second!]))
+  expect(Date.parse(first!.finishedAt!) - w.created).toBeGreaterThan(jobDueMs([first!, second!]))
+  expect(w.reported[0]!).toBeLessThan(Date.parse(added!.finishedAt!) - 5_000)
+  expect(w.reported[1]!).toBeGreaterThanOrEqual(Date.parse(added!.finishedAt!) - 50)
+})
+
 it('the finish moment comes with its timer, also when the timer wakes a moment before the clock says so', () => {
   const clock = finishClock(new Set(['https://harbour.example/berth-1'])), start = Date.now()
   clock.start(start + 20_000)
