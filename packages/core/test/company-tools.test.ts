@@ -256,6 +256,7 @@ import { assignTool, buildTool, ROOM_JOB_OPEN, sendPeer, steerTool, stopTool, em
 import { memberTask, SENT_AGAIN, settleMember, type MemberOutcome } from '../src/team-hire-tools.js'
 import * as companyTools from '../src/company-tools.js'
 import { askCard, cardParts, jobParts, partLabel, partView } from '../src/job-ledger.js'
+import { jobChangeCalls, readJobChange } from '../src/job-change.js'
 import { CUT_SHORT, lateOwed, partOutcome } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, TEAM_MAX_HIRES } from '../src/delegated-tasks.js'
 import { runToolSession } from '../src/agent-session.js'
@@ -455,6 +456,31 @@ test('off takes the part it names off, by teammate or by label, whatever job hol
   expect(o.task.team!.members.map(m => [m.state, m.brief.includes('국산만')])).toEqual([['working', true], ['released', false], ['released', false]])
   expect(JSON.parse(await o.steer({ ask: '김장 재료 값', off: '무채' }))).toMatchObject({ started: [], refused: [{ reason: 'no-such-part', named: '무채' }] })
   expect(o.task.team!.members[0]!.state).toBe('working')
+})
+
+test('a part the person no longer wants is off whatever the lead did about it: a line for everyone under the part\'s name, a row that names no part, no call at all, a line told to all, the removal itself, or a part that had already handed back', async () => {
+  const read = (o: Awaited<ReturnType<typeof office>>, before: DelegatedTask) => jobChangeCalls(readJobChange({ off: ['용달 견적'], swap: [], add: [], condition: null }, before), { first: before, last: before, now: o.task, apart: false })
+  const leads: [string, (o: Awaited<ReturnType<typeof office>>) => Promise<unknown>, number][] = [
+    ['a line for everyone under the part\'s name', async o => expect(JSON.parse(await o.steer({ ask: '이사 준비', job: '용달 견적', tell: '용달은 됐어요' }))).toMatchObject({ started: [], refused: [{ reason: 'tell-reaches-every-part' }] }), 1],
+    ['a replace row that names no part', async o => expect(facts(await o.steer({ ask: '이사 준비', job: '이사 준비', replace: [{ brief: '' }] })).takenOff ?? []).toEqual([]), 1],
+    ['no call at all', async () => undefined, 1],
+    ['a line told to all', async o => expect(JSON.parse(await o.steer({ ask: '이사 준비', tell: '용달은 빼고 진행해요' })).told).toHaveLength(3), 1],
+    ['the removal itself', async o => expect(facts(await o.steer({ ask: '이사 준비', off: '용달 견적' })).takenOff).toEqual(['용달 견적']), 0],
+    ['a part that had handed back', async o => { const m = o.task.team!.members[1]!; m.state = 'done'; m.result = '용달 15만 원' }, 1],
+  ]
+  for (const [shape, lead, calls] of leads) {
+    const o = await office()
+    await o.assign({ ask: '이사 준비', parts: [{ who: '지민', covers: '포장 박스', brief: '포장 박스 파는 곳 찾아줘' }, { covers: '용달 견적', brief: '용달 견적 알아봐줘' }, { who: '서연', covers: '입주 청소', brief: '입주 청소 업체 찾아줘' }] })
+    for (const m of o.task.team!.members) m.state = 'working'
+    o.steerable(true)
+    const before = structuredClone(o.task)
+    await lead(o)
+    const made = read(o, before)
+    expect(made, shape).toHaveLength(calls)
+    for (const call of made) expect(facts(await o.steer({ ask: '이사 준비', ...call })).takenOff, shape).toEqual(['용달 견적'])
+    expect(o.task.team!.members.map(m => m.state === 'released'), shape).toEqual([false, true, false])
+    expect(jobChangeCalls(readJobChange({ off: ['용달 견적'], swap: [], add: [], condition: null }, before), { first: before, last: before, now: o.task, apart: false }), shape).toEqual([])
+  }
 })
 
 test('a row with no brief names its own part: it is taken off also when job holds the job\'s words and no part\'s name', async () => {

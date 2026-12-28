@@ -164,7 +164,7 @@ describe('answer is the one entry the app and the runner share', () => {
   })
 
   it('a first line the lead streams before a tool call stays the first text, and the thread keeps it apart from the answer', async () => {
-    const engine = fake(async job => { job.onToken?.('신간 목록부터 볼게요.'); job.onReset?.(); job.onToken?.('신간은 세 권이에요.'); return '신간은 세 권이에요.' })
+    const engine = fake(async job => { job.onToken?.('신간 목록부터 볼게요.'); job.onReset?.('search_web'); job.onToken?.('신간은 세 권이에요.'); return '신간은 세 권이에요.' })
     const world = await openWorld(await temp(), engine)
     const { trace } = await answer(world, '이번 주 들어온 신간 몇 권이야')
     expect(trace.first?.text).toBe('신간 목록부터 볼게요.')
@@ -209,13 +209,23 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(world.history.filter(row => row.role === 'assistant').map(row => row.text)).toEqual(['격주 목요일 낮으로 잡아 둘게요.', '격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.'])
   })
 
-  it('an engine that ends its sentence before it names the tool gets the same rule: held until the tool is known, a bubble before a command or a reading tool, none before a tool that settles at once', async () => {
+  it('a remark an engine ends before its answer, with no tool between them, is no bubble of its own: the room gets the answer once', async () => {
+    const rows = async (remark: string, final: string): Promise<[string[], string[]]> => {
+      const kept: string[] = [], world = await openWorld(await temp(), fake(async job => { job.onToken?.(remark); job.onReset?.(); job.onToken?.(final); return final }))
+      await answer(world, '화분에 물 줬는지 봐줘', { onFirst: async text => { kept.push(text) } })
+      return [kept, world.history.filter(row => row.role === 'assistant').map(row => row.text)]
+    }
+    expect(await rows('물은 이미 준 걸로 보여요.', '화분 흙이 젖어 있어서 물은 이미 준 상태예요.')).toEqual([[], ['화분 흙이 젖어 있어서 물은 이미 준 상태예요.']])
+    expect(await rows('Checking the soil first.', '흙이 젖어 있어요.')).toEqual([[], ['흙이 젖어 있어요.']])
+  })
+
+  it('an engine that ends its sentence before it names the tool gets the same rule: held until the tool is known, a bubble before a command or a reading tool, none before a tool that settles at once, and none when the answer follows it with no work in between', async () => {
     const said = (then: (job: ToolSessionJob) => void) => fake(async job => { job.onToken?.('창고 열쇠 위치부터 볼게요.'); job.onReset?.(); then(job); job.onToken?.('열쇠는 2번 서랍에 있어요.'); return '열쇠는 2번 서랍에 있어요.' })
     const firsts = async (then: (job: ToolSessionJob) => void): Promise<string[]> => { const kept: string[] = []; await answer(await openWorld(await temp(), said(then)), '창고 열쇠 어디 있지?', { onFirst: async text => { kept.push(text) } }); return kept }
     expect(await firsts(job => job.onReset?.('keep_in_mind'))).toEqual([])
     expect(await firsts(job => job.onReset?.('read_file'))).toEqual(['창고 열쇠 위치부터 볼게요.'])
     expect(await firsts(job => job.onReset?.())).toEqual(['창고 열쇠 위치부터 볼게요.'])
-    expect(await firsts(() => undefined)).toEqual(['창고 열쇠 위치부터 볼게요.'])
+    expect(await firsts(() => undefined)).toEqual([])
     expect(await firsts(job => { job.onReset?.('schedule'); job.onReset?.('open_page') })).toEqual(['창고 열쇠 위치부터 볼게요.'])
   })
 

@@ -358,7 +358,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
       firstDone = true
       result = { answer: '', steps: [], fellBack: false }
     }
-    if (opening && !opening.quiet) openWith()
+    if (opening && !opening.quiet && streamed.trim()) { opening = undefined; delete trace.first }
+    else if (opening && !opening.quiet) openWith()
     await firstKept
     if (groupSay()) delete trace.first
     else if (streamed.slice(sent).trim() && !handedOff()) letOut(streamed.slice(sent))
