@@ -255,7 +255,7 @@ test('what the team did comes from the one team record, with the records kept pe
 import { assignTool, buildTool, ROOM_JOB_OPEN, sendPeer, steerTool, stopTool, employeeWriteBack, handedFrom, chainPart, handoffBrief, teamContext, type AssignHost } from '../src/company-tools.js'
 import { memberTask, SENT_AGAIN, settleMember, type MemberOutcome } from '../src/team-hire-tools.js'
 import * as companyTools from '../src/company-tools.js'
-import { askCard, cardParts, jobParts, partView } from '../src/job-ledger.js'
+import { askCard, cardParts, jobParts, partLabel, partView } from '../src/job-ledger.js'
 import { CUT_SHORT, lateOwed, partOutcome } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, TEAM_MAX_HIRES } from '../src/delegated-tasks.js'
 import { runToolSession } from '../src/agent-session.js'
@@ -306,6 +306,18 @@ const facts = (reply: string): Started => {
 }
 const card = (t: DelegatedTask) => { const { ask, parts, sources } = readCard(continuationPrompt(t, 'report')); return { ask, backs: parts, sources } }
 const RUNS = { runs: expect.any(String) as string }
+
+test('steer takes a part by the very name the job is shown with, the helper\'s number alone or with what it covers, however long', async () => {
+  for (const nameOf of [(o: Awaited<ReturnType<typeof office>>, at: number) => partLabel(o.task, o.task.team!.members[at]!), () => 'helper 2']) {
+    const o = await office()
+    await o.assign({ ask: '이사 견적', parts: [{ covers: '원룸 이사 견적', brief: '원룸 이사 견적 찾아줘' }, { covers: '사다리차를 부르는 고층 아파트 포장 이사 견적과 추가 비용', brief: '포장 이사 견적 찾아줘' }, { covers: '용달 견적', brief: '용달 견적 찾아줘' }] })
+    const second = o.task.team!.members[1]!
+    for (const m of o.task.team!.members) m.state = 'working'
+    o.steerable(true)
+    expect(facts(await o.steer({ ask: '이사 견적', off: nameOf(o, 1) })).takenOff).toEqual([second.title])
+    expect(o.task.team!.members.map(m => m.state)).toEqual(['working', 'released', 'working'])
+  }
+})
 
 test('steer replaces a part by its state: a working helper keeps its id and session and is told the new brief, a hired one only gets the brief, an empty replace takes a part off, and a named teammate\'s part is changed in place like a helper\'s', async () => {
   const o = await office()

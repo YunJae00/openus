@@ -147,7 +147,7 @@ export function teamRunner(deps: {
     const workEnds = laneWorks(lane)
     if (!control.signal.aborted) openFollowUps(lane)
     control.signal.addEventListener('abort', () => closeFollowUps(lane), { once: true })
-    let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = '', over = false, words = ''
+    let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = '', over = false, words = '', read = false
     const reopened = (): void => { if (entry.rebriefed) candidate = undefined; entry.rebriefed = false; handed = undefined; handBackAttempted = over = false }
     const takeSteer = (): string[] => { const said = takeFollowUps(lane); if (said.length) reopened(); return said }
     const steering = { takeSteer, steered: (heard: AbortSignal) => followUpSaid(lane, heard) }
@@ -172,7 +172,7 @@ export function teamRunner(deps: {
       let timedOut = false, hardStop: ReturnType<typeof setTimeout> | undefined
       const sources = new Set<string>(), names = new Set<string>(), finish = finishClock(sources)
       const before = redo && looked.get(key), titles = before ? before.titles : new Map<string, string>()
-      if (before) { looked.delete(key); for (const url of before.sources) sources.add(url); for (const name of before.names) names.add(name) }
+      if (before) { read = true; looked.delete(key); for (const url of before.sources) sources.add(url); for (const name of before.names) names.add(name) }
       reading.set(key, sources)
       let startedAt: number | undefined
       const toolRound = new AbortController()
@@ -208,7 +208,7 @@ export function teamRunner(deps: {
         } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
-          const handBack = handBackTool(me, left, (back, ready, wrote) => { if (back) candidate = back; if (ready) { handed = back; over = true; words = wrote ?? '' } }, names, () => finish.now.aborted, titles)
+          const handBack = handBackTool(me, left, (back, ready, wrote) => { if (back) candidate = back; if (ready) { handed = back; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup, refused: text => { words = text || words } })
           const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
             if (tool.effect !== 'read') acted = true
             inTools++
@@ -218,7 +218,7 @@ export function teamRunner(deps: {
             ...tool, run: (args, context) => timed(tool, () => tool.run(args, context)),
             ...(tool.runRich ? { runRich: (args, context) => timed(tool, () => tool.runRich!(args, context)) } : {}),
           })
-          const tools = [...(me.lookup ? partTools(menu, () => partAsk(me), { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles) : menu).map(tool => withNotes(keepNames(tool, names), () => takeNotes(lane))), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
+          const tools = [...(me.lookup ? partTools(menu, () => partAsk(me), { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles) : menu).map(tool => withNotes(keepNames(tool, names), () => { read = true; return takeNotes(lane) })), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
             handBackAttempted = true
             const out = await handBack.run(args, context)
             handBackRefusal = out
@@ -255,7 +255,7 @@ export function teamRunner(deps: {
       } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota' || error.kind === 'rate'); if (error instanceof EngineCallError) cause = causeOfKind(error.kind); failing = error instanceof Error ? error.message : String(error); flog('team', error) }
       closeFollowUps(lane)
       finish.stop()
-      const given = handed ?? candidate ?? (finish.now.aborted || sources.size ? wordsBack(answer || words, sources, titles) : undefined)
+      const given = handed ?? candidate ?? (finish.now.aborted || sources.size || words ? wordsBack(words || answer, sources, titles) : undefined)
       if (finish.now.aborted && !given) timedOut = true
       watch.release()
       const back = !halting.has(leadChannel) && !signal?.aborted ? given : undefined

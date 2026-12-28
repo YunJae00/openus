@@ -98,6 +98,7 @@ export { addressable, changeLinks, linkDecision, linkRoster, readLinks, LINK_PER
 export * from './company-tools.js'
 export * from './job-ledger.js'
 export * from './job-change.js'
+export * from './own-question.js'
 export * from './sent-record.js'
 export * from './bot-inbox.js'
 export * from './group-rooms.js'

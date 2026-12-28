@@ -1477,8 +1477,11 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     fakeClock()
     const w = await staffed(async turn => {
       if (turn.role === '서연') return new Promise((_resolve, reject) => turn.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+      await use(turn.tools, 'open_page', { url: 'https://market.example/closed' })
       for (;;) { if (JSON.parse(await use(turn.tools, 'hand_back', { items: [], status: 'nothing' })).accepted) return ''; await new Promise(resolve => setTimeout(resolve, 5)) }
     }, { answerMs: 60 })
+    const menu = w.kit.toolsFor
+    w.kit.toolsFor = async lane => [...await menu(lane), { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => 'page "강변 야시장"\n휴장일 안내가 없어요' }]
     await w.assign({ ask: '강변 야시장 휴장일, 주차 요금', parts: [{ who: '지민', brief: '강변 야시장 휴장일' }, { who: '서연', brief: '강변 야시장 주차 요금' }] })
     await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
     await vi.waitFor(() => expect(w.reported).toHaveLength(1))

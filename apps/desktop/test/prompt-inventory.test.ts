@@ -28,6 +28,7 @@ import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skill
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
 import { ANSWER_FROM_THIS, askTeammateTool, MEMBER_RULE, peerPersona, memberTask, TAKEN_OFF } from '../../../packages/core/src/team-hire-tools.js'
 import { jobChangePrompt } from '../../../packages/core/src/job-change.js'
+import { ownQuestionPrompt } from '../../../packages/core/src/own-question.js'
 import { guidePrompt } from '../../../packages/core/src/work-guide.js'
 import { labelPrompt } from '../../../packages/core/src/work-map.js'
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
@@ -197,6 +198,7 @@ async function inventory(): Promise<Record<string, string>> {
   add('title', title.prompts[0]!)
   add('desk.plan', DESK_PLAN_PREFIX)
   add('job.change', jobChangePrompt({ goal: '{goal}', team: { told: ['{condition}'], members: [{ id: 'm1', role: '{teammate}', botId: 'b-1', title: '{part}', brief: '{brief}', background: true, parentId: null, state: 'working' }] } } as unknown as DelegatedTask, { messages: ['{message}'], before: '{before}', language: '{language}' }))
+  add('message.own-question', ownQuestionPrompt('{goal}', '{message}'))
   add('memory.remember', rememberPrompt({ user: '{user}', previous: '{previous}', places: ['{place}'] }, ['{known}']))
   add('memory.sort', sortPrompt(['{line}']))
   add('memory.task-recall', taskRecall({ search: () => [{ id: 'n-1' }], get: () => note('n-1') } as never, '{task}'))
@@ -292,6 +294,7 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/answer.ts': ['job.change'],
   'apps/desktop/src/main/bot-memory.ts': ['memory.remember', 'memory.sort'],
   'apps/desktop/src/main/bot-title.ts': ['title'],
+  'apps/desktop/src/main/own-question.ts': ['message.own-question'],
   'apps/desktop/src/main/desk-loop-tool.ts': ['desk.plan'],
   'apps/desktop/src/main/codex-native.ts': ['session.retry-step', 'session.commands-allowed'],
   'apps/desktop/src/main/dev-claude.ts': [],

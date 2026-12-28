@@ -4,6 +4,7 @@ import { botHistory, quickPrimary } from './quick-bot.js'
 import { checkpointsMoved, readResume, turnRecord } from './record-store.js'
 import { laneTabs, registerBrowserTabs, selectTab } from './browser-tabs.js'
 import { registerAsideIpc } from './aside-ipc.js'
+import { ownQuestionReader } from './own-question.js'
 import { liveJobs, stopper } from './turn-stop.js'
 import { watchDeskHud } from './desk-hud.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
@@ -693,6 +694,7 @@ export function registerIpc(ctx: VaultContext): Voice {
     read: (botId, id) => tasks.read(botId, id),
     talk: (channel, text, attachments, re) => talk(roomOfChannel(channel) ?? '', text, attachments, undefined, re),
     followUp,
+    ownQuestion: ownQuestionReader(paths, () => chatEngine(ctx.engines)),
     stop: stopChat,
   })
 

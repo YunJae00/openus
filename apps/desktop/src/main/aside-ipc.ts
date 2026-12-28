@@ -19,6 +19,7 @@ interface AsideIpcDeps {
   accept(request: ChatRequestDto, aside: boolean): Promise<Accepted>
   read(botId: string, id: string): Promise<void>
   followUp(channel: string, text: string): Promise<boolean>
+  ownQuestion?(botId: string, text: string): Promise<boolean>
   talk?(channel: string, text: string, attachments: string[], re?: string): Promise<boolean>
   stop?(channel: string, said: string): Promise<void>
 }
@@ -36,7 +37,7 @@ export function registerAsideIpc(deps: AsideIpcDeps): (channel: unknown, text: u
   })
   const stops = new Map<string, number>()
   const sayChain = new Map<string, Promise<unknown>>()
-  const handed = new Set<string>()
+  const handed = new Set<string>(), inOrder = new Map<string, Promise<unknown>>()
   const say = async (channel: unknown, text: unknown, files?: unknown, replied?: unknown): Promise<Said> => {
     const attachments = Array.isArray(files) ? files.filter((one): one is string => typeof one === 'string') : []
     if (typeof channel !== 'string' || !channel.startsWith('bot-') || typeof text !== 'string' || (!text.trim() && !attachments.length) || text.length > STEER_CAP) return { ok: false }
@@ -65,10 +66,18 @@ export function registerAsideIpc(deps: AsideIpcDeps): (channel: unknown, text: u
     const unread: Said = { ok: true, inbox: id, ...(accepted.queued && !steers ? { waits: true } : {}) }
     const reads = (): boolean => deps.reading(channel) && (stops.get(channel) ?? 0) === stopsBefore
     if (!accepted.queued || !injects || !reads()) return { said: unread }
-    const words = (await wordsToRead(deps.paths, botId, steers ? { turn } : undefined)).filter(item => !handed.has(item.id))
+    const waiting = (): Promise<InboxItem[]> => wordsToRead(deps.paths, botId, steers ? { turn } : undefined)
+    const words = (await waiting()).filter(item => !handed.has(item.id))
     if (!reads()) return { said: unread }
     const read = Promise.all(words.map(async item => {
       handed.add(item.id)
+      if (steers && deps.ownQuestion) {
+        const before = inOrder.get(channel), own = deps.ownQuestion(botId, item.text)
+        const turned = Promise.all([own, before]).then(([apart]) => apart)
+        inOrder.set(channel, turned)
+        if (await turned) return
+        if (!reads() || !(await waiting()).some(one => one.id === item.id)) { handed.delete(item.id); return }
+      }
       asides.set(channel, [...(asides.get(channel) ?? []), { role: 'user', text: item.text }])
       try { if (await deps.followUp(channel, item.text)) await deps.read(botId, item.id).catch(error => flog('aside', error)) }
       finally { handed.delete(item.id) }

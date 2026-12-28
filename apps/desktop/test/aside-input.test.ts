@@ -600,3 +600,49 @@ it('a message said in a bot\'s own room while that bot speaks in a group room ne
     expect((await readBotTranscript(paths, 'solo')).map(turn => [turn.role, turn.text, turn.aside ?? false])).toEqual([['user', '내일 우산 챙겨야 해?', false]])
   } finally { await done() }
 })
+
+it('keeps a question of its own out of the running turn while a job is open: it stays queued, later words join the turn in the order typed, and none is handed over twice', async () => {
+  const { paths, done } = await tempPaths('aside-own-')
+  const held: string[] = [], judged: string[] = []
+  const gates = new Map<string, (apart: boolean) => void>()
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, ownQuestion: (botId, text) => { judged.push(`${botId} ${text}`); return new Promise(go => gates.set(text, go)) } })
+  const say = (text: string) => handlers.get('chat:say')!({}, 'bot-owl', text)
+  try {
+    const all = ['파란색은 빼 줘', '일 마일은 몇 킬로야', '손잡이 있는 걸로'].map(say)
+    await vi.waitFor(() => expect(gates.size).toBe(3))
+    gates.get('손잡이 있는 걸로')!(false)
+    gates.get('일 마일은 몇 킬로야')!(true)
+    await new Promise(go => setTimeout(go, 20))
+    expect(held).toEqual([])
+    gates.get('파란색은 빼 줘')!(false)
+    await Promise.all(all)
+    expect(held).toEqual(['파란색은 빼 줘', '손잡이 있는 걸로'])
+    expect(await unread(paths, 'owl')).toEqual(['일 마일은 몇 킬로야'])
+    const last = say('두 개만')
+    await vi.waitFor(() => expect(gates.size).toBe(4))
+    gates.get('두 개만')!(false)
+    await last
+    expect(held).toEqual(['파란색은 빼 줘', '손잡이 있는 걸로', '두 개만'])
+    expect(judged.filter(line => line.includes('마일'))).toHaveLength(1)
+  } finally { await done() }
+})
+
+it('hands nothing to the turn when it ended, or the queue took the message, while the message was being read', async () => {
+  for (const ended of ['turn', 'queue'] as const) {
+    const { paths, done } = await tempPaths(`aside-late-${ended}-`)
+    const held: string[] = [], taking = acceptor(paths)
+    let reading = true, id = '', judge: (apart: boolean) => void = () => {}
+    registerAsideIpc({ ...taking, accept: async (request, aside) => { const said = await taking.accept(request, aside); id = said.id; return said }, paths, busy: () => true, reading: () => reading, followUp: async (_channel, text) => { held.push(text); return true }, ownQuestion: () => new Promise(go => { judge = go }) })
+    try {
+      const said = handlers.get('chat:say')!({}, 'bot-elm', '배송비도 봐 줘')
+      await vi.waitFor(() => expect(id).not.toBe(''))
+      await new Promise(go => setTimeout(go, 20))
+      if (ended === 'turn') reading = false
+      else await taking.read('elm', id)
+      judge(false)
+      expect(await said).toMatchObject({ ok: true })
+      expect(held).toEqual([])
+      expect(await unread(paths, 'elm')).toEqual(ended === 'turn' ? ['배송비도 봐 줘'] : [])
+    } finally { await done() }
+  }
+})

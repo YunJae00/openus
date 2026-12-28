@@ -27,6 +27,7 @@ const MAKE_CAP_MS = 60_000
 export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 90_000
 const ROUND_LEFT_MS = 6_000
+const NOT_LOOKED = { accepted: false as const, reason: 'Nothing has been looked up for this part yet. Look it up with your tools first, then hand back what they return.' }
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
 export const HAND_BACK_MS = 10_000
 export const partWindowMs = (task: Pick<DelegatedTask, 'createdAt' | 'record' | 'team'>, part: Pick<TeamMember, 'hiredAt' | 'askedAt'>): number => jobDueMs(task.team?.members ?? []) - Math.max(0, Date.parse(part.hiredAt) - Math.max(Date.parse(part.askedAt ?? task.createdAt), Date.parse(task.record?.resumedAt ?? '') || 0))
@@ -40,7 +41,8 @@ export interface MemberOutcome { answer: string; asked?: boolean; handBack?: Han
 type Item = HandBack['items'][number]
 const titled = (item: Item, titles?: ReadonlyMap<string, string>): Item => { const own = item.sources.flatMap(source => titles?.has(source) ? [[source, titles.get(source)!] as const] : []); return own.length ? { ...item, titles: Object.fromEntries(own) } : item }
 export const wordsBack = (words: string, sources: Iterable<string>, titles?: ReadonlyMap<string, string>): HandBack | undefined => words.trim() ? { items: [titled({ text: words.trim(), sources: [...sources].filter(source => !isSearchPage(source)) }, titles)], status: 'partial' } : undefined
-export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>): AgentTool {
+export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; refused(words: string): void }): AgentTool {
+  const unseen = (): boolean => !told() && part?.looked() === false
   const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
   return {
     name: 'hand_back', effect: 'read',
@@ -63,15 +65,18 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
         const status = last && back.status === 'done' ? 'done' : 'partial'
         if (passed.length) receive(kept({ ...back, items: passed, status }), last)
         else if (told()) receive(undefined, true, back.items.filter(sound).map(handedText).join('\n') || context.wrote)
+        else part?.refused(back.items.filter(item => sound(item) && !outside(item)).map(handedText).join('\n'))
         return JSON.stringify(passed.length && last ? { accepted: true, status, dropped: back.items.length - passed.length } : reply)
       }
       if (!back.items.every(sound)) return refused({ accepted: false, reason: 'Every item needs text and sources.' })
       const unread = back.items.flatMap(item => item.sources).find(source => !read(source))
+      if (unread !== undefined && unseen()) return refused(NOT_LOOKED)
       if (unread !== undefined) return refused({ accepted: false, reason: `Not an address and not a note, chat or file you read in this part: ${JSON.stringify(unread)}. ${names.size ? 'Give the address, or the name as your tool returned it.' : 'No note, chat or file was read here, so only a web address can be a source.'} With nothing found, hand back status nothing with no items.` })
       if (back.items.some(item => !writtenIn(item.text, language))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
-      if ((back.status === 'nothing' || missing > 0) && !told() && left() >= ROUND_LEFT_MS) { receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
+      if ((back.status === 'nothing' || missing > 0) && !told() && left() >= ROUND_LEFT_MS) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
+      if (back.status === 'nothing' && unseen()) return JSON.stringify(NOT_LOOKED)
       receive(kept(back), true)
       return JSON.stringify({ accepted: true, status: missing ? 'partial' : back.status, missing })
     },

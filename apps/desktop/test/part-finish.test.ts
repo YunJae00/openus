@@ -148,6 +148,27 @@ for (const id of ['claude', 'codex'] as const) {
     expect(work.back()).toMatchObject({ status: 'done', items: [{ text: tail(1), sources: [address(1)] }] })
   })
 
+  it(`${id}: a part that hands back what it only believes, before any look, is sent to look and not told to give nothing; what it wrote there is its partial result when it never looks`, async () => {
+    for (const looks of [true, false]) {
+      const { open } = pages(300)
+      const work = peerWork(peerOf(20_000), [open], [])
+      const guess = { items: [{ text: '야간 접안료는 낮의 두 배로 알고 있어요.', sources: ['항만 상식'] }], status: 'done' }
+      const said: string[] = []
+      const { engine } = vendor(id, async turn => {
+        if (said.length) return ''
+        said.push(await turn.call('hand_back', guess))
+        if (!looks) { await new Promise(go => setTimeout(go, 9_000)); said.push(await turn.call('hand_back', { items: [], status: 'nothing' })); return '' }
+        await turn.call('open_page', { url: address(1) })
+        await turn.call('hand_back', { items: [{ text: tail(1), sources: [address(1)] }], status: 'done' }).catch(() => undefined)
+        return ''
+      })
+      await asTeammate(engine, work)
+      work.end()
+      for (const out of said) { expect(JSON.parse(out)).toMatchObject({ accepted: false }); expect(out).toContain('Look it up with your tools first'); expect(out).not.toContain('status nothing') }
+      expect(work.back()).toMatchObject(looks ? { status: 'done', items: [{ text: tail(1) }] } : { status: 'partial', items: [{ text: guess.items[0]!.text, sources: [] }] })
+    }
+  })
+
   it(`${id}: a part that read a page and never hands back keeps its words with the page it read, and one that made a file is not asked again`, async () => {
     const { open } = pages(300)
     const read = peerWork(peerOf(20_000), [open], [])

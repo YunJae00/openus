@@ -1054,7 +1054,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/group-rooms.ts": {
-      "prose": 939,
+      "prose": 996,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-change.ts": {
@@ -1208,6 +1208,10 @@
       "owner": "step3-pgen-b"
     },
     "apps/desktop/src/main/keeper.ts#collectResult": {
+      "calls": 1,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/own-question.ts#ownQuestionReader": {
       "calls": 1,
       "owner": "step3-pgen-d"
     },
