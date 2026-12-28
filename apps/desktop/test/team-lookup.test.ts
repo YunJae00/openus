@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it } from 'vitest'
-import { AUTO_REVIEW, continuationPrompt, createTask, LATE_CEILING_MS, MEMBER_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { AUTO_REVIEW, continuationPrompt, createTask, LATE_CEILING_MS, listTasks, MEMBER_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { lively } from './helpers/fake-clock.js'
 import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
@@ -131,7 +131,7 @@ it('a lookup member told a page needs the person reads on instead of ending the 
   for (const line of said) expect(line).toContain('needs the person')
 })
 
-it('hands the lead each member\'s hand-back with its page and does not wait for a straggler past the limit, which is unfinished', async () => {
+it('hands the lead each member\'s hand-back with its page and does not wait for a straggler past the limit: the straggler is told as still working with what it read, and is unfinished when its late time is up', async () => {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   const paths = { cache: join(await mkdtemp(join(temporary, 'engram-team-sources-')), '.engram') } as unknown as VaultPaths
   const created = await createTask(paths, '봇 3개 생성해서 서울 부산 제주 날씨 조사해서 알려줘', 'b1')
@@ -152,17 +152,24 @@ it('hands the lead each member\'s hand-back with its page and does not wait for 
   const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: lively(run, 1), answerMs: 40 })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   const began = Date.now()
-  const stored = await assigned(paths, team, kit, created.id, ['서울', '부산', '제주'].map(city => ({ brief: `${city} 오늘 날씨` })))
+  const early = await assigned(paths, team, kit, created.id, ['서울', '부산', '제주'].map(city => ({ brief: `${city} 오늘 날씨` })))
   expect(Math.max(...started) - Math.min(...started)).toBeLessThan(500)
   expect(Date.now() - began).toBeLessThan(2_000)
+  expect(early.map(m => [m.state, m.result, m.sources, m.late])).toEqual([
+    ['done', '서울 흐림 13도', [address('서울 날씨')], undefined],
+    ['working', undefined, [address('부산 날씨')], true],
+    ['done', '제주 흐림 13도', [address('제주 날씨')], undefined],
+  ])
+  await new Promise<void>(landed => { team.reportTo(() => { landed() }) })
+  const stored = (await listTasks(paths)).find(t => t.id === created.id)!.team!.members
   expect(stored.map(m => [m.state, m.result, m.sources, m.unfinished])).toEqual([
     ['done', '서울 흐림 13도', [address('서울 날씨')], undefined],
-    ['done', undefined, undefined, true],
+    ['done', undefined, [address('부산 날씨')], true],
     ['done', '제주 흐림 13도', [address('제주 날씨')], undefined],
   ])
   expect('cited' in team).toBe(false)
   const back = readCard(continuationPrompt({ ...created, team: { members: stored, hires: stored.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
-  expect(back.map(one => [one.result, pages(one.sources)])).toEqual(stored.map(m => [m.result, pages(m.sources)]))
+  expect(back.map(one => [one.result, pages(one.sources)])).toEqual(stored.map(m => [m.result ?? '', pages(m.sources)]))
 })
 
 it('c6: results early leave the finish signal quiet and a second search runs; a result after the finish moment raises it in the same run, and the member ends done with its hand-back', async () => {

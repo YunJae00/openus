@@ -312,6 +312,28 @@ it('first parts that land a moment after the due time, while a part added later 
   expect(w.reported[1]!).toBeGreaterThanOrEqual(Date.parse(added!.finishedAt!) - 50)
 })
 
+it.each([1_200, 2_500, 9_000])('a helper still writing its hand-back at its due time, %i ms past it, is not ended there: what it hands back is its result, the first result is written at the due time with the part that was home and once more when this one lands', async over => {
+  const { open } = pages(700)
+  let jobs = 0
+  const { engine } = vendor('claude', async turn => {
+    const mine = ++jobs
+    await turn.call('open_page', { url: address(mine) })
+    await turn.cut()
+    if (mine === 2) for (let wrote = 0; wrote < HAND_BACK_MS + over; wrote += 100) { turn.job.onToken?.('접'); await new Promise(go => setTimeout(go, 100)) }
+    await turn.call('hand_back', { items: [{ text: tail(mine), sources: [address(mine)] }], status: 'partial' }).catch(() => undefined)
+    return ''
+  })
+  const w = await room(`writing-${over}`, engine, open)
+  await w.assign(['북쪽 선착장 정박료', '갯벌 쪽 선착장 정박료'])
+  await vi.waitFor(() => expect(w.reported.length).toBe(2))
+  const [quick, slow] = await w.members()
+  expect(quick).toMatchObject({ state: 'done', handBack: { status: 'partial' } })
+  expect(slow).toMatchObject({ state: 'done', late: true, handBack: { status: 'partial', items: [{ text: tail(2), sources: [address(2)] }] } })
+  expect(slow).not.toHaveProperty('ended')
+  expect(w.reported[0]! - w.created).toBeLessThanOrEqual(jobDueMs([quick!, slow!]) + 50)
+  expect(w.reported[1]!).toBeGreaterThanOrEqual(Date.parse(slow!.finishedAt!) - 50)
+})
+
 it('the finish moment comes with its timer, also when the timer wakes a moment before the clock says so', () => {
   const clock = finishClock(new Set(['https://harbour.example/berth-1'])), start = Date.now()
   clock.start(start + 20_000)

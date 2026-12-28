@@ -2182,3 +2182,36 @@ test('a part taken off by its id goes, one that already handed back and one alre
   for (const [id, title] of [['m1', '상토'], ['m2', '지지대'], ['m1', '상토']]) expect(facts(await desk.steer({ off: id })).takenOff).toEqual([title])
   expect(members.map(m => m.state)).toEqual(['released', 'released', 'working'])
 })
+
+test('a replacement that names its part by the part\'s own label, in the row or in job, changes that part where it is: the bot at work keeps its part, no bot is made and nothing is taken off, whichever field holds the label', async () => {
+  const shapes: Record<string, unknown>[] = [
+    { job: '청산도 배편', replace: [{ covers: '청산도 배편', brief: '청산도와 보길도 배편 시간' }] },
+    { job: '청산도 배편', replace: [{ who: '청산도 배편', brief: '청산도와 보길도 배편 시간' }] },
+    { job: '청산도 담당', replace: [{ who: '청산도 배편', covers: '청산도·보길도 배편', brief: '청산도와 보길도 배편 시간' }] },
+    { job: '청산도 배편', replace: [{ covers: '청산도·보길도 배편', brief: '청산도와 보길도 배편 시간' }] },
+    { replace: [{ covers: '청산도 배편', brief: '청산도와 보길도 배편 시간' }] },
+    { replace: [{ who: '청산도 배편', brief: '청산도와 보길도 배편 시간' }] },
+  ]
+  for (const [at, shape] of shapes.entries()) {
+    const o = await office()
+    await o.assign({ ask: '섬 배편', parts: [{ who: '굴업도 담당', covers: '굴업도 배편' }, { who: '청산도 담당', covers: '청산도 배편' }, { who: '욕지도 담당', covers: '욕지도 배편' }] })
+    for (const m of o.task.team!.members) m.state = 'working'
+    o.steerable(true)
+    expect(facts(await o.steer({ ask: '섬 배편, 청산도는 보길도까지', ...shape })), String(at)).toEqual({ started: [], changedInPlace: ['청산도 담당'], ...RUNS })
+    expect(o.task.team!.members.map(m => [m.role, m.state]), String(at)).toEqual([['굴업도 담당', 'working'], ['청산도 담당', 'working'], ['욕지도 담당', 'working']])
+    expect(o.task.team!.members[1]!.brief, String(at)).toBe('청산도와 보길도 배편 시간')
+    expect(await o.named('청산도 배편'), String(at)).toBeUndefined()
+    expect(await o.named('청산도·보길도 배편'), String(at)).toBeUndefined()
+  }
+})
+
+test('two replacements that each name their own part by its label reach those two parts and leave the third alone, in whatever order the rows come, for bots and for helpers', async () => {
+  for (const who of [(place: string) => ({ who: `${place} 담당` }), () => ({})]) {
+    const o = await office()
+    await o.assign({ ask: '섬 배편', parts: ['굴업도', '청산도', '욕지도'].map(place => ({ ...who(place), covers: `${place} 배편` })) })
+    for (const m of o.task.team!.members) m.state = 'working'
+    o.steerable(true)
+    expect(facts(await o.steer({ ask: '섬 배편, 주말 편만', replace: [{ covers: '욕지도 배편', brief: '욕지도 주말 배편' }, { covers: '굴업도 배편', brief: '굴업도 주말 배편' }] })).takenOff).toBeUndefined()
+    expect(o.task.team!.members.map(m => [m.state, m.brief])).toEqual([['working', '굴업도 주말 배편'], ['working', '청산도 배편'], ['working', '욕지도 주말 배편']])
+  }
+})

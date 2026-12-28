@@ -188,7 +188,7 @@ export function teamRunner(deps: {
         if (!until) due = startedAt + windowMs
         finish.start(due, scale)
         clearTimeout(hardStop)
-        hardStop = setTimeout(cut, due - startedAt)
+        ceiling(due + LATE_CEILING_MS * scale - startedAt)
       }
       const left = (): number => Math.min(finish.left(), due - Date.now()) / scale
       const cards: FileCard[] = []

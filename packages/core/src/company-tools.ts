@@ -175,7 +175,7 @@ export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working'
 const partsOf = (task: DelegatedTask | undefined): TeamMember[] => (task?.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own) && !(m.state === 'released' && !m.result))
 export const teamFiles = (task: DelegatedTask | undefined, ending = false): FileCard[] => oneOfEach(partsOf(task).flatMap(m => atWork(m) && !ending ? [] : m.cards ?? []))
 export function lateParts(task: DelegatedTask): string[] {
-  const parts = (task.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own || !!m.askedAt) && jobPart(m))
+  const parts = (task.team?.members ?? []).filter(m => m.background && jobPart(m))
   const open = parts.filter(atWork)
   return task.team?.lateTold || parts.some(m => m.late) ? [] : open.map(m => m.id)
 }
@@ -294,11 +294,11 @@ const periodOf = (value: unknown): { period: { from: string; to: string } } | Re
 }
 const wantOf = (value: unknown): { want: number } | Record<string, never> => Number.isInteger(value) && (value as number) > 0 ? { want: value as number } : {}
 
-type Part = { who: string; self?: string; told?: string; named?: true; brief: string; covers: string; make: boolean; note: boolean; want?: number; period?: { from: string; to: string } }
+type Part = { who: string; self?: string; told?: string; named?: true; at?: string; brief: string; covers: string; make: boolean; note: boolean; want?: number; period?: { from: string; to: string } }
 type Then = { who: string; brief: string; after: string; own?: Part }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
 const unnamed = (m: TeamMember): boolean => !m.botId && !m.friend && !m.own
-const isPart = (m: TeamMember, part: Part): boolean => part.who ? !!m.botId && m.role === part.who : unnamed(m) && m.self === part.self && !!part.covers && fold(m.title ?? '') === fold(part.covers)
+const isPart = (m: TeamMember, part: Part): boolean => part.at ? m.id === part.at : part.who ? !!m.botId && m.role === part.who : unnamed(m) && m.self === part.self && !!part.covers && fold(m.title ?? '') === fold(part.covers)
 const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part.covers }
 const NO_BOTS = 'none'
 const helperless = (who: string): string => [UNNAMED, NO_BOTS].includes(fold(who)) ? '' : who
@@ -419,7 +419,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   }
   const active = await loadBots(paths), gone = await loadArchivedBots(paths), me = active.find(bot => bot.id === host.self)?.name.trim() ?? ''
   const mates = job?.parts.filter(jobPart) ?? []
-  if (mates.length && mates.every(m => active.find(bot => bot.id === m.botId)?.madeFor)) parts = parts.map(part => part.who || part.self || !part.covers ? part : { ...part, who: part.covers })
+  if (mates.length && mates.every(m => active.find(bot => bot.id === m.botId)?.madeFor)) parts = parts.map(part => part.who || part.self || !part.covers || swap.includes(part) ? part : { ...part, who: part.covers })
   const refusals: { who: string; reason: string }[] = then && [me, UNNAMED].includes(helperless(then.who) || UNNAMED) ? [{ who: then.who, reason: 'the-one-result' }] : []
   if (refusals.length) { if (then?.own) parts = [...parts, then.own]; then = undefined }
   if (parts.some(part => part.who !== me && !part.note)) parts = parts.map(part => part.who === me && !part.note ? { ...part, who: '', self: me, ...(part.told ? { brief: `${part.brief}\n${part.told}` } : {}) } : part)
@@ -483,7 +483,8 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     if (from && !held && !last) return { who: source!, why: NOTHING_TO_HAND }
     const matched = off ? (task.team?.members ?? []).filter(m => jobPart(m) && m.state !== 'released' && off(m)) : []
     const inPlace = matched.filter(m => !m.friend && (m.state === 'hired' || m.state === 'working' && !!job?.steerable(m.id)))
-    const pairs = parts.filter(part => swap.includes(part)).flatMap(part => { const at = Math.max(inPlace.findIndex(m => isPart(m, part)), part.who || !inPlace.length ? -1 : 0); return at < 0 ? [] : [{ m: inPlace.splice(at, 1)[0]!, part }] })
+    const swapped = parts.filter(part => swap.includes(part))
+    const pairs = [...swapped.filter(part => part.at), ...swapped.filter(part => !part.at)].flatMap(part => { const at = Math.max(inPlace.findIndex(m => isPart(m, part)), part.at || part.who || !inPlace.length ? -1 : 0); return at < 0 ? [] : [{ m: inPlace.splice(at, 1)[0]!, part }] })
     const taken = withTheirs(task, matched.filter(m => !pairs.some(pair => pair.m === m)))
     const lead = active.find(bot => bot.id === task.botId)?.name.trim() || task.botId, owner = (m: TeamMember): string => m.botId || m.friend ? m.role : lead
     const open = (task.team?.members ?? []).filter(m => jobPart(m) && memberOpen(m) && !taken.includes(m))
@@ -656,14 +657,17 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
       if (!add.length && !replacing && !tell) return nothing('nothing-to-change')
       if (add.length + replace.length > TEAM_MAX_HIRES) return nothing('parts-count', { min: 1, max: TEAM_MAX_HIRES })
       const jobs = await host.running(), given = said(args['job'], LABEL_CHARS), row = bare?.who || bare?.covers || ''
-      const name = drop || (given && (!row || jobs.some(one => one.parts.some(m => named(one.parts, m, given)))) ? given : row)
-      const fits = name ? jobs.filter(one => one.parts.some(m => named(one.parts, m, name))) : jobs, job = (fits.length || add.length || replacing ? fits : jobs)[0]
+      const partsNamed = (word: string): { job: Running; m: TeamMember }[] => word ? jobs.flatMap(job => job.parts.filter(m => m.state !== 'released' && named(job.parts, m, word)).map(m => ({ job, m }))) : []
+      const whole = partsNamed(given), aims = replace.map(part => { const own = partsNamed(part.who || part.covers); return whole.length ? whole.find(one => own.some(other => other.m === one.m)) ?? (replace.length === 1 && !part.who && whole.length === 1 ? whole[0] : undefined) : own.find(one => fold(one.m.title ?? '') === fold(part.who || part.covers) || !one.m.botId) }), aimed = aims.flatMap(aim => aim ?? [])
+      const name = drop || (given && (!(row || aimed.length) || whole.length) ? given : row)
+      const fits = name ? jobs.filter(one => one.parts.some(m => named(one.parts, m, name))) : aimed.length ? [aimed[0]!.job] : jobs, job = (fits.length || add.length || replacing ? fits : jobs)[0]
       if (!job) return jobs.length ? nothing('no-such-part', { named: name, parts: nameable(jobs.flatMap(one => one.parts)) }) : nothing('no-open-job')
       const card = String(args['ask'] ?? '').trim().slice(0, 1500)
       if (tell && !add.length && !replacing && jobs.length === 1 && job.parts.some(m => named(job.parts, m, given)) && job.parts.some(m => !m.friend && memberOpen(m) && !named(job.parts, m, given))) return nothing('tell-reaches-every-part', { named: given, forThatPartAlone: 'off takes it off; replace with a brief changes it' })
       if (replacing && !replace.length && !name) return nothing('name-a-part-in-job', { parts: nameable(job.parts) })
       if (!drop && name === row && new Set(bares.map(part => fold(part.who || part.covers))).size > 1) return nothing('rows-without-a-brief-name-several-parts', { parts: nameable(job.parts), forOnePartOff: 'off with its name; replace with a brief changes a part' })
-      const plan = add.length || replacing ? await assignPlan(paths, host, changed, card, [...replace, ...add], undefined, job, replacing ? m => !name || named(job.parts, m, name) : undefined, replace) : '{}'
+      const own = replace.map((part, at) => { const aim = aims[at]; return aim?.job === job ? { ...part, who: aim.m.botId ? aim.m.role : '', ...(aim.m.self ? { self: aim.m.self } : {}), at: aim.m.id } : part }), ids = own.flatMap(part => part.at ?? [])
+      const plan = add.length || replacing ? await assignPlan(paths, host, changed, card, [...own, ...add], undefined, job, replacing ? m => ids.includes(m.id) || (name ? named(job.parts, m, name) : ids.length < own.length) : undefined, own) : '{}'
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       return tell ? JSON.stringify({ ...JSON.parse(out) as object, told: await job.tell(tell) }) : out
     },
