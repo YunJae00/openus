@@ -305,6 +305,13 @@ const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(r
 const changes = { type: 'array', items: { type: 'object' } } as const
 const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate, or a bot they want: a new name, after its work. Else empty.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Only what the ask lacks.' }, want: { type: 'integer', minimum: 1, description: 'Count asked.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'Make or change a file, or act on a page.' } } } } as const
 
+function sameForOthers(asked: readonly Record<string, unknown>[], crew: readonly string[], me: string, each: string): string {
+  const others = crew.filter(name => name !== me), given = asked.map(row => { const who = helperless(said(row['who'], 60)), covers = said(row['covers'], COVERS_CHARS); return { who, covers: who ? covers.split(who).join('') : covers } })
+  const bare = (covers: string): string => fold(covers).replace(/[^\p{L}\p{N}]+/gu, ''), [first] = given
+  if (!first || others.length < 2 || given.length !== others.length || !others.every(name => given.some(row => fold(row.who) === fold(name))) || !bare(first.covers) || given.some(row => bare(row.covers) !== bare(first.covers))) return ''
+  return each || first.covers.replace(/[^\p{L}\p{N}]+$/u, '').trim()
+}
+
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return sayFirst({
     name: 'assign', effect: 'act', acts: false,
@@ -316,8 +323,10 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
     },
     async run(args, { say = '' }) {
       const copied = (value: unknown): number => { const message = fold(host.said?.() ?? ''), copy = fold(said(value, 60)).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return copy.filter(word => message.includes(word)).length / (copy.length || 1) }
-      const each = host.members && copied(args['allWord']) > 0.5 ? said(args['each'], COVERS_CHARS) : '', asked = rows(args['parts']), wanted = said(args['newBots'], 60), bots = !host.members && !/^none\b/i.test(wanted) && (copied(wanted) > 0 || Number(/\d+/.exec(wanted)?.[0]) === asked.length)
-      const parts = (each ? (await host.members!()).map(name => ({ who: name, covers: each })) : asked).map(partOf).map(briefed).map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || part.covers } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
+      const asked = rows(args['parts']), crew = await host.members?.() ?? [], names = (text: string): boolean => crew.some(name => fold(text).includes(fold(name)))
+      const each = !crew.length ? '' : copied(args['allWord']) > 0.5 && !names(said(args['allWord'], 60)) ? said(args['each'], COVERS_CHARS) : names(host.said?.() ?? '') ? '' : sameForOthers(asked, crew, (await loadBots(paths)).find(bot => bot.id === host.self)?.name.trim() ?? '', said(args['each'], COVERS_CHARS))
+      const wanted = said(args['newBots'], 60), bots = !host.members && !/^none\b/i.test(wanted) && (copied(wanted) > 0 || Number(/\d+/.exec(wanted)?.[0]) === asked.length)
+      const parts = (each ? crew.map(name => ({ who: name, covers: each })) : asked).map(partOf).map(briefed).map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || part.covers } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
       if ((!parts.length && !then) || parts.length > TEAM_MAX_HIRES) return nothing('parts-count', { min: 1, max: TEAM_MAX_HIRES })

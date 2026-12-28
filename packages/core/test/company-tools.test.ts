@@ -2001,6 +2001,23 @@ test('in a group, work asked of each member is one share for all: every member o
   expect(JSON.stringify(o.tool.argsSchema)).not.toContain('allWord')
 })
 
+test('in a group, the same work handed to every other member while the person named none of them was asked of each, so the caller gets that share too, whatever the each-word field holds; different work, a member the person named, a row missing or a room of two leave the parts as handed out, and a member\'s name is never the each-word', async () => {
+  const members = async () => ['엔그램', '지민', '서연']
+  const run = async (message: string, args: Record<string, unknown>, crew = members) => { const o = await office(); return facts(await assignTool(o.paths, { ...o.host, members: crew, said: () => message }, o.changed).run(args, { task: '' })).started }
+  const pair = (a: string, b: string) => [{ who: '지민', covers: a }, { who: '서연', covers: b }]
+  for (const [message, allWord, rows, share] of [
+    ['겨울에 읽을 소설을 한 사람씩 골라 줘', '멤버별로', pair('겨울 소설 1권 추천 (지민)', '겨울 소설 1권 추천 (서연)'), '겨울 소설 1권 추천'],
+    ['pick a board game, one per head', '', pair('지민: a board game pick', '서연: a board game pick'), ': a board game pick'],
+    ['야식 메뉴 다들 하나씩 정해 줘', 'each', pair('야식 메뉴 하나', '야식 메뉴 하나'), '야식 메뉴 하나'],
+  ] as const) expect(await run(message, { allWord, each: '', ask: message, parts: rows }), message).toEqual(['엔그램', '지민', '서연'].map(who => ({ who, part: share })))
+  expect(await run('야식 메뉴 다들 하나씩 정해 줘', { allWord: '', each: '야식으로 먹을 메뉴 한 가지', ask: '야식', parts: pair('야식 메뉴 하나 (지민)', '야식 메뉴 하나 (서연)') })).toEqual(['엔그램', '지민', '서연'].map(who => ({ who, part: '야식으로 먹을 메뉴 한 가지' })))
+  expect(await run('대전이랑 춘천 단풍 시기 알아봐 줘', { allWord: '', each: '', ask: '단풍', parts: pair('대전 단풍 시기', '춘천 단풍 시기') })).toEqual([{ who: '지민', part: '대전 단풍 시기' }, { who: '서연', part: '춘천 단풍 시기' }])
+  expect(await run('서연, 지민 둘이서 야식 메뉴 하나씩 정해 줘', { allWord: '', each: '', ask: '야식', parts: pair('야식 메뉴 하나', '야식 메뉴 하나') })).toEqual([{ who: '지민', part: '야식 메뉴 하나' }, { who: '서연', part: '야식 메뉴 하나' }])
+  expect(await run('서연과 지민 둘에게 대전이랑 춘천 단풍을 물어봐 줘', { allWord: '서연과 지민', each: '맡은 도시 단풍', ask: '단풍', parts: pair('대전 단풍', '춘천 단풍') })).toEqual([{ who: '지민', part: '대전 단풍' }, { who: '서연', part: '춘천 단풍' }])
+  expect(await run('야식 메뉴 다들 하나씩 정해 줘', { allWord: '', each: '', ask: '야식', parts: [{ who: '지민', covers: '야식 메뉴 하나' }] })).toEqual([{ who: '지민', part: '야식 메뉴 하나' }])
+  expect(await run('야식 메뉴 하나 정해 줘', { allWord: '', each: '', ask: '야식', parts: [{ who: '지민', covers: '야식 메뉴 하나' }] }, async () => ['엔그램', '지민'])).toEqual([{ who: '지민', part: '야식 메뉴 하나' }])
+})
+
 test('asked for a bot per part, a part with no name becomes a bot named after what it covers; words the person never wrote, or none, leave it a helper, and in a group room there is no such choice', async () => {
   const run = async (said: string, newBots: string, host = {}): Promise<[(string | undefined)[], number]> => {
     const o = await office(), before = (await loadBots(o.paths)).length
