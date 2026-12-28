@@ -27,7 +27,7 @@ export function finishClock(sources: ReadonlySet<string>): FinishClock {
   const read = (): void => { if (Date.now() >= at && sources.size) now.abort() }
   return {
     now: now.signal, at: () => at, left: () => at - Date.now(), read,
-    start: (due, scale = 1) => { clearTimeout(timer); at = Math.max(Date.now(), Math.floor(due - HAND_BACK_MS * scale)); timer = setTimeout(read, at - Date.now()) },
+    start: (due, scale = 1) => { clearTimeout(timer); at = Math.max(Date.now(), Math.floor(due - HAND_BACK_MS * scale)); timer = setTimeout(() => { at = Math.min(at, Date.now()); read() }, at - Date.now()) },
     stop: () => clearTimeout(timer),
   }
 }

@@ -5,6 +5,8 @@ import { expect, it, vi } from 'vitest'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { createTask, initVault, updateTask, type Engine, type EngineJob, type TeamMember, type VaultPaths } from 'core'
 import { flog } from '../src/main/flog.js'
+import { gateModelCalls } from '../src/main/model-call-gate.js'
+import { withModelCallContext } from '../src/main/model-call-metrics.js'
 import { ownQuestionReader } from '../src/main/own-question.js'
 
 const vault = async (): Promise<VaultPaths> => initVault(await mkdtemp(join(tmpdir(), 'own-question-')), { git: false })
@@ -40,4 +42,19 @@ it('makes no call with no job open, and a call that fails leaves the message to 
   const down = vendor(() => { throw new Error('offline') })
   expect(await ownQuestionReader(paths, async () => down.engine)('one', '지구 둘레가 얼마지')).toBe(false)
   expect(flog).toHaveBeenCalledWith('own-question', expect.any(Error))
+})
+
+it.each(['claude', 'codex'] as const)('%s: is read at once while the bots are at work on the same account, not held back like upkeep', async id => {
+  const paths = await vault()
+  await open(paths)
+  let finish!: () => void
+  const working = new Promise<void>(resolve => { finish = resolve })
+  const engine = gateModelCalls({ id, run: async function* (job: EngineJob) {
+    if (job.prompt === 'part') await working
+    yield { type: 'result', text: '{"kind":"question"}' }
+  } } as unknown as Engine)
+  const part = withModelCallContext({ channel: 'team-part', purpose: 'task' }, async () => { for await (const _ of engine.run({ prompt: 'part' } as EngineJob)) { void _ } })
+  expect(await ownQuestionReader(paths, async () => engine)('one', '지구 둘레가 얼마지')).toBe(true)
+  finish()
+  await part
 })

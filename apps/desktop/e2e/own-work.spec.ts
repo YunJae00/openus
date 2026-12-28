@@ -21,7 +21,6 @@ test('a file the bot makes runs as its own work: the ack shows at once, a questi
     [{ say: ACK }, { tool: 'build', args: { what: '동아리 회비 장부' } }],
     [{ tool: 'file_create_copy', args: { name: '회비 장부.csv', content: '이름,회비\n하린,10000\n도경,10000\n' } }, { wait: 6_000 }, { say: MADE }],
     [{ say: ASIDE_ANSWER }],
-    [],
     [{ say: RESULT }],
   ] })
   const bot = world.bots['누리']!

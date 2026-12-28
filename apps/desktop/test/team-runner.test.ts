@@ -869,6 +869,24 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(failed.seen.map(turn => turn.role)).toEqual(['지민'])
   })
 
+  it('a teammate that waits for another and has a part of its own does that part when the other fails or leaves the team, and the one result holds it', async () => {
+    const ask = { ask: '가평과 양평 계곡 비교', parts: [{ who: '지민', covers: '가평 계곡' }, { who: '서연', covers: '양평 계곡' }], then: { who: '서연', brief: '두 곳을 한 표로 묶어줘' } }
+    const failed = await staffed(async turn => { if (turn.role === '지민') throw new Error('no source'); return found('양평 계곡은 주차장이 넓어요.', 'https://valley.example/yp') })
+    await failed.assign(ask)
+    await vi.waitFor(() => expect(failed.reported).toEqual([`bot-b1 ${failed.id}`]))
+    expect(handed(await failed.task()).map(one => [one.who, one.state, one.notStarted])).toEqual([['지민', 'ended:error', undefined], ['서연', 'done', undefined]])
+    expect(failed.seen.at(-1)!.prompt).not.toContain('두 곳을 한 표로')
+
+    const left = await staffed(turn => new Promise((resolve, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))); if (turn.role === '서연') resolve(found('양평 계곡은 주차장이 넓어요.', 'https://valley.example/yp')) }))
+    await left.assign(ask)
+    await vi.waitFor(async () => expect((await left.members()).map(m => m.state)).toEqual(['working']))
+    await updateTask(left.paths, left.id, t => { t.state = 'waiting' })
+    await left.team.turnEnded('bot-b1')
+    await left.team.gone([left.kim.id])
+    await vi.waitFor(() => expect(left.reported).toEqual([`bot-b1 ${left.id}`]))
+    expect(handed(await left.task()).map(one => [one.who, one.state])).toEqual([['서연', 'done']])
+  })
+
   it('c9: a hand-off nobody waits on reaches the result step once, after the second teammate hands back, with both hand-backs; a stop between leaves no result', async () => {
     fakeClock(2_000)
     for (const stopped of [false, true]) {

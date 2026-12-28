@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { loadBotMemory, recordFacts } from '../src/bot-memory.js'
 import { appendBotTurn, createBot, loadArchivedBots, loadBots, readBotTranscript } from '../src/bots.js'
-import { jobTitle, teammateOf, teamRecord, TEAM_LINES_CHARS, TEAM_MEMORY } from '../src/company-tools.js'
+import { jobTitle, ownShare, teammateOf, teamRecord, TEAM_LINES_CHARS, TEAM_MEMORY } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
 import { listRows } from '../src/list-rows.js'
 import { MEMBER_BLOCKED, TAKEN_OFF } from '../src/team-hire-tools.js'
@@ -708,6 +708,35 @@ test('a teammate the hand-over names starts on the hand-over and not on a part o
   expect(o.task.team!.members.map(m => m.role)).toEqual(['지민'])
   expect(o.task.team!.members[0]!.then).toMatchObject({ who: '서연', brief: '한 장으로 묶기\n지민이 찾은 걸 한 장으로 묶어줘' })
   expect(o.later).toEqual([['m1']])
+})
+
+test('a teammate with a part of its own that also waits for another does that part anyway when the other brings nothing', async () => {
+  const ask = { ask: '가평과 양평 계곡 비교', parts: [{ who: '지민', covers: '가평 계곡' }, { who: '서연', covers: '양평 계곡' }], then: { who: '서연', brief: '두 곳을 한 표로 묶어줘' } }
+  const off = await office()
+  await off.assign(ask)
+  expect(off.task.team!.members[0]!.then).toMatchObject({ who: '서연', own: { covers: '양평 계곡', brief: '양평 계곡' } })
+  off.task.team!.members[0]!.state = 'working'
+  off.steerable(true)
+  await off.steer({ ask: '가평은 빼고', tell: '주차되는 곳만' })
+  const left = facts(await off.steer({ ask: '가평은 빼고', off: '가평 계곡' }))
+  expect([left.started, left.takenOff]).toEqual([[{ who: '서연', part: '양평 계곡' }], ['가평 계곡']])
+  expect(off.task.team!.members.map(m => [m.title, m.state, m.botId === off.task.team!.members[0]!.botId])).toEqual([['가평 계곡', 'released', true], ['양평 계곡', 'hired', false]])
+  expect(off.task.team!.members[1]!.brief).toBe('양평 계곡\n주차되는 곳만')
+  expect(off.later.at(-1)).toEqual(['m2'])
+
+  const plain = await office()
+  await plain.assign({ ...ask, parts: [ask.parts[0]!] })
+  expect(ownShare(plain.task, { ...plain.task.team!.members[0]!, state: 'failed' }, '2026-12-28T00:00:00.000Z')).toBeUndefined()
+  const back = await office()
+  await back.assign(ask)
+  expect(ownShare(back.task, back.task.team!.members[0]!, '2026-12-28T00:00:00.000Z')).toBeUndefined()
+  back.finish(['m1'])
+  const giver = back.task.team!.members[0]!
+  chainPart(back.task, { ...giver, then: giver.then! }, '2026-12-28T00:00:00.000Z')
+  expect(back.task.team!.members[1]).toMatchObject({ title: '양평 계곡', givenBy: { part: 'm1' } })
+  expect(back.task.team!.members[1]!.brief).toContain('양평 계곡\n두 곳을 한 표로 묶어줘')
+  expect(ownShare(back.task, giver, '2026-12-28T00:00:00.000Z')).toBeUndefined()
+  expect(back.task.team!.members).toHaveLength(2)
 })
 
 test('assign answers with what started as facts, never closes the turn, and leaves the work running in the background', async () => {

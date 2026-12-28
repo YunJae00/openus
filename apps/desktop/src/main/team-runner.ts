@@ -9,7 +9,7 @@ import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
 import { laneWaits, laneWorks } from './work-pulse.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, leaveNote, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
-import { assignTool, buildTool, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, buildTool, ownShare, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
 import { finishClock, MIN_PART_MS, partTools, REPORT_ROUND_MS } from './part-tools.js'
 
@@ -330,7 +330,7 @@ export function teamRunner(deps: {
     return names
   }
 
-  const chained = (task: DelegatedTask, m: TeamMember): string | undefined => partFact(m).as === 'found' && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === task.id && one.givenBy.part === m.id) ? chainPart(task, { ...m, then: m.then }, now()) : undefined
+  const chained = (task: DelegatedTask, m: TeamMember): string | undefined => partFact(m).as === 'found' && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === task.id && one.givenBy.part === m.id) ? chainPart(task, { ...m, then: m.then }, now()) : ownShare(task, m, now())?.id
   const partWaits = new Map<string, { channel: string; go(next?: string): void }>()
   const named = async (botId: string): Promise<SentWho> => ({ id: botId, name: (await loadBots(paths)).find(one => one.id === botId)?.name.trim() ?? botId })
   async function sendPart(taskId: string, id: string, options: { from?: SentWho; perHour?: number } = {}): Promise<EnqueueResult> {
@@ -527,7 +527,16 @@ export function teamRunner(deps: {
       return new Proxy(engine, { get: (target, prop) => { if (prop === 'runTools') return runTools; const value = Reflect.get(target, prop, target) as unknown; return typeof value === 'function' ? value.bind(target) : value } })
     },
     async gone(botIds: readonly string[]): Promise<void> {
-      for (const task of (await listTasks(paths)).filter(t => !TERMINAL.includes(t.state))) await release(task.id, await change(task.id, t => { const off = withTheirs(t, (t.team?.members ?? []).filter(m => m.state !== 'released' && !!m.botId && botIds.includes(m.botId))); takeOff(off, now()); return off.map(m => m.id) }) ?? [])
+      for (const task of (await listTasks(paths)).filter(t => !TERMINAL.includes(t.state))) {
+        const left = await change(task.id, t => {
+          const off = withTheirs(t, (t.team?.members ?? []).filter(m => m.state !== 'released' && !!m.botId && botIds.includes(m.botId)))
+          takeOff(off, now())
+          return { off: off.map(m => m.id), alone: off.flatMap(m => m.then && !botIds.includes(m.then.botId) ? ownShare(t, m, now())?.id ?? [] : []), channel: channelOf(t) }
+        })
+        if (!left) continue
+        await release(task.id, left.off)
+        for (const id of left.alone) void waitPeer(task.id, left.channel, id).then(() => tell(task.id, left.channel)).catch(error => flog('team', error))
+      }
     },
     tools(channel: string, kit: TurnKit, staffChanged: () => void): AgentTool[] {
       const leadChannel = leadOf(channel), self = botOfPlace(leadChannel) ?? ''

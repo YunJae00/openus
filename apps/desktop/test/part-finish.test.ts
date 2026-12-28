@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ANSWER_FROM_THIS, HAND_BACK_MS, createBot, createTask, jobDueMs, listTasks, partWindowMs, runBot, updateTask, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
-import { MIN_PART_MS, peerWork } from '../src/main/part-tools.js'
+import { finishClock, MIN_PART_MS, peerWork } from '../src/main/part-tools.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
@@ -285,4 +285,14 @@ it('a part added twelve seconds in does not hold the first result: it is written
   expect(first!.askedAt).toBeUndefined()
   expect(w.reported[0]! - w.created).toBeLessThan(jobDueMs([first!, second!]))
   expect(w.reported[1]! - w.created).toBeGreaterThanOrEqual(12_000 + jobDueMs([added!]) - HAND_BACK_MS)
+})
+
+it('the finish moment comes with its timer, also when the timer wakes a moment before the clock says so', () => {
+  const clock = finishClock(new Set(['https://harbour.example/berth-1'])), start = Date.now()
+  clock.start(start + 20_000)
+  const wall = vi.spyOn(Date, 'now').mockReturnValue(clock.at() - 1)
+  vi.advanceTimersToNextTimer()
+  wall.mockRestore()
+  expect(clock.now.aborted).toBe(true)
+  clock.stop()
 })
