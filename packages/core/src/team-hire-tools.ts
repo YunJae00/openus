@@ -1,7 +1,7 @@
 import type { AgentTool, AgentToolContext, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, handedFrom, handedText, hireCap, jobPart, memberOpen, partName, releaseMember, releaseMembers, sourceAddress, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, datesOf, handedFrom, handedText, hireCap, jobPart, memberOpen, partName, releaseMember, releaseMembers, sourceAddress, startMember, windows, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { lettersOf } from './tool-args.js'
@@ -61,7 +61,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const sound = (item: HandBack['items'][number]): boolean => !!item && typeof item.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && !!item.sources.length && item.sources.every(source => typeof source === 'string')
       const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: item.sources.map(source => sourceAddress(source) ?? /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source) } : item) }
       const read = (source: string): boolean => /^https?:\/\/\S+$/.test(source) || names.has(sourceName(source))
-      const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= member.period.from && item.date <= member.period.to)
+      const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && windows(member.period).some(one => item.date! >= one.from && item.date! <= one.to))
       const outside = (item: HandBack['items'][number]): boolean => !!member.period && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && !dated(item)
       const refused = (reply: { accepted: false; reason: string }): string => {
         const passed = back.items.filter(item => sound(item) && item.sources.every(read) && (told() ? !outside(item) : writtenIn(item.text, language) && dated(item)))
@@ -215,7 +215,7 @@ export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief
     'Your part:', handedPart(partAsk(member)),
     ...(member.attempts?.length ? ['', SENT_AGAIN] : []),
     ...(member.want ? ['', `Count: ${member.want}.`] : []),
-    ...(member.period ? [`Dates: ${member.period.from}–${member.period.to}.`] : []),
+    ...(member.period ? [`Dates: ${windows(member.period).map(datesOf).join(', ')}.`] : []),
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),
     ...(redo ? ['', 'Your previous result:', member.result ?? '(none)', '', redo.note] : []),
     '', 'The whole ask:', goal.slice(0, ASK_CHARS),

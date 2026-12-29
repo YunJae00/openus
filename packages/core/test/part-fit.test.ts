@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { createBot, loadBots, type Bot } from '../src/bots.js'
 import { assignTool, MADE_FOR_OTHER, steerTool, teamContext, type AssignHost } from '../src/company-tools.js'
 import type { DelegatedTask } from '../src/delegated-tasks.js'
+import { handBackTool, memberTask } from '../src/team-hire-tools.js'
 import { teamTool } from '../src/team-tools.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { peerEnds, tmpVaultRoot } from './helpers.js'
@@ -239,6 +240,28 @@ test('rows of one call that name one teammate are one part for that teammate wit
   expect(next.team!.members.map(m => [m.role, m.title, m.brief, m.want])).toEqual([['마당 조사', '물 주기, 깎는 때', '물 주기\n잔디 물 주는 간격\n깎는 때\n잔디를 언제 깎는지', 3]])
   expect((await loadBots(d.paths)).map(bot => bot.name).sort()).toEqual(['마당 조사', '바다'])
   expect((await d.assign(next, [{ who: '마당 조사', covers: '비료', brief: '잔디 비료' }])).refused).toEqual([{ who: '마당 조사', part: '비료', reason: 'has-part', owner: '마당 조사' }])
+})
+
+test('rows of one call for one teammate that each give their own dates keep every window: the part is told each row\'s dates, an item dated between two windows is refused, and a row with no dates beside a dated one leaves the dates in the words', async () => {
+  const d = await desk(), fairs = job('t1', d.lead, '도예 장터 일정 한 봇한테 모아서 알아봐줘')
+  await teamTool(d.paths, () => undefined).run({ add: [{ name: '장터 조사', role: '장터' }, { name: '전시 조사', role: '전시' }, { name: '체험 조사', role: '체험' }] }, { task: '' })
+  const spring = { from: '2027-03-01', to: '2027-03-14' }, autumn = { from: '2027-10-04', to: '2027-10-17' }
+  await d.assign(fairs, [{ who: '장터 조사', covers: '봄 장터', brief: '봄에 열리는 도예 장터', period: spring }, { who: '장터 조사', covers: '가을 장터', brief: '가을에 열리는 도예 장터', period: autumn }])
+  const part = fairs.team!.members[0]!
+  expect(part.period).toEqual({ ...spring, more: [autumn] })
+  expect(part.brief).toBe('봄 장터\n봄에 열리는 도예 장터\nDates: 2027-03-01–2027-03-14.\n가을 장터\n가을에 열리는 도예 장터\nDates: 2027-10-04–2027-10-17.')
+  expect(memberTask(part, fairs.goal)).toContain('Dates: 2027-03-01–2027-03-14, 2027-10-04–2027-10-17.')
+  const got: unknown[] = [], tool = handBackTool(part, () => 2000, back => got.push(back))
+  const hand = (date: string) => tool.run({ items: [{ text: '공방 거리 장터', sources: ['https://fair.example/pots'], date }], status: 'done' }, { task: '' }).then(JSON.parse)
+  expect((await hand('2027-06-20')).reason).toContain('period')
+  expect(await hand('2027-10-10')).toMatchObject({ accepted: true })
+  expect(await hand('2027-03-02')).toMatchObject({ accepted: true })
+  const same = job('t2', d.lead, '옹기 전시 한 봇한테 알아봐줘')
+  await d.assign(same, [{ who: '전시 조사', covers: '서울 전시', brief: '서울 옹기 전시', period: spring }, { who: '전시 조사', covers: '부산 전시', brief: '부산 옹기 전시', period: spring }])
+  expect([same.team!.members[0]!.period, same.team!.members[0]!.brief]).toEqual([spring, '서울 전시\n서울 옹기 전시\n부산 전시\n부산 옹기 전시'])
+  const mixed = job('t3', d.lead, '가마 체험 한 봇한테 알아봐줘')
+  await d.assign(mixed, [{ who: '체험 조사', covers: '체험 행사', brief: '가마에 불 때는 날', period: autumn }, { who: '체험 조사', covers: '가는 길', brief: '공방까지 버스 노선' }])
+  expect([mixed.team!.members[0]!.period, mixed.team!.members[0]!.brief]).toEqual([undefined, '체험 행사\n가마에 불 때는 날\nDates: 2027-10-04–2027-10-17.\n가는 길\n공방까지 버스 노선'])
 })
 
 test('a new name or label whose short form is the name of a bot the person already has makes a bot of its own under the whole of it, the label a bot was made for is still that bot\'s, and a removed bot is not brought back by a short form', async () => {

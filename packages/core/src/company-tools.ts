@@ -7,7 +7,7 @@ import { changeLinks } from './staff-link-policy.js'
 import { recordFacts } from './bot-memory.js'
 import { recordSent, type SentWho } from './sent-record.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
-import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, datesOf, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, windows, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type Period, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { settleMember, takeOff, withTheirs, type Teammate } from './team-hire-tools.js'
 import { partView, backToWork, jobParts, markTold, oneOfEach, PART_RETRIES, partRetry, transitionJob, type PartCause, partTag, tagText } from './job-ledger.js'
 import { BUILD_TOOL } from './prompt.js'
@@ -294,7 +294,7 @@ const periodOf = (value: unknown): { period: { from: string; to: string } } | Re
 }
 const wantOf = (value: unknown): { want: number } | Record<string, never> => Number.isInteger(value) && (value as number) > 0 ? { want: value as number } : {}
 
-type Part = { who: string; self?: string; told?: string; named?: true; renamed?: true; at?: string; brief: string; covers: string; make: boolean; note: boolean; want?: number; period?: { from: string; to: string } }
+type Part = { who: string; self?: string; told?: string; named?: true; renamed?: true; at?: string; brief: string; covers: string; make: boolean; note: boolean; want?: number; period?: Period }
 type Then = { who: string; brief: string; after: string; own?: Part }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
 const unnamed = (m: TeamMember): boolean => !m.botId && !m.friend && !m.own
@@ -370,7 +370,7 @@ interface AssignPlan {
   staff: Map<string, Bot>; added: { addedToTeam?: string[] }; wanted: Wanted[]; ids: string[] | undefined; notes: Part[]; full: string[]; twice: Twice[]
   taskId?: string; lead?: { id: string; name: string }; rebriefed: TeamMember[]
 }
-type Wanted = { bot?: Bot; self?: string; brief: string; covers?: string; make: boolean; want?: number; period?: { from: string; to: string }; then?: NonNullable<TeamMember['then']>; givenBy?: TeamMember['givenBy'] }
+type Wanted = { bot?: Bot; self?: string; brief: string; covers?: string; make: boolean; want?: number; period?: Period; then?: NonNullable<TeamMember['then']>; givenBy?: TeamMember['givenBy'] }
 type Twice = { who?: string; part?: string; reason: string; owner?: string; madeFor?: string }
 type Held = { who: string; covers: string; brief: string; owner: string }
 const SAME_PART = 'same-part'
@@ -392,12 +392,14 @@ function doubled(held: Held[], rows: readonly Part[], lead: string): Map<Part, T
   return twice
 }
 function oneWork(rows: readonly Part[]): Part {
-  const labels = [...new Map(rows.filter(row => row.covers).map(row => [fold(row.covers), row.covers])).values()], wants = rows.flatMap(row => row.want ?? []), period = rows[0]!.period
-  const briefs = [...new Set(rows.map(row => !row.covers || row.brief.includes(row.covers) ? row.brief : `${row.covers}\n${row.brief}`))]
+  const labels = [...new Map(rows.filter(row => row.covers).map(row => [fold(row.covers), row.covers])).values()], wants = rows.flatMap(row => row.want ?? [])
+  const spans = [...new Map(rows.flatMap(row => row.period ? windows(row.period) : []).map(one => [datesOf(one), one])).values()], alike = spans.length < 2 && rows.every(row => row.period)
+  const worded = (row: Part): string => alike || !row.period ? row.brief : `${row.brief}\nDates: ${windows(row.period).map(datesOf).join(', ')}.`
+  const briefs = [...new Set(rows.map(row => !row.covers || row.brief.includes(row.covers) ? worded(row) : `${row.covers}\n${worded(row)}`))]
   const one: Part = { ...rows[0]!, covers: labels.join(', '), brief: briefs.join('\n').slice(0, 1500), make: rows.some(row => row.make) }
   delete one.want; delete one.period
   if (wants.length === rows.length) one.want = wants.reduce((sum, want) => sum + want, 0)
-  if (period && rows.every(row => row.period?.from === period.from && row.period.to === period.to)) one.period = period
+  if (rows.every(row => row.period)) one.period = { ...spans[0]!, ...(spans.length > 1 ? { more: spans.slice(1) } : {}) }
   return one
 }
 const NOTHING_TO_HAND = 'Has no finished work yet, so there is nothing to hand over.'
