@@ -209,6 +209,31 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(world.history.filter(row => row.role === 'assistant').map(row => row.text)).toEqual(['격주 목요일 낮으로 잡아 둘게요.', '격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.'])
   })
 
+  it('a reply already shown when the step keeps a fact is the turn\'s answer: what the step writes after that silent call is not shown or stored, so the room never holds the same answer twice; after any other tool the later text stays the answer', async () => {
+    const shown = '베란다 화분 세 개에 물을 줬어요.\n\n- 로즈마리\n- 바질\n- 몬스테라'
+    const twice = (tool: string) => fake(async job => {
+      job.onToken?.(shown); job.onReset?.(tool)
+      job.onToken?.('베란다 화분 세 개에 물을 주고 적어 두었어요.\n\n- 로즈마리\n- 바질\n- 몬스테라')
+      return '베란다 화분 세 개에 물을 주고 적어 두었어요.\n\n- 로즈마리\n- 바질\n- 몬스테라'
+    })
+    const run = async (tool: string) => {
+      const kept: string[] = [], streamed: string[] = [], world = await openWorld(await temp(), twice(tool))
+      const done = await answer(world, '베란다 화분에 물 좀 줘', { onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) } })
+      return { kept, streamed: streamed.join(''), done, rows: world.history.filter(row => row.role === 'assistant').map(row => row.text) }
+    }
+    const silent = await run('keep_in_mind')
+    expect(silent.kept).toEqual([shown])
+    expect(silent.streamed.trim()).toBe(shown)
+    expect(silent.done.trace.final.text).toBe('')
+    expect(silent.done.delegated).toBe(true)
+    expect(silent.rows).toEqual([shown, ''])
+    const other = await run('schedule')
+    expect(other.kept).toEqual([shown])
+    expect(other.rows.at(-1)).toBe('베란다 화분 세 개에 물을 주고 적어 두었어요.\n\n- 로즈마리\n- 바질\n- 몬스테라')
+    expect(other.done.trace.final.text).toBe(other.rows.at(-1))
+    expect(other.done.delegated).toBeUndefined()
+  })
+
   it('a remark an engine ends before its answer, with no tool between them, is no bubble of its own: the room gets the answer once', async () => {
     const rows = async (remark: string, final: string): Promise<[string[], string[]]> => {
       const kept: string[] = [], world = await openWorld(await temp(), fake(async job => { job.onToken?.(remark); job.onReset?.(); job.onToken?.(final); return final }))

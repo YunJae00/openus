@@ -2,16 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { KIND_BUDGET, memoryBlock, normalizeFact, keptFacts, REMEMBER_SCHEMA, type BotFact } from '../src/bot-memory.js'
 import { keepInMindTool } from '../src/learning-tools.js'
 
-const factsReply = (notation: string): string => {
-  const facts: { kind: string; text: string }[] = [], outdated: string[] = []
+const factsReply = (notation: string, known: readonly string[] = []): string => {
+  const facts: { kind: string; text: string; replaces: number }[] = [], shown = known.slice(-40).reverse()
   for (const line of notation.split('\n')) {
     const mark = /^\s*(?:[-*•]\s*)?(everyone|this bot|outdated)\s*:\s*/i.exec(line)
     if (!mark) continue
     const kind = mark[1]!.toLowerCase(), text = line.slice(mark[0].length)
-    if (kind === 'outdated') outdated.push(text)
-    else facts.push({ kind: 'how', text })
+    if (kind === 'outdated') { const last = facts.at(-1); if (last) last.replaces = shown.indexOf(text) + 1 }
+    else facts.push({ kind: 'how', text, replaces: 0 })
   }
-  return JSON.stringify({ facts, outdated })
+  return JSON.stringify({ facts })
 }
 
 const scoped = (raw: string, known: readonly string[]) => {
@@ -33,11 +33,11 @@ describe('keptFacts', () => {
 
   it('keeps nothing from a reply that is not exactly the schema\'s shape', () => {
     expect(REMEMBER_SCHEMA.properties.facts.maxItems).toBe(3)
-    expect(scoped('{"facts":[{"text":"이름은 윤재라고 불러 달라고 했다"}],"outdated":[]}', [])).toEqual({ shared: [] })
-    expect(scoped('{"facts":[{"scope":"Everyone","text":"팀 코드명은 은하수다"}],"outdated":[]}', [])).toEqual({ shared: [] })
+    expect(scoped('{"facts":[{"text":"이름은 윤재라고 불러 달라고 했다","replaces":0}]}', [])).toEqual({ shared: [] })
+    expect(scoped('{"facts":[{"scope":"Everyone","text":"팀 코드명은 은하수다","replaces":0}]}', [])).toEqual({ shared: [] })
     expect(scoped(factsReply('- everyone: # 답변\n- this bot: | 사과 | 1000 |\n- this bot: 항목 더 추가할까요?\n- everyone: 팀 코드명은 은하수다'), [])).toEqual({ shared: [] })
-    expect(scoped(JSON.stringify({ facts: [{ scope: 'everyone', kind: 'profile', text: '팀 코드명은\n은하수다' }], outdated: [] }), [])).toEqual({ shared: [] })
-    expect(scoped('{"facts":[{"scope":"everyone","text":"팀 코드명은 은하수다"}],"outdated":[3]}', [])).toEqual({ shared: [] })
+    expect(scoped(JSON.stringify({ facts: [{ scope: 'everyone', kind: 'profile', text: '팀 코드명은\n은하수다', replaces: 0 }] }), [])).toEqual({ shared: [] })
+    expect(scoped('{"facts":[{"kind":"how","text":"팀 코드명은 은하수다","replaces":"3"}]}', [])).toEqual({ shared: [] })
     expect(scoped(['```json', factsReply('- everyone: 팀 코드명은 은하수다'), '```'].join('\n'), [])).toEqual({ shared: [] })
     expect(scoped('- everyone: 팀 코드명은 은하수다', [])).toEqual({ shared: [] })
   })
@@ -107,35 +107,36 @@ describe('qa145 memory pollution', () => {
     expect(scoped(factsReply('- everyone: 보고서는 표로 받는 걸 좋아한다\n- everyone: 결정: 배포는 목요일 오후에만 한다'), []).shared).toHaveLength(2)
   })
 
-  it('r3: an outdated line is ignored when no replacement was kept', () => {
+  it('r3: a line a fact replaces is left alone when that fact was not kept', () => {
     const kept = ['다음 스프린트 마감은 11월 25일이다']
-    expect(scoped(factsReply('- everyone: # 답변\n- outdated: 다음 스프린트 마감은 11월 25일이다'), kept)).toEqual({ shared: [] })
-    expect(scoped(factsReply('- outdated: 다음 스프린트 마감은 11월 25일이다'), kept)).toEqual({ shared: [] })
-    expect(scoped(factsReply('- everyone: 다음 스프린트 마감은 11월 27일이다\n- outdated: 다음 스프린트 마감은 11월 25일이다'), kept)).toEqual({ shared: ['다음 스프린트 마감은 11월 27일이다'], outdated: kept })
+    expect(scoped(factsReply('- everyone: # 답변\n- outdated: 다음 스프린트 마감은 11월 25일이다', kept), kept)).toEqual({ shared: [] })
+    expect(scoped(JSON.stringify({ facts: [{ kind: 'how', text: '다음 스프린트 마감은 11월 25일이다', replaces: 1 }] }), kept)).toEqual({ shared: [] })
+    expect(scoped(factsReply('- everyone: 다음 스프린트 마감은 11월 27일이다\n- outdated: 다음 스프린트 마감은 11월 25일이다', kept), kept)).toEqual({ shared: ['다음 스프린트 마감은 11월 27일이다'], outdated: kept })
   })
 
-  it('names a kept line outdated only when it is really kept', () => {
-    expect(scoped(factsReply('- everyone: 팀 코드명은 노을이다\n- outdated: 팀 코드명은 은하수다\n- outdated: 없는 줄'), ['팀 코드명은 은하수다'])).toEqual({ shared: ['팀 코드명은 노을이다'], outdated: ['팀 코드명은 은하수다'] })
+  it('replaces a kept line only by a number that stands in the list it was given', () => {
+    expect(scoped(factsReply('- everyone: 팀 코드명은 노을이다\n- outdated: 팀 코드명은 은하수다\n- everyone: 마감은 금요일이다\n- outdated: 없는 줄', ['팀 코드명은 은하수다']), ['팀 코드명은 은하수다'])).toEqual({ shared: ['팀 코드명은 노을이다', '마감은 금요일이다'], outdated: ['팀 코드명은 은하수다'] })
+    expect(scoped(JSON.stringify({ facts: [{ kind: 'how', text: '팀 코드명은 노을이다', replaces: 2 }, { kind: 'how', text: '마감은 금요일이다', replaces: -1 }] }), ['팀 코드명은 은하수다'])).toEqual({ shared: ['팀 코드명은 노을이다', '마감은 금요일이다'] })
   })
 
-  it('an outdated line that names a kept line is honoured when a fact is kept', () => {
+  it('the line a kept fact replaces by its number is outdated', () => {
     const deadline = ['다음 스프린트 마감은 11월 25일이다']
-    expect(scoped(factsReply('- everyone: 팀 코드명은 은하수다\n- outdated: 다음 스프린트 마감은 11월 25일이다'), deadline)).toEqual({ shared: ['팀 코드명은 은하수다'], outdated: deadline })
-    expect(scoped(factsReply('- everyone: 다음 스프린트 마감은 11월 27일이다\n- outdated: 다음 스프린트 마감은 11월 25일이다'), deadline).outdated).toEqual(deadline)
-    expect(scoped(factsReply('- everyone: 프로젝트 코드명은 은하호다\n- outdated: 출시 제품의 코드명은 북극성이다.'), ['출시 제품의 코드명은 "북극성"이다']).outdated).toEqual(['출시 제품의 코드명은 "북극성"이다'])
-    expect(scoped(factsReply('- everyone: TeStCode는 오타이므로 사용 금지\n- outdated: 다음 스프린트 마감은 11월 25일이다'), deadline)).toEqual({ shared: ['TeStCode는 오타이므로 사용 금지'], outdated: deadline })
+    expect(scoped(factsReply('- everyone: 팀 코드명은 은하수다\n- outdated: 다음 스프린트 마감은 11월 25일이다', deadline), deadline)).toEqual({ shared: ['팀 코드명은 은하수다'], outdated: deadline })
+    expect(scoped(factsReply('- everyone: 다음 스프린트 마감은 11월 27일이다\n- outdated: 다음 스프린트 마감은 11월 25일이다', deadline), deadline).outdated).toEqual(deadline)
+    expect(scoped(factsReply('- everyone: 프로젝트 코드명은 은하호다\n- outdated: 출시 제품의 코드명은 "북극성"이다', ['출시 제품의 코드명은 "북극성"이다', '점심은 12시다']), ['출시 제품의 코드명은 "북극성"이다', '점심은 12시다']).outdated).toEqual(['출시 제품의 코드명은 "북극성"이다'])
+    expect(scoped(factsReply('- everyone: TeStCode는 오타이므로 사용 금지\n- outdated: 다음 스프린트 마감은 11월 25일이다', deadline), deadline)).toEqual({ shared: ['TeStCode는 오타이므로 사용 금지'], outdated: deadline })
   })
 
-  it('an outdated line is honoured for the line it names', () => {
+  it('a line is outdated by the number of the list the keeper was shown, newest first', () => {
     const kickoff = ['은하호 프로젝트의 킥오프 일정은 11월 28일이다']
-    expect(scoped(factsReply('- everyone: 은하호 프로젝트의 출시일은 12월 5일이다\n- outdated: 은하호 프로젝트의 킥오프 일정은 11월 28일이다'), kickoff)).toEqual({ shared: ['은하호 프로젝트의 출시일은 12월 5일이다'], outdated: kickoff })
-    expect(scoped(factsReply('- everyone: 은하호 프로젝트의 킥오프 일정은 12월 1일이다\n- outdated: 은하호 프로젝트의 킥오프 일정은 11월 28일이다'), kickoff).outdated).toEqual(kickoff)
+    expect(scoped(factsReply('- everyone: 은하호 프로젝트의 출시일은 12월 5일이다\n- outdated: 은하호 프로젝트의 킥오프 일정은 11월 28일이다', kickoff), kickoff)).toEqual({ shared: ['은하호 프로젝트의 출시일은 12월 5일이다'], outdated: kickoff })
+    expect(scoped(factsReply('- everyone: 은하호 프로젝트의 킥오프 일정은 12월 1일이다\n- outdated: 은하호 프로젝트의 킥오프 일정은 11월 28일이다', kickoff), kickoff).outdated).toEqual(kickoff)
   })
 
-  it('an outdated line is honoured whichever fact comes with it', () => {
+  it('a replaced line is outdated whichever fact replaces it', () => {
     const other = ['은하호 프로젝트의 출시일은 11월 28일이다']
-    expect(scoped(factsReply('- everyone: 별빛 프로젝트의 출시일은 12월 5일이다\n- outdated: 은하호 프로젝트의 출시일은 11월 28일이다'), other)).toEqual({ shared: ['별빛 프로젝트의 출시일은 12월 5일이다'], outdated: other })
-    expect(scoped(factsReply('- everyone: 프로젝트 출시일은 12월 5일이다\n- outdated: 은하호 프로젝트의 출시일은 11월 28일이다'), other).outdated).toEqual(other)
+    expect(scoped(factsReply('- everyone: 별빛 프로젝트의 출시일은 12월 5일이다\n- outdated: 은하호 프로젝트의 출시일은 11월 28일이다', other), other)).toEqual({ shared: ['별빛 프로젝트의 출시일은 12월 5일이다'], outdated: other })
+    expect(scoped(factsReply('- everyone: 프로젝트 출시일은 12월 5일이다\n- outdated: 은하호 프로젝트의 출시일은 11월 28일이다', other), other).outdated).toEqual(other)
   })
 
   it('a fact about a file or an app is kept as the reply gives it', () => {

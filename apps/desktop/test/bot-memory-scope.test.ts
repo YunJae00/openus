@@ -9,7 +9,7 @@ vi.mock('core', async (importOriginal) => {
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { lastReply, rememberTurn } from '../src/main/bot-memory.js'
+import { lastQuestion, rememberTurn } from '../src/main/bot-memory.js'
 import { learningTools } from '../src/main/learning-wiring.js'
 
 async function tempPaths(): Promise<VaultPaths> {
@@ -20,17 +20,17 @@ async function tempPaths(): Promise<VaultPaths> {
   return paths
 }
 const jobs: EngineJobInput[] = []
-const engineSaying = (text: string) => ({ id: 'claude', async *run(job: EngineJobInput) { jobs.push(job); yield { type: 'result', text } } }) as unknown as Engine
-const factsReply = (notation: string): string => {
-  const facts: { scope: string; kind: string; text: string }[] = [], outdated: string[] = []
+const engineSaying = (text: string | ((prompt: string) => string)) => ({ id: 'claude', async *run(job: EngineJobInput) { jobs.push(job); yield { type: 'result', text: typeof text === 'string' ? text : text(job.prompt) } } }) as unknown as Engine
+const factsReply = (notation: string) => (prompt: string): string => {
+  const facts: { kind: string; text: string; replaces: number }[] = []
   for (const line of notation.split('\n')) {
     const mark = /^\s*(?:[-*•]\s*)?(everyone|this bot|outdated)\s*:\s*/i.exec(line)
     if (!mark) continue
     const kind = mark[1]!.toLowerCase(), text = line.slice(mark[0].length)
-    if (kind === 'outdated') outdated.push(text)
-    else facts.push({ kind: 'how', text })
+    if (kind === 'outdated') { const last = facts.at(-1); if (last) last.replaces = Number(prompt.split('\n').find(row => row.replace(/^\d+\. /, '') === text && /^\d+\. /.test(row))?.split('.')[0] ?? 0) }
+    else facts.push({ kind: 'how', text, replaces: 0 })
   }
-  return JSON.stringify({ facts, outdated })
+  return JSON.stringify({ facts })
 }
 const remember = (paths: VaultPaths, text: string, message = text) => rememberTurn({ steps: [], engine: engineSaying(factsReply(text)), workdir: paths.workspace as never, paths, botId: 'atlas', message, answer: '목요일 오후입니다.' })
 const texts = async (paths: VaultPaths, id: string) => (await loadBotMemory(paths, id)).facts.map((f) => f.text)
@@ -62,9 +62,9 @@ it('the memory step has no scope of the bot\'s own: every fact it keeps is the p
 
 it('the memory step reads the person\'s line and not the bot\'s answer of that turn, so what a bot says of itself is never kept as theirs', async () => {
   const paths = await tempPaths()
-  await rememberTurn({ steps: [], engine: engineSaying(factsReply('')), workdir: paths.workspace as never, paths, botId: 'atlas', message: '다들 제일 아끼는 필기구 하나씩 알려 줘', answer: '저는 뭉툭한 연필을 제일 아껴요.', previous: '점심은 국수로 정했어요.' })
+  await rememberTurn({ steps: [], engine: engineSaying(factsReply('')), workdir: paths.workspace as never, paths, botId: 'atlas', message: '다들 제일 아끼는 필기구 하나씩 알려 줘', answer: '저는 뭉툭한 연필을 제일 아껴요.', previous: '점심은 국수로 할까요?' })
   expect(jobs.at(-1)!.prompt).toContain('Person: 다들 제일 아끼는 필기구 하나씩 알려 줘')
-  expect(jobs.at(-1)!.prompt).toContain('What the colleague had just said to them: 점심은 국수로 정했어요.')
+  expect(jobs.at(-1)!.prompt).toContain('What the colleague had just asked them: 점심은 국수로 할까요?')
   expect(jobs.at(-1)!.prompt).not.toContain('뭉툭한 연필')
 })
 
@@ -82,7 +82,7 @@ it('a row an earlier memory step kept in a bot\'s own file is not shown back to 
 
 it('a fact the model gave no kind is not kept', async () => {
   const paths = await tempPaths()
-  await rememberTurn({ steps: [], engine: engineSaying('{"facts":[{"text":"이름은 윤재라고 불러 달라고 했다"}],"outdated":[]}'), workdir: paths.workspace as never, paths, botId: 'atlas', message: '- 이름은 윤재라고 불러 달라고 했다', answer: '목요일 오후입니다.' })
+  await rememberTurn({ steps: [], engine: engineSaying('{"facts":[{"text":"이름은 윤재라고 불러 달라고 했다","replaces":0}]}'), workdir: paths.workspace as never, paths, botId: 'atlas', message: '- 이름은 윤재라고 불러 달라고 했다', answer: '목요일 오후입니다.' })
   expect(await texts(paths, PERSON_MEMORY)).toEqual([])
   expect(await texts(paths, 'atlas')).toEqual([])
 })
@@ -178,10 +178,15 @@ it('qa145 r3: an outdated line with no kept replacement leaves the real fact alo
   expect(await noteLines(paths)).toEqual(['다음 스프린트 마감은 11월 25일이다'])
 })
 
-it('a bot\'s greeting, said before the person wrote anything, is no exchange to learn the person from; what it said in reply to them is', () => {
-  const greeting = { role: 'assistant', text: '저는 하람이고 이 팀에 막 들어왔어요.' }, asked = { role: 'user', text: '총액 좀 내 줘' }, reply = { role: 'assistant', text: '총액은 1,204.5유로예요.' }
-  expect(lastReply([])).toBeUndefined()
-  expect(lastReply([greeting])).toBeUndefined()
-  expect(lastReply([greeting, asked])).toBeUndefined()
-  expect(lastReply([greeting, asked, reply])).toBe(reply.text)
+it('a bot\'s greeting, said before the person wrote anything, is no exchange to learn the person from, and neither is a reply that asked them nothing: only what it asked them is context', () => {
+  const greeting = { role: 'assistant' as const, text: '저는 하람이고 이 팀에 막 들어왔어요.' }, asked = { role: 'user' as const, text: '총액 좀 내 줘' }, reply = { role: 'assistant' as const, text: '총액은 1,204.5유로예요.' }
+  const question = { role: 'assistant' as const, text: '총액은 1,204.5유로예요. 앞으로도 유로로 드릴까요?' }, choice = { role: 'assistant' as const, text: '어느 쪽으로 할지 골라 주세요.', options: ['유로', '원'] }
+  expect(lastQuestion([])).toBeUndefined()
+  expect(lastQuestion([greeting])).toBeUndefined()
+  expect(lastQuestion([{ ...greeting, text: '무슨 일을 맡길까요?' }])).toBeUndefined()
+  expect(lastQuestion([greeting, asked])).toBeUndefined()
+  expect(lastQuestion([greeting, asked, reply])).toBeUndefined()
+  expect(lastQuestion([greeting, asked, question])).toBe(question.text)
+  expect(lastQuestion([greeting, asked, choice])).toBe(choice.text)
+  expect(lastQuestion([greeting, asked, question, asked, reply])).toBeUndefined()
 })

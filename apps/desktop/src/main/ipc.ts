@@ -130,7 +130,7 @@ import { flog } from './flog.js'
 import { siteIcon } from './site-icons.js'
 import { botPreviews, botUpdate } from './bot-previews.js'
 import { readBotTranscriptPage } from 'core/src/bot-transcript'
-import { lastReply, rememberTurn, sortOldFacts, taskRecall, turnRunning } from './bot-memory.js'
+import { lastQuestion, rememberTurn, sortOldFacts, taskRecall, turnRunning } from './bot-memory.js'
 import { approvalsStore } from './approvals.js'
 import { preferencesChat } from './preferences-chat.js'
 import { tierPurpose } from './engine-claude.js'
@@ -1632,8 +1632,8 @@ export function registerIpc(ctx: VaultContext): Voice {
         }
         lastTurns.set(bot.id, completed)
         const filingEngine = ctx.engines[0]
-        const previousAnswer = lastReply(request.history)
-        if (!turn?.quiet && finished && filingEngine) {
+        const previousAnswer = lastQuestion(request.history)
+        if (!turn?.quiet && finished && filingEngine && !(appRan && !startedNothing(appRan))) {
           void asBackground(() => tierPurpose.run('memory', () => rememberTurn({
             engine: filingEngine,
             workdir: engineCwd(paths),

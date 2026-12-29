@@ -50,3 +50,15 @@ it('the turn that writes the result names the person\'s language from what they 
   expect(appTurn('Compare two roasters in Gangneung')).toContain(' in English, ')
   expect(appTurn('江陵のロースターを二つ比べて')).toContain(' in Japanese, ')
 })
+
+it('an item that carries the call\'s own status word in a Korean brief is sent back once: the status goes in its field, and the same word as part of a longer one or in an English brief is left alone', async () => {
+  const refused = await handIn('남해 독일마을 근처 숙소 한 곳 찾아 주세요', '독일마을 숙소 정리 (done): 광장 옆 펜션이 1박 89,000원이에요')
+  expect(refused.out).toMatchObject({ accepted: false })
+  expect(refused.out.reason).toContain('without the status word')
+  expect(refused.kept).toEqual([])
+  for (const [brief, text] of [['남해 독일마을 근처 숙소 한 곳 찾아 주세요', 'Abandoned Hotel 옆 펜션이 1박 89,000원이에요'], ['Find one guesthouse near the German village in Namhae', 'The search is done: one pension by the square']] as const) {
+    const { out, kept } = await handIn(brief, text)
+    expect(out.accepted, text).toBe(true)
+    expect(kept).toEqual([text])
+  }
+})

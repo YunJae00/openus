@@ -4,7 +4,7 @@ import type { EmitterRow, ToolSessionJob, ToolSessionResult } from './engine/typ
 import type { AgentLoopDeps, AgentLoopOptions, AgentLoopResult, AgentLoopStep } from './agent-loop.js'
 import { withinBudget, toolBudgetMs, ToolOverBudget } from './tool-budget.js'
 import { sessionMenu } from './session-menu.js'
-import { runAgentLoop, said, toldOf } from './agent-loop.js'
+import { actedOf, runAgentLoop, said, toldOf } from './agent-loop.js'
 import { saidFirst } from './team-tools.js'
 import { parseAsk } from './ask.js'
 import { readGate } from './read-gate.js'
@@ -354,7 +354,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       options.onMetric?.({ kind: 'observation', fullChars: observation.length, sentChars: (modelObservation ?? observation).length })
       signal.throwIfAborted()
       await options.onObservation?.(tool.name, observation, committed ? desktopStepArgs(tool.name, args) : undefined)
-      const completedStep = { tool: tool.name, args: desktopStepArgs(tool.name, args), observation, ...toldOf(tool, observation), ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}) }
+      const completedStep = { tool: tool.name, args: desktopStepArgs(tool.name, args), observation, ...toldOf(tool, observation), ...actedOf(tool), ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}) }
       if (committedStep) Object.assign(committedStep, completedStep)
       else steps.push(completedStep)
       const ask = parseAsk(observation)

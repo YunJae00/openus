@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { contextExcerpt, renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -190,7 +190,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
   }
   const heard: string[] = []
   const headed = (text: string): boolean => !!room && isGroupRoom(room.id) && !resultRow && text.split('\n').some(line => { const words = line.replace(/^[\s*_]+/, ''); return words.startsWith(room.speaker) && /^[\s*_]*[:：]/.test(words.slice(room.speaker.length)) })
-  const given = (): string => [message, ...history.filter(row => row.role === 'user').map(row => row.text), ...heard].join('\n')
+  let memory: string | undefined, teamNames = ''
+  const given = (): string => [message, ...history.filter(row => row.role === 'user').map(row => row.text), ...heard, memory ?? '', teamNames].join('\n')
   const reads = (text: string): boolean => !headed(text) && readsIn(text, language, given())
   const amiss = (text: string): string => { const stray = readsKorean(text) ? strayIn(text, given()) : undefined; return stray ? `has ${JSON.stringify(stray)} in it, which is not ${language}` : `is not written in ${language}` }
   const letOut = (text: string): void => { seenAt ??= ms(); onToken?.(text) }
@@ -228,7 +229,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
     openWith()
   }
   const groupSay = (): string | undefined => heard.length ? undefined : handedSay
-  const handedOff = (): boolean => first !== undefined && (!heard.length || !replying) && delegations > 0
+  let answered = false
+  const handedOff = (): boolean => first !== undefined && (answered || (!heard.length || !replying) && delegations > 0)
   const handing: Promise<void>[] = []
   let before = false
   const partsOut = async (): Promise<boolean> => { await Promise.all(handing); return delegations > 0 && !heard.length }
@@ -265,7 +267,6 @@ export async function answer(world: World, message: string, options: AnswerOptio
   }
   const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); readChange(words) } return words })
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
-  let memory: string | undefined
   const handOver = handOverFirst(!teammate)
   let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
   const owed = (): string | undefined => {
@@ -294,6 +295,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const settles = !out && tool !== undefined && SETTLES_AT_ONCE.has(tool)
     if (opening && settles) opening.quiet = true
     if (opening && !settles && (out || tool !== undefined || !text)) openWith()
+    if (out && tool === KEEPS_FACT) { answered = true; if (trace.first) trace.first.text = text }
     said = text || said; streamed = ''; out = false; sent = 0; flowing = false; stuck = false; before = false; if (trace.first) firstDone = !again || first !== undefined; rewrote = false; onReset?.(tool)
     return seen
   }
@@ -338,6 +340,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     readChange([message])
     if (waits && !resultRow && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
     const bots = await loadBots(paths)
+    teamNames = bots.map(bot => bot.name).join('\n')
     const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
     const peers = internal || !everyTool.some(tool => tool.name === 'ask_peer') ? [] : mentions(message, peerRoster((await readFriends(paths)).friends, bots))
     const members = room && isGroupRoom(room.id) ? (await readRooms(paths)).find(one => one.id === room.id)?.members ?? [] : undefined

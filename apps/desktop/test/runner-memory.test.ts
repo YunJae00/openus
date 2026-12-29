@@ -39,7 +39,7 @@ describe('the runner reaches memory across threads', () => {
 
   it('a new-room case keeps what the after-turn call gave for each earlier turn and starts the ask with no earlier messages', async () => {
     const leads: ToolSessionJob[] = []
-    const reply = (job: EngineJobInput) => JSON.stringify({ facts: job.prompt.includes('도매상은') ? [{ scope: 'everyone', kind: 'profile', text: '꽃 도매상은 양재 화훼공판장이야' }] : [], outdated: [] })
+    const reply = (job: EngineJobInput) => JSON.stringify({ facts: job.prompt.includes('도매상은') ? [{ kind: 'profile', text: '꽃 도매상은 양재 화훼공판장이야', replaces: 0 }] : [] })
     let seen: CaseRun | undefined
     await runCases([{
       id: 'wholesale',

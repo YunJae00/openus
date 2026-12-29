@@ -245,32 +245,35 @@ export async function forgetFactText(paths: VaultPaths, botId: string, text: str
 
 export const PERSON_MEMORY = '_person'
 
-export const REMEMBER_SCHEMA = { type: 'object', additionalProperties: false, required: ['facts', 'outdated'], properties: {
-  facts: { type: 'array', maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['kind', 'text'], properties: {
-    kind: { type: 'string', enum: FACT_KINDS }, text: { type: 'string', maxLength: 300 },
+const shownKept = (known: readonly string[]): string[] => known.slice(-KEPT_SHOWN).reverse()
+
+export const REMEMBER_SCHEMA = { type: 'object', additionalProperties: false, required: ['facts'], properties: {
+  facts: { type: 'array', maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['kind', 'text', 'replaces'], properties: {
+    kind: { type: 'string', enum: FACT_KINDS }, text: { type: 'string', maxLength: 300 }, replaces: { type: 'integer', minimum: 0, maximum: KEPT_SHOWN },
   } } },
-  outdated: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 300 } },
 } }
 
-type RememberReply = { facts: { kind: FactKind; text: string }[]; outdated: string[] }
+type RememberReply = { facts: { kind: FactKind; text: string; replaces: number }[] }
 function replyOf(raw: string): RememberReply | undefined {
   let reply: unknown
   try { reply = JSON.parse(raw) } catch { return undefined }
-  const { facts, outdated } = (reply ?? {}) as Partial<Record<keyof RememberReply, unknown>>
-  if (!Array.isArray(facts) || facts.length > 3 || !Array.isArray(outdated) || outdated.length > 3 || outdated.some((line) => typeof line !== 'string')) return undefined
-  if (facts.some((fact) => !fact || !(FACT_KINDS as readonly unknown[]).includes(fact.kind) || typeof fact.text !== 'string' || fact.text.includes('\n'))) return undefined
-  return { facts, outdated } as RememberReply
+  const { facts } = (reply ?? {}) as Partial<Record<keyof RememberReply, unknown>>
+  if (!Array.isArray(facts) || facts.length > 3) return undefined
+  if (facts.some((fact) => !fact || !(FACT_KINDS as readonly unknown[]).includes(fact.kind) || typeof fact.text !== 'string' || fact.text.includes('\n') || !Number.isInteger(fact.replaces))) return undefined
+  return { facts } as RememberReply
 }
 
 export function keptFacts(raw: string, known: readonly string[]): { kept: KeptLine[]; outdated?: string[] } {
   const reply = replyOf(raw)
   if (!reply) return { kept: [] }
-  const named = reply.outdated.map(loose)
-  const candidates = known.map(normalizeFact).filter((line) => named.includes(loose(line)))
-  const taken = [...known]
-  const kept = reply.facts.flatMap((fact) => parseFactLines(fact.text, taken).map((text) => { taken.push(text); return { text, kind: fact.kind } }))
-  const outdated = kept.length ? candidates : []
-  return { kept, ...(outdated.length ? { outdated } : {}) }
+  const shown = shownKept(known), taken = [...known], outdated = new Set<string>()
+  const kept = reply.facts.flatMap((fact) => {
+    const lines = parseFactLines(fact.text, taken).map((text) => { taken.push(text); return { text, kind: fact.kind } })
+    const old = shown[fact.replaces - 1]
+    if (lines.length && old !== undefined) outdated.add(normalizeFact(old))
+    return lines
+  })
+  return { kept, ...(outdated.size ? { outdated: [...outdated] } : {}) }
 }
 
 export function mergeMemory(...files: BotMemoryFile[]): BotMemoryFile {
@@ -331,17 +334,18 @@ export async function recallFacts(paths: VaultPaths, botId: string, query: strin
 }
 
 export function rememberPrompt(exchange: { user: string; handed?: readonly string[]; previous?: string; places?: readonly string[] }, known: readonly string[]): string {
+  const shown = shownKept(known)
   return [
     'You keep short notes about one person for the colleague who works with them. From the exchange below, keep only what will matter in later, unrelated conversations: who they are, how they like things done, ongoing work, decisions, dates, and where their work lives.',
     'Keep only what the person said or decided, never what was found, done or suggested for them, and never a password or key. A value given only to be repeated or tested is not a fact.',
-    'When they change a kept fact, give the new fact alone and copy the kept line into outdated.',
+    'When a fact changes a kept line, give the fact as it stands now and that line\'s number in replaces; any other fact has replaces 0.',
     `At most 3 facts, each one short sentence in their language, none already kept. For kind, ${KIND_TEXT} When nothing is worth keeping, give no facts.`,
     '',
     'Already kept:',
-    ...(known.length ? known.slice(-KEPT_SHOWN).reverse().map((k) => `- ${k}`) : ['(nothing yet)']),
+    ...(shown.length ? shown.map((k, at) => `${at + 1}. ${k}`) : ['(nothing yet)']),
     '',
     outside([
-      ...(exchange.previous ? [`What the colleague had just said to them: ${withoutReplies(exchange.previous).slice(0, 400)}`] : []),
+      ...(exchange.previous ? [`What the colleague had just asked them: ${withoutReplies(exchange.previous).slice(0, 400)}`] : []),
       `Person: ${exchange.user.slice(0, 600)}`,
       ...(exchange.handed?.length ? ['What the hand-off calls of this turn did, as facts:', ...exchange.handed.slice(0, 6).map((line) => `- ${line}`)] : []),
       ...(exchange.places?.length ? ['Pages the work reached:', ...exchange.places.slice(0, 6).map((place) => `- ${place}`)] : []),

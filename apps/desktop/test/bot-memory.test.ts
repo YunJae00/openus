@@ -69,7 +69,7 @@ async function tempPaths(): Promise<VaultPaths> {
   return paths
 }
 const engineSaying = (text: string) => ({ id: 'claude', async *run() { yield { type: 'result', text } } }) as unknown as Engine
-const remember = (paths: VaultPaths, facts: { kind: string; text: string }[]) => rememberTurn({ steps: [], engine: engineSaying(JSON.stringify({ facts, outdated: [] })), workdir: paths.workspace as never, paths, botId: 'atlas', message: 'What is our deploy procedure?', answer: 'Thursday afternoons.' })
+const remember = (paths: VaultPaths, facts: { kind: string; text: string }[]) => rememberTurn({ steps: [], engine: engineSaying(JSON.stringify({ facts: facts.map(fact => ({ ...fact, replaces: 0 })) })), workdir: paths.workspace as never, paths, botId: 'atlas', message: 'What is our deploy procedure?', answer: 'Thursday afternoons.' })
 const texts = async (paths: VaultPaths, id: string) => (await loadBotMemory(paths, id)).facts.map((f) => f.text)
 const IDENTITY = ['Their preferred pronouns are she/her', 'Their time zone is KST']
 beforeEach(() => { vi.mocked(syncPersonNote).mockClear() })

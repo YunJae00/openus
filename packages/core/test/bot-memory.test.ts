@@ -108,17 +108,18 @@ describe('ranking and rendering', () => {
 
   it('the prompt carries the kept facts and the exchange, nothing more', () => {
     const prompt = rememberPrompt({ user: '내 자리는 4층이야' }, ['Prefers short answers'])
-    expect(prompt.split('\n\nAlready kept:')[0]).toHaveLength(764)
+    expect(prompt.split('\n\nAlready kept:')[0]).toHaveLength(803)
     expect(prompt.split('\n\nAlready kept:')[0]).not.toMatch(/[가-힣]|JOB:|NONE|Begin each line|- outdated:/)
-    expect(prompt).toContain('- Prefers short answers')
+    expect(prompt).toContain('Already kept:\n1. Prefers short answers\n')
+    expect(rememberPrompt({ user: '내 자리는 4층이야' }, ['자리는 3층이다', '점심은 12시다', '차는 없다'])).toContain('Already kept:\n1. 차는 없다\n2. 점심은 12시다\n3. 자리는 3층이다\n')
     expect(prompt).toContain('Person: 내 자리는 4층이야')
     expect(prompt.length).toBeLessThan(1_800)
   })
   it('qa145: suggested replies never reach the extractor', () => {
     const prompt = rememberPrompt({ user: '우리 팀 코드명은 은하수야', previous: '정리했어요.\n\n```replies\n스프린트 마감 바뀌면 알려줄게\n```' }, [])
-    expect(prompt).toContain('What the colleague had just said to them: 정리했어요.')
+    expect(prompt).toContain('What the colleague had just asked them: 정리했어요.')
     expect(prompt).not.toContain('스프린트 마감 바뀌면 알려줄게')
-    expect(prompt).toContain('copy the kept line into outdated')
+    expect(prompt).toContain('that line\'s number in replaces')
   })
   it('a second value is kept beside the first until a line is named, and lines shaped like markup are not read back', async () => {
     const paths = await tempPaths()
@@ -166,11 +167,11 @@ describe('the profile every bot shares', () => {
     expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map((f) => f.text)).toEqual(['Works in the finance team'])
     expect((await loadBotMemory(paths, 'bot-a')).facts.map((f) => f.text)).toEqual(['Reviews invoices on Mondays'])
   })
-  it('shows the previous answer so a correction can become a rule', () => {
-    const prompt = rememberPrompt({ user: 'No, always round to whole euros', previous: 'The total is 1,234.56 EUR' }, [])
-    expect(prompt).toContain('What the colleague had just said to them: The total is 1,234.56 EUR')
-    expect(prompt).toContain('When they change a kept fact')
-    expect(rememberPrompt({ user: 'Hi there, my team is Ops' }, [])).not.toContain('had just said')
+  it('shows what the bot had asked so a short answer to it can become a rule', () => {
+    const prompt = rememberPrompt({ user: 'Yes, always', previous: 'Shall I round totals to whole euros from now on?' }, [])
+    expect(prompt).toContain('What the colleague had just asked them: Shall I round totals to whole euros from now on?')
+    expect(prompt).toContain('When a fact changes a kept line')
+    expect(rememberPrompt({ user: 'Hi there, my team is Ops' }, [])).not.toContain('had just asked')
   })
 })
 

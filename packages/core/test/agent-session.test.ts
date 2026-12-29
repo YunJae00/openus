@@ -609,6 +609,13 @@ it('the extra round after a hidden note sends the same few words and never the j
   expect(added[0]!.length).toBeLessThan(150)
 })
 
+it('a step records whether its tool acts or only reads, by the tool\'s declared effect', async () => {
+  const tool = (name: string, effect: 'read' | 'act'): AgentTool => ({ name, effect, acts: false, description: name, argsSchema: { type: 'object', properties: {} }, run: async () => '{"ok":true}' })
+  const engine = sessionBrain(async job => { for (const one of job.tools) await one.run({}); return { answer: 'ok' } })
+  const result = await runBot({ engine, workdir: WORKDIR, tools: [tool('look_shelf', 'read'), tool('label_jar', 'act')] }, 'Label the jar on the shelf', { guided: false })
+  expect(result.steps.map(step => [step.tool, step.acted])).toEqual([['look_shelf', undefined], ['label_jar', true]])
+})
+
 it('a tool that says what the model is told keeps its own result on the record and gives the model the told one', async () => {
   const finder: AgentTool = { name: 'find_files', effect: 'read', description: 'find', argsSchema: { type: 'object', properties: {} }, run: async () => '{"path":"/Volumes/kiln/glaze-log.md"}', told: text => text.replaceAll('/Volumes/kiln', 'shelf') }
   let got = ''

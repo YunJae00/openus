@@ -9,6 +9,7 @@ export interface TurnStep {
   observedAfterAction?: boolean
   committed?: boolean
   seeded?: boolean
+  acted?: true
 }
 
 const WENT_NOWHERE = [

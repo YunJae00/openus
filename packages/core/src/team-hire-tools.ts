@@ -8,10 +8,10 @@ import { lettersOf } from './tool-args.js'
 import { jobTitle } from './company-tools.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
 import { sayFirst } from './team-tools.js'
-import { SETTLES_AT_ONCE } from './lead-turn.js'
+import { KEEPS_FACT, SETTLES_AT_ONCE } from './lead-turn.js'
 import { SAME_ASK } from './job-ledger.js'
 
-export { SETTLES_AT_ONCE }
+export { KEEPS_FACT, SETTLES_AT_ONCE }
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
 export const MEMBER_BLOCKED = /^(team|assign|build|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room|use_app)$/
@@ -62,8 +62,10 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const read = (source: string): boolean => /^https?:\/\/\S+$/.test(source) || names.has(sourceName(source))
       const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= member.period.from && item.date <= member.period.to)
       const outside = (item: HandBack['items'][number]): boolean => !!member.period && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && !dated(item)
+      const stated = new RegExp(`(?<![A-Za-z])${given.status}(?![A-Za-z])`, 'i')
+      const plain = (item: HandBack['items'][number]): boolean => writtenIn(item.text, language) && (language === 'English' || !stated.test(item.text))
       const refused = (reply: { accepted: false; reason: string }): string => {
-        const passed = back.items.filter(item => sound(item) && item.sources.every(read) && (told() ? !outside(item) : writtenIn(item.text, language) && dated(item)))
+        const passed = back.items.filter(item => sound(item) && item.sources.every(read) && (told() ? !outside(item) : plain(item) && dated(item)))
         const last = told() || left() < ROUND_LEFT_MS
         const status = last && back.status === 'done' ? 'done' : 'partial'
         if (passed.length) receive(kept({ ...back, items: passed, status }), last)
@@ -75,7 +77,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const unread = back.items.flatMap(item => item.sources).find(source => !read(source))
       if (unread !== undefined && unseen()) return refused(NOT_LOOKED)
       if (unread !== undefined) return refused({ accepted: false, reason: `Not an address and not a note, chat or file you read in this part: ${JSON.stringify(unread)}. ${names.size ? 'Give the address, or the name as your tool returned it.' : 'No note, chat or file was read here, so only a web address can be a source.'} With nothing found, hand back status nothing with no items.` })
-      if (back.items.some(item => !writtenIn(item.text, language))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
+      if (back.items.some(item => !plain(item))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief, without the status word. A name in another language stays as written inside that text.` })
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
       if ((back.status === 'nothing' || missing > 0) && !told() && left() >= ROUND_LEFT_MS) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }

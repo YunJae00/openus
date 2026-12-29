@@ -1,6 +1,7 @@
 import type { AgentTool } from './agent-loop.js'
 import { withoutReplies } from './agent-history.js'
 import { FACT_KINDS, KIND_TEXT, type FactKind } from './bot-memory.js'
+import { KEEPS_FACT } from './lead-turn.js'
 import { contentWords } from './search-template.js'
 import { passesPrivacyLint, type InstallResult, type SkillDraft } from './skills.js'
 import { safeAddress } from './work-map.js'
@@ -10,7 +11,7 @@ const FACTS_PER_CALL = 3
 
 export function keepInMindTool(deps: { keep(lines: string[], kind: FactKind, scope: 'everyone' | 'this bot', replaces?: string[]): Promise<string[]> }): AgentTool {
   return {
-    name: 'keep_in_mind', effect: 'act', acts: false,
+    name: KEEPS_FACT, effect: 'act', acts: false,
     facts: true,
     description: 'Keep facts they tell you, no lookup, no password or key. replaces: the kept line this corrects or contradicts; alone, drops it.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['kind'], properties: { facts: { type: 'array', maxItems: FACTS_PER_CALL, items: { type: 'string', maxLength: FACT_CAP } }, kind: { type: 'string', enum: FACT_KINDS, description: KIND_TEXT }, scope: { type: 'string', enum: ['everyone', 'this bot'] }, replaces: { type: 'array', maxItems: FACTS_PER_CALL, items: { type: 'string', maxLength: FACT_CAP } } } },

@@ -20,6 +20,9 @@ import {
   isTeamRecord,
   markRecordDone,
   successfulTurnSteps,
+  HAND_OFFS,
+  KEEPS_FACT,
+  awaitsReply,
   type TurnStep,
 } from 'core'
 import { applyKinds, memoryIds, keptFacts, ownKept, SORT_LINES, SORT_SCHEMA, sortedKinds, sortPrompt } from 'core/src/bot-memory'
@@ -83,7 +86,7 @@ export function taskRecall(store: Pick<NoteStore, 'search' | 'get'>, task: strin
   ].join('\n')
 }
 
-export const lastReply = (history: readonly { role: string; text: string }[]): string | undefined => history.slice(history.findIndex(row => row.role === 'user') + 1 || history.length).filter(row => row.role === 'assistant').at(-1)?.text
+export const lastQuestion = (history: readonly { role: 'user' | 'assistant'; text: string; options?: string[] }[]): string | undefined => { const said = history.slice(history.findIndex(row => row.role === 'user') + 1 || history.length).filter(row => row.role === 'assistant').at(-1); return awaitsReply(said) ? said!.text : undefined }
 
 export async function rememberTurn(deps: {
   engine: Engine
@@ -98,7 +101,7 @@ export async function rememberTurn(deps: {
   steps: TurnStep[]
   signal?: AbortSignal
 }): Promise<void> {
-  if (successfulTurnSteps(deps.steps).some(step => step.tool === 'keep_in_mind')) return
+  if (successfulTurnSteps(deps.steps).some(step => step.tool === KEEPS_FACT) || deps.steps.some(step => step.acted && !step.seeded && !HAND_OFFS.has(step.tool))) return
   if (!memorableTurn(deps.message, deps.answer)) return
   let known: string[] = []
   let raw = ''

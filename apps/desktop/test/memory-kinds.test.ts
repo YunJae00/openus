@@ -60,26 +60,41 @@ describe('the after-turn call gives a kind per fact', () => {
   it('keeps each fact under its kind, as the person\'s', async () => {
     const paths = await tempPaths()
     await turn(paths, { facts: [
-      { kind: 'profile', text: '꽃집 사장님 이름은 하늘이다' },
-      { kind: 'how', text: '견적서는 부가세 포함 금액으로 쓴다' },
-      { kind: 'project', text: '어버이날 꽃바구니 예약은 5월 6일에 마감한다' },
-    ], outdated: [] })
+      { kind: 'profile', text: '꽃집 사장님 이름은 하늘이다', replaces: 0 },
+      { kind: 'how', text: '견적서는 부가세 포함 금액으로 쓴다', replaces: 0 },
+      { kind: 'project', text: '어버이날 꽃바구니 예약은 5월 6일에 마감한다', replaces: 0 },
+    ] })
     expect(await kinds(paths, PERSON_MEMORY)).toEqual([['꽃집 사장님 이름은 하늘이다', 'profile'], ['견적서는 부가세 포함 금액으로 쓴다', 'how'], ['어버이날 꽃바구니 예약은 5월 6일에 마감한다', 'project']])
     expect(await kinds(paths, 'florist')).toEqual([])
   })
 
   it('one keeper a turn: a turn whose own answer kept a fact makes no after-turn call, and one whose keeping failed still does', async () => {
     const step = (observation: string) => ({ tool: 'keep_in_mind', args: { kind: 'profile', facts: ['작업실은 3층이다'] }, observation })
-    const paths = await tempPaths(), reply = { facts: [{ kind: 'profile', text: '작업실이 3층이라고 알려 줌' }], outdated: [] }
+    const paths = await tempPaths(), reply = { facts: [{ kind: 'profile', text: '작업실이 3층이라고 알려 줌', replaces: 0 }] }
     await turn(paths, reply, [step(JSON.stringify({ kept: ['작업실은 3층이다'] }))])
     expect(await kinds(paths, PERSON_MEMORY)).toEqual([])
     await turn(paths, reply, [step(JSON.stringify({ error: 'the store did not open' }))])
     expect(await kinds(paths, PERSON_MEMORY)).toEqual([['작업실이 3층이라고 알려 줌', 'profile']])
   })
 
+  it('a turn an acting call carried out makes no after-turn call, whatever the call was and however it ended; a turn that only read or handed work to bots still does', async () => {
+    const reply = { facts: [{ kind: 'how', text: '온실 담당 이름을 바꿔 달라고 함', replaces: 0 }] }
+    const acted = (tool: string, observation = '{"ok":true}'): TurnStep => ({ tool, args: {}, observation, acted: true })
+    for (const step of [acted('team'), acted('schedule'), acted('room'), acted('use_app', '{"status":"done"}'), acted('delete_file', '{"deleted":false,"reason":"declined"}'), acted('delete_file', 'that did not work: no such file'), acted('file_move')]) {
+      const paths = await tempPaths()
+      await turn(paths, reply, [{ tool: 'read_note', args: {}, observation: '{"text":"온실"}' }, step])
+      expect(await kinds(paths, PERSON_MEMORY), step.tool).toEqual([])
+    }
+    for (const steps of [[], [{ tool: 'search_web', args: {}, observation: '{"rows":[]}' }], [acted('assign', '{"started":[{"who":"온실"}]}')], [{ ...acted('team'), seeded: true }]] as TurnStep[][]) {
+      const paths = await tempPaths()
+      await turn(paths, reply, steps)
+      expect(await kinds(paths, PERSON_MEMORY)).toEqual([['온실 담당 이름을 바꿔 달라고 함', 'how']])
+    }
+  })
+
   it('keeps nothing from a reply where one fact has no kind', async () => {
     const paths = await tempPaths()
-    await turn(paths, { facts: [{ scope: 'everyone', kind: 'how', text: '견적서는 부가세 포함 금액으로 쓴다' }, { scope: 'own', text: '어버이날 예약은 5월 6일에 마감한다' }], outdated: [] })
+    await turn(paths, { facts: [{ scope: 'everyone', kind: 'how', text: '견적서는 부가세 포함 금액으로 쓴다', replaces: 0 }, { scope: 'own', text: '어버이날 예약은 5월 6일에 마감한다', replaces: 0 }] })
     expect(await kinds(paths, PERSON_MEMORY)).toEqual([])
     expect(await kinds(paths, 'florist')).toEqual([])
   })
