@@ -242,6 +242,21 @@ test('rows of one call that name one teammate are one part for that teammate wit
   expect((await d.assign(next, [{ who: '마당 조사', covers: '비료', brief: '잔디 비료' }])).refused).toEqual([{ who: '마당 조사', part: '비료', reason: 'has-part', owner: '마당 조사' }])
 })
 
+test('rows of one call for one teammate, and rows of a teammate a hand-over names, keep every row\'s words to the last one however long they are together', async () => {
+  const d = await desk(), long = (word: string, end: string): string => `${`${word} `.repeat(280)}${end}`
+  await teamTool(d.paths, () => undefined).run({ add: [{ name: '텃밭 조사', role: '텃밭' }, { name: '온실 조사', role: '온실' }, { name: '씨앗 조사', role: '씨앗' }] }, { task: '' })
+  const beds = job('t1', d.lead, '텃밭 일 한 봇한테 모아서 봐줘'), rows = [long('상추', '솎는 때까지'), long('당근', '북 주는 깊이까지'), long('고추', '지지대 높이까지')]
+  expect(rows.every(row => row.length > 800 && row.length <= 1500)).toBe(true)
+  await d.assign(beds, rows.map((brief, at) => ({ who: '텃밭 조사', covers: `이랑 ${at + 1}`, brief })))
+  expect(beds.team!.members.map(m => m.brief)).toEqual([rows.map((brief, at) => `이랑 ${at + 1}\n${brief}`).join('\n')])
+  const glass = job('t2', d.lead, '온실 일 봐주고 씨앗 봇한테 넘겨줘'), own = [long('환기', '창 여는 시각까지'), long('차광', '막 걷는 달까지')], handed = long('모종', '옮겨 심는 간격까지')
+  const host: AssignHost = { change: async work => work(glass, [glass]), release: async () => undefined, later: async () => undefined, ...peerEnds(d.paths, glass), said: () => glass.goal, job: () => ({ change: async () => undefined, later: async () => undefined }), running: async () => [] }
+  await assignTool(d.paths, host, () => undefined).run({ ask: glass.goal, parts: [{ who: '온실 조사', covers: '온실 온도' }, ...own.map((brief, at) => ({ who: '씨앗 조사', covers: `씨앗 ${at + 1}`, brief }))], then: { who: '씨앗 조사', brief: handed } }, { task: '' })
+  const next = glass.team!.members.find(m => m.then)!.then!
+  expect(next.own!.brief).toBe(own.join('\n'))
+  expect(next.brief).toBe([...own, handed].join('\n'))
+})
+
 test('rows of one call for one teammate that each give their own dates keep every window: the part is told each row\'s dates, an item dated between two windows is refused, and a row with no dates beside a dated one leaves the dates in the words', async () => {
   const d = await desk(), fairs = job('t1', d.lead, '도예 장터 일정 한 봇한테 모아서 알아봐줘')
   await teamTool(d.paths, () => undefined).run({ add: [{ name: '장터 조사', role: '장터' }, { name: '전시 조사', role: '전시' }, { name: '체험 조사', role: '체험' }] }, { task: '' })

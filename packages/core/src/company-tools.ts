@@ -396,7 +396,7 @@ function oneWork(rows: readonly Part[]): Part {
   const spans = [...new Map(rows.flatMap(row => row.period ? windows(row.period) : []).map(one => [datesOf(one), one])).values()], alike = spans.length < 2 && rows.every(row => row.period)
   const worded = (row: Part): string => alike || !row.period ? row.brief : `${row.brief}\nDates: ${windows(row.period).map(datesOf).join(', ')}.`
   const briefs = [...new Set(rows.map(row => !row.covers || row.brief.includes(row.covers) ? worded(row) : `${row.covers}\n${worded(row)}`))]
-  const one: Part = { ...rows[0]!, covers: labels.join(', '), brief: briefs.join('\n').slice(0, 1500), make: rows.some(row => row.make) }
+  const one: Part = { ...rows[0]!, covers: labels.join(', '), brief: briefs.join('\n'), make: rows.some(row => row.make) }
   delete one.want; delete one.period
   if (wants.length === rows.length) one.want = wants.reduce((sum, want) => sum + want, 0)
   if (rows.every(row => row.period)) one.period = { ...spans[0]!, ...(spans.length > 1 ? { more: spans.slice(1) } : {}) }
@@ -435,7 +435,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const theirs = giver && giver !== receiver ? parts.filter(part => part.who === receiver && !part.note && !swap.includes(part)) : []
   if (then && theirs.length) {
     const briefs = theirs.map(part => part.brief)
-    then = { ...then, own: { ...theirs[0]!, brief: briefs.join('\n').slice(0, 1500) }, brief: [...briefs.filter(brief => !handed.includes(brief)), handed].join('\n').slice(0, 1500) }
+    then = { ...then, own: { ...theirs[0]!, brief: briefs.join('\n') }, brief: [...briefs.filter(brief => !handed.includes(brief)), handed].join('\n') }
     parts = parts.filter(part => !theirs.includes(part))
   }
   const active = await loadBots(paths), gone = await loadArchivedBots(paths), me = active.find(bot => bot.id === host.self)?.name.trim() ?? ''
