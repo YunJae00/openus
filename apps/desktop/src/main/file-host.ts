@@ -1,7 +1,7 @@
 import { app, ipcMain, nativeImage, shell } from 'electron'
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { basename } from 'node:path'
 import { readArtifact, type VaultPaths } from 'core'
 import type { ArtifactViewDto } from '../shared/types.js'

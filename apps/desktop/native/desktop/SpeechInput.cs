@@ -178,7 +178,13 @@ internal static class SpeechInput
                 {
                     Thread.Sleep(1000);
                     var before = finals();
-                    File.Copy(clip, Path.Combine(folder, name));
+                    using (var writing = new FileStream(Path.Combine(folder, name), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        var bytes = File.ReadAllBytes(clip);
+                        writing.Write(bytes, 0, bytes.Length);
+                        writing.Flush();
+                        Thread.Sleep(300);
+                    }
                     var limit = DateTime.UtcNow.AddSeconds(15);
                     while (finals() == before && DateTime.UtcNow < limit) Thread.Sleep(100);
                 }

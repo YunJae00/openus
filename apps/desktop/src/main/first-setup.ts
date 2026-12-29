@@ -1,7 +1,7 @@
 import { writeJsonFile } from 'core'
 import { ipcMain } from 'electron'
 import { mkdir, rm } from 'node:fs/promises'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { join } from 'node:path'
 import type { FirstSetupDto } from '../shared/types.js'
 import { broadcast } from './engine-health.js'

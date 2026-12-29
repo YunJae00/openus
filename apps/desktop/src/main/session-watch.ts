@@ -1,7 +1,7 @@
 import { buildJ11, harvestSpan, JobRunner, parseCodexSpan, parseSessionSpan, projectOfTranscript, readAgentsMd, type SessionTurn } from 'core'
 import { app } from 'electron'
 import { open, readdir, stat } from 'node:fs/promises'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isLibrarianBusy, LIBRARIAN_RUN_OPTS, noteRunOutcome, runExclusiveFiling, runPipelineAsync } from './ipc.js'

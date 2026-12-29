@@ -2,7 +2,7 @@ import { writeJsonFile, createPidLedger, engineCwd, isFriendLink, joinTeam, load
 import { app, BrowserWindow, crashReporter, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, type WebContents } from 'electron'
 import { rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { join } from 'node:path'
 import type { NoteDto, OnboardPayload } from '../shared/types.js'
 import { registerSettingsIpc, setBrainChoiceHook } from './config-ipc.js'

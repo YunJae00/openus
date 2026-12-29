@@ -2,7 +2,7 @@ import { writeJsonFile } from 'core'
 import { app, dialog, shell } from 'electron'
 import { randomBytes } from 'node:crypto'
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 
 interface WorkspaceInfo {

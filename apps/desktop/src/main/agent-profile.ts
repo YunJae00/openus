@@ -1,6 +1,6 @@
 import { writeJsonFile } from 'core'
 import { mkdir } from 'node:fs/promises'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { join } from 'node:path'
 import { flog } from './flog.js'
 

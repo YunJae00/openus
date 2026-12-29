@@ -117,9 +117,10 @@ internal sealed class SpeechSession
                             var name = Path.GetFileName(path);
                             if (!name.StartsWith(".") && !played.Contains(name) && (next == null || string.CompareOrdinal(name, next) < 0)) next = name;
                         }
-                        if (next != null) { played.Add(next); at = 0; clip = SpeechInput.Wave(Path.Combine(folder, next)); }
+                        if (next != null) { clip = SpeechInput.Wave(Path.Combine(folder, next)); played.Add(next); at = 0; }
                     }
-                    catch (Exception) { clip = null; }
+                    catch (IOException) { clip = null; }
+                    catch (Exception) { clip = null; if (next != null) played.Add(next); }
                 }
                 var chunk = new float[ChunkSamples];
                 if (clip != null)

@@ -1,7 +1,7 @@
 import { ProcessClient } from './process-client.js'
 import os from 'node:os'
 import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { app } from 'electron'

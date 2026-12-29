@@ -1,7 +1,7 @@
 import { Fault } from '../shared/fault.js'
 import { app, net, safeStorage } from 'electron'
 import { mkdir } from 'node:fs/promises'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { join } from 'node:path'
 import { writeJsonFile } from 'core'
 import type { BrainConnectionDto, BrainConnectionInput, BrainConnectionProvider, ConnectionCode, ConnectionTarget } from '../shared/types.js'

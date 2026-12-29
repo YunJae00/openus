@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { writeJsonFile } from 'core'
 import { join } from 'node:path'
 import { DEFAULT_THEME } from '../shared/theme.js'

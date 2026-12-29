@@ -93,7 +93,7 @@ const jsonState = {
 
 const FS_MODULES = ['fs', 'node:fs', 'fs/promises', 'node:fs/promises']
 const RAW_RENAME = 'Rename through renameWithRetry, and write JSON state through writeJsonFile: Windows refuses a rename while another handle holds the target, so every rename retries and every state file read and write shares one per-file queue.'
-const RAW_READ = 'Read a file through readFile of core/src/file-turn (a file handle through its reading): a rename waits for the reads of its file that are open and holds new ones, so the app never replaces a file it is reading.'
+const RAW_READ = 'Read a file through readFile of core, which is core/src/file-turn (a file handle through its reading): a rename waits for the reads of its file that are open and holds new ones, so the app never replaces a file it is reading.'
 const RAW_FILE_CALLS = { rename: RAW_RENAME, renameSync: RAW_RENAME, readFile: RAW_READ }
 const rawFileCalls = (files, ignores, names) => ({
   files,

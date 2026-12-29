@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { chromiumRoots, profileDirs } from './browser-roots.js'

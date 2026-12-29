@@ -1,4 +1,4 @@
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { writeJsonFile, type SessionTurn } from 'core'
 
 export interface SessionCursor {

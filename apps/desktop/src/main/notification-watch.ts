@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { join } from 'node:path'
 import { appKey, toastApp, toastFrom, type Toast } from 'core'
 import { appPaths } from './app-icons.js'

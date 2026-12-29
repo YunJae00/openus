@@ -1,5 +1,5 @@
 import { withModelCallContext } from './model-call-metrics.js'
-import { readFile } from 'core/src/file-turn'
+import { readFile } from 'core'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { writeJsonFile,
