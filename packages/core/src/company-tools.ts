@@ -298,6 +298,10 @@ type Part = { who: string; self?: string; told?: string; named?: true; renamed?:
 type Then = { who: string; brief: string; after: string; own?: Part }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
 const unnamed = (m: TeamMember): boolean => !m.botId && !m.friend && !m.own
+const ownName = (written: string, active: readonly Bot[], held: readonly string[]): string => {
+  const head = nameFromLabel(written), holder = active.find(bot => bot.name.trim() === head)
+  return (holder ? fold(holder.madeFor?.covers ?? '') === fold(written) : !held.includes(head)) ? head : written
+}
 const isPart = (m: TeamMember, part: Part): boolean => part.at ? m.id === part.at : part.who ? !!m.botId && m.role === part.who : unnamed(m) && m.self === part.self && !!part.covers && fold(m.title ?? '') === fold(part.covers)
 const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part.covers }
 const NO_BOTS = 'none'
@@ -332,8 +336,8 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const asked = rows(args['parts']), crew = await host.members?.() ?? [], team = crew.length ? await loadBots(paths) : [], names = (text: string): boolean => crew.some(name => fold(text).includes(fold(name)))
       const each = !crew.length ? '' : copied(args['allWord']) > 0.5 && !names(said(args['allWord'], 60)) ? said(args['each'], COVERS_CHARS) : names(host.said?.() ?? '') ? '' : sameForOthers(asked, crew, team.find(bot => bot.id === host.self)?.name.trim() ?? '', said(args['each'], COVERS_CHARS), name => { const bot = team.find(bot => fold(bot.name) === fold(name)); return `${bot?.label ?? ''} ${bot?.purpose ?? ''}` })
       const wanted = said(args['newBots'], 60), bots = !host.members && !!wanted && !fold(wanted).startsWith(NO_BOTS)
-      const read = (each ? crew.map(name => ({ who: name, covers: each })) : asked).map(partOf).map(briefed), whom = bots && read.every(part => !part.who) ? oneNamed(wanted, teammates(await loadBots(paths), host.self)) : undefined
-      const parts = read.map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || whom || nameFromLabel(part.covers) } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
+      const read = (each ? crew.map(name => ({ who: name, covers: each })) : asked).map(partOf).map(briefed), roster = bots ? await loadBots(paths) : [], held = bots ? [...(await loadArchivedBots(paths)).map(bot => bot.name.trim()), host.person?.() ?? ''] : [], whom = bots && read.every(part => !part.who) ? oneNamed(wanted, teammates(roster, host.self)) : undefined
+      const parts = read.map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || whom || ownName(part.covers, roster, held) } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
       if ((!parts.length && !then) || parts.length > TEAM_MAX_HIRES) return nothing('parts-count', { min: 1, max: TEAM_MAX_HIRES })
@@ -434,13 +438,13 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   }
   const active = await loadBots(paths), gone = await loadArchivedBots(paths), me = active.find(bot => bot.id === host.self)?.name.trim() ?? ''
   const mates = [...(job?.parts.filter(jobPart) ?? []).map(m => active.find(bot => bot.id === m.botId)), ...parts.filter(part => part.who && !part.note).map(part => active.find(bot => bot.id !== host.self && bot.name.trim() === part.who)).filter(Boolean)]
-  if (mates.length && mates.every(bot => bot?.madeFor)) parts = parts.map(part => part.who || part.self || !part.covers || swap.includes(part) ? part : { ...part, who: nameFromLabel(part.covers) })
+  if (mates.length && mates.every(bot => bot?.madeFor)) parts = parts.map(part => part.who || part.self || !part.covers || swap.includes(part) ? part : { ...part, who: ownName(part.covers, active, [...gone.map(bot => bot.name.trim()), host.person?.() ?? '']) })
   const refusals: { who: string; reason: string }[] = then && [me, UNNAMED].includes(helperless(then.who) || UNNAMED) ? [{ who: then.who, reason: 'the-one-result' }] : []
   if (refusals.length) { if (then?.own) parts = [...parts, then.own]; then = undefined }
   if (parts.some(part => part.who !== me && !part.note)) parts = parts.map(part => part.who === me && !part.note ? { ...part, who: '', self: me, ...(part.told ? { brief: `${part.brief}\n${part.told}` } : {}) } : part)
   if (then && !then.after && !parts.some(part => part.who)) { dropped.push({ who: then.who, reason: 'then-needs-after' }); then = undefined }
   const staff = new Map(teammates(active, host.self).map(bot => [bot.name.trim(), bot]))
-  const settled = new Set(parts.filter(part => part.renamed).map(part => part.who)), known = (who: string): boolean => !who || settled.has(who) || [...active, ...gone].some(bot => bot.name.trim() === who) || who === host.person?.(), shaped = (who: string): string => known(who) ? who : nameFromLabel(who)
+  const settled = new Set(parts.filter(part => part.renamed).map(part => part.who)), known = (who: string): boolean => !who || settled.has(who) || [...active, ...gone].some(bot => bot.name.trim() === who) || who === host.person?.(), shaped = (who: string): string => known(who) ? who : ownName(who, active, [...gone.map(bot => bot.name.trim()), host.person?.() ?? ''])
   parts = parts.map(part => shaped(part.who) === part.who ? part : { ...part, who: shaped(part.who) })
   if (then) then = { ...then, who: shaped(then.who), after: shaped(then.after) }
   const noted = parts.filter(part => part.note && part.who)

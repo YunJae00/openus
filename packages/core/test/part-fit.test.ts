@@ -227,3 +227,29 @@ test('rows of one call that name one teammate are one part for that teammate wit
   expect((await loadBots(d.paths)).map(bot => bot.name).sort()).toEqual(['마당 조사', '바다'])
   expect((await d.assign(next, [{ who: '마당 조사', covers: '비료', brief: '잔디 비료' }])).refused).toEqual([{ who: '마당 조사', part: '비료', reason: 'has-part', owner: '마당 조사' }])
 })
+
+test('a new name or label whose short form is the name of a bot the person already has makes a bot of its own under the whole of it, the label a bot was made for is still that bot\'s, and a removed bot is not brought back by a short form', async () => {
+  const d = await desk(), team = teamTool(d.paths, () => undefined), ids = async (): Promise<string[]> => (await loadBots(d.paths)).map(bot => bot.id)
+  const call = async (id: string, goal: string, parts: Record<string, unknown>[]): Promise<Facts> => {
+    const task = job(id, d.lead, goal), host: AssignHost = { change: async work => work(task, [task]), release: async () => undefined, later: async () => undefined, running: async () => [], ...peerEnds(d.paths, task), said: () => goal, job: () => ({ change: async () => undefined, later: async () => undefined }) }
+    return JSON.parse(await assignTool(d.paths, host, () => undefined).run({ ask: goal, newBots: 'a bot each', parts }, { task: '' }) as string) as Facts
+  }
+  await team.run({ add: [{ name: 'abcdefghijklmnopqrst', role: '뜨개질 담당' }, { name: '화분 분갈이 하는 때 말고 어항 물', role: '화분 담당' }] }, { task: '' })
+  const before = await ids()
+  const named = await call('t1', '새로 두 가지 알아봐줘', [{ who: 'abcdefghijklmnopqrst Beta', covers: '자전거 바퀴 바람 넣는 법', brief: '자전거 바퀴에 바람 넣는 법을 알아봐줘' }, { covers: '화분 분갈이 하는 때 말고 어항 물 가는 주기', brief: '어항 물을 얼마 만에 가는지 알아봐줘' }])
+  expect(named.started.map(one => one.who)).toEqual(['abcdefghijklmnopqrst Beta', '화분 분갈이 하는 때 말고 어항 물 가는 주기'])
+  const after = await loadBots(d.paths)
+  expect(after.filter(bot => !before.includes(bot.id)).map(bot => bot.madeFor?.covers)).toEqual(['자전거 바퀴 바람 넣는 법', '화분 분갈이 하는 때 말고 어항 물 가는 주기'])
+  expect(after.filter(bot => before.includes(bot.id)).every(bot => !bot.madeFor)).toBe(true)
+  const label = '매실청 담그는 법, 설탕 비율과 숙성 기간'
+  expect((await call('t2', '매실청 알아봐줘', [{ covers: label, brief: '매실청 담그는 법을 알아봐줘' }])).started).toEqual([{ who: '매실청 담그는 법', part: label }])
+  const made = (await d.named('매실청 담그는 법'))!, count = (await ids()).length
+  expect((await call('t3', '매실청 더 알아봐줘', [{ covers: label, brief: '매실청 숙성 기간을 더 알아봐줘' }])).started).toEqual([{ who: '매실청 담그는 법', part: label }])
+  expect((await call('t4', '매실청 선물도 알아봐줘', [{ covers: '매실청 담그는 법, 선물용 병 고르기', brief: '선물용 병을 알아봐줘' }])).started).toEqual([{ who: '매실청 담그는 법, 선물용 병 고르기', part: '매실청 담그는 법, 선물용 병 고르기' }])
+  expect((await ids()).length).toBe(count + 1)
+  await team.run({ remove: ['abcdefghijklmnopqrst'] }, { task: '' })
+  const gone = await call('t5', '하나 더 알아봐줘', [{ who: 'abcdefghijklmnopqrst Gamma', covers: '연필 깎는 법', brief: '연필 깎는 법을 알아봐줘' }])
+  expect(gone.started.map(one => one.who)).toEqual(['abcdefghijklmnopqrst Gamma'])
+  expect((await loadBots(d.paths)).some(bot => bot.name === 'abcdefghijklmnopqrst')).toBe(false)
+  expect((await d.named('매실청 담그는 법'))!.id).toBe(made.id)
+})
