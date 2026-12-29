@@ -307,10 +307,9 @@ const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part
 const NO_BOTS = 'none'
 const helperless = (who: string): string => [UNNAMED, NO_BOTS].includes(fold(who)) ? '' : who
 const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
-function oneNamed(text: string, team: readonly Bot[]): string | undefined {
+function namedIn(text: string, team: readonly Bot[]): string[] {
   const held = team.map(bot => bot.name.trim()).filter(name => name && fold(text).includes(fold(name)))
-  const whole = held.filter(name => !held.some(other => other !== name && fold(other).includes(fold(name))))
-  return whole.length === 1 ? whole[0] : undefined
+  return held.filter(name => !held.some(other => other !== name && fold(other).includes(fold(name))))
 }
 const changes = { type: 'array', items: { type: 'object' } } as const
 const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate, or a bot they want: a new name, after its work. Else empty.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Only what the ask lacks.' }, want: { type: 'integer', minimum: 1, description: 'Count asked.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'Make or change a file, or act on a page.' } } } } as const
@@ -336,7 +335,8 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const asked = rows(args['parts']), crew = await host.members?.() ?? [], team = crew.length ? await loadBots(paths) : [], names = (text: string): boolean => crew.some(name => fold(text).includes(fold(name)))
       const each = !crew.length ? '' : copied(args['allWord']) > 0.5 && !names(said(args['allWord'], 60)) ? said(args['each'], COVERS_CHARS) : names(host.said?.() ?? '') ? '' : sameForOthers(asked, crew, team.find(bot => bot.id === host.self)?.name.trim() ?? '', said(args['each'], COVERS_CHARS), name => { const bot = team.find(bot => fold(bot.name) === fold(name)); return `${bot?.label ?? ''} ${bot?.purpose ?? ''}` })
       const wanted = said(args['newBots'], 60), bots = !host.members && !!wanted && !fold(wanted).startsWith(NO_BOTS)
-      const read = (each ? crew.map(name => ({ who: name, covers: each })) : asked).map(partOf).map(briefed), roster = bots ? await loadBots(paths) : [], held = bots ? [...(await loadArchivedBots(paths)).map(bot => bot.name.trim()), host.person?.() ?? ''] : [], whom = bots && read.every(part => !part.who) ? oneNamed(wanted, teammates(roster, host.self)) : undefined
+      const read = (each ? crew.map(name => ({ who: name, covers: each })) : asked).map(partOf).map(briefed), roster = bots ? await loadBots(paths) : [], held = bots ? [...(await loadArchivedBots(paths)).map(bot => bot.name.trim()), host.person?.() ?? ''] : [], mates = bots && read.length && read.every(part => !part.who) ? teammates(roster, host.self) : [], whom = mates.find(bot => fold(bot.name) === fold(wanted))?.name.trim(), inField = whom ? [] : namedIn(wanted, mates)
+      if (inField.length) return nothing('newBots-holds-a-teammate-and-no-row-names-anyone', { teammates: inField, forTheirWork: 'their name as who on that row', forANewBot: 'a new name as who on that row' })
       const parts = read.map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || whom || ownName(part.covers, roster, held) } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined

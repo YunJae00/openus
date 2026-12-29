@@ -192,7 +192,7 @@ test('a bot a part makes is named by the head of the row\'s label, or of the new
   expect((await loadBots(d.paths)).filter(bot => bot.id !== d.lead.id).map(bot => [bot.name, bot.madeFor?.covers])).toEqual(names.map((who, at) => [who, labels[at]]))
 })
 
-test('a call whose rows name nobody and whose whom-field holds the stored name of one teammate is that teammate\'s work: no bot is made; with a named row, two names or no name in the field the nameless rows still make their own bots', async () => {
+test('a teammate\'s name among other words of the whom-field never chooses whom a nameless row goes to: such a call starts nothing, makes no bot and comes back as a fact with the name, and the same rows with a name on each start; a field that is a teammate\'s stored name and nothing else gives that teammate the rows; with a named row or no stored name in the field the nameless rows make their own bots', async () => {
   const d = await desk()
   await d.assign(job('t1', d.lead, '화분 하나 봇 만들어서 살펴줘'), [{ who: '화분 조사', covers: '몬스테라 물 주기', brief: '몬스테라 물 주는 간격' }])
   await d.assign(job('t0', d.lead, '화분 흙도 봇 하나'), [{ who: '화분', covers: '분갈이 흙', brief: '분갈이 흙 종류' }])
@@ -203,14 +203,27 @@ test('a call whose rows name nobody and whose whom-field holds the stored name o
     const host: AssignHost = { change: async work => work(task, [task]), release: async () => undefined, later: async () => undefined, running: async () => [], ...peerEnds(d.paths, task), said: () => task.goal, job: () => ({ change: async () => undefined, later: async () => undefined }) }
     return { task, out: JSON.parse(await assignTool(d.paths, host, () => undefined).run({ ask: task.goal, newBots, parts }, { task: '' }) as string) as Facts }
   }
-  for (const [id, newBots] of [['t2', '기존 화분 조사 봇에게 맡겨줘'], ['t3', '화분 조사에게 넘겨 주세요.'], ['t4', "the earlier '화분 조사' teammate"]] as const) {
-    const { task, out } = await call(id, newBots, [{ covers: '몬스테라 분갈이 때' }, { covers: '몬스테라 비료' }])
-    expect(out.started, newBots).toEqual([{ who: '화분 조사', part: '몬스테라 분갈이 때, 몬스테라 비료' }])
-    expect(out.addedToTeam, newBots).toBeUndefined()
-    expect(task.team!.members.map(m => m.botId), newBots).toEqual([(await d.named('화분 조사'))!.id])
+  const rows = [{ covers: '어항 물갈이 때' }, { covers: '연필 깎는 법' }]
+  for (const [id, newBots, teammates] of [['t2', '기존 화분 조사 봇에게 맡겨줘', ['화분 조사']], ['t3', '화분 조사와 별개로 봇 두 개', ['화분 조사']], ['t4', "two new bots apart from '화분 조사'", ['화분 조사']], ['t5', '화분 조사랑 거름 담당에게', ['화분 조사', '거름 담당']]] as const) {
+    const { task, out } = await call(id, newBots, rows)
+    expect(out.started, newBots).toEqual([])
+    expect(out.refused, newBots).toEqual([{ reason: 'newBots-holds-a-teammate-and-no-row-names-anyone', teammates, forTheirWork: 'their name as who on that row', forANewBot: 'a new name as who on that row' }])
+    expect(task.team, newBots).toBeUndefined()
     expect((await loadBots(d.paths)).map(bot => bot.id).sort(), newBots).toEqual(before)
   }
-  expect((await call('t5', '화분 조사랑 거름 담당에게', [{ covers: '선인장 햇빛' }])).out.addedToTeam).toEqual(['선인장 햇빛'])
+  const apart = await call('ta', '화분 조사와 별개로 봇 두 개', [{ who: '어항 살핌', covers: '어항 물갈이 때' }, { who: '연필 살핌', covers: '연필 깎는 법' }])
+  expect(apart.out.started).toEqual([{ who: '어항 살핌', part: '어항 물갈이 때' }, { who: '연필 살핌', part: '연필 깎는 법' }])
+  expect(apart.out.addedToTeam).toEqual(['어항 살핌', '연필 살핌'])
+  expect(apart.task.team!.members.some(m => m.botId === before.find(id => id === m.botId))).toBe(false)
+  const on = await call('tb', '기존 화분 조사 봇에게 맡겨줘', [{ who: '화분 조사', covers: '몬스테라 분갈이 때' }, { who: '화분 조사', covers: '몬스테라 비료' }])
+  expect(on.out.started).toEqual([{ who: '화분 조사', part: '몬스테라 분갈이 때, 몬스테라 비료' }])
+  expect(on.out.addedToTeam).toBeUndefined()
+  for (const [id, newBots] of [['tc', '화분 조사'], ['td', ' 화분  조사 ']] as const) {
+    const exact = await call(id, newBots, [{ covers: '몬스테라 가지치기' }, { covers: '몬스테라 지지대' }])
+    expect(exact.out.started, newBots).toEqual([{ who: '화분 조사', part: '몬스테라 가지치기, 몬스테라 지지대' }])
+    expect(exact.out.addedToTeam, newBots).toBeUndefined()
+  }
+  expect((await call('te', '화분', [{ covers: '분갈이 흙 섞는 비율' }])).out.started).toEqual([{ who: '화분', part: '분갈이 흙 섞는 비율' }])
   expect((await call('t6', '화분 조사처럼 하나 더', [{ who: '화분 조사', covers: '몬스테라 잎 닦기' }, { covers: '고무나무 물 주기' }])).out.started).toEqual([{ who: '화분 조사', part: '몬스테라 잎 닦기' }, { who: '고무나무 물 주기', part: '고무나무 물 주기' }])
   expect((await call('t7', '봇 하나', [{ covers: '스투키 물 주기' }])).out.addedToTeam).toEqual(['스투키 물 주기'])
   expect((await call('t8', 'none', [{ covers: '산세베리아 물 주기' }])).out.addedToTeam).toBeUndefined()
