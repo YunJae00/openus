@@ -15,6 +15,7 @@ export interface DeskObservation {
   identity?: string
   snapshot: string
   sparseTree?: boolean
+  notes?: string[]
   controls: DeskObservedControl[]
 }
 
@@ -28,6 +29,7 @@ export interface DeskView {
   controls: DeskControl[]
   more: number
   bare: boolean
+  notes?: string[]
 }
 
 export interface DeskTarget { id?: string | null; name?: string | null; role?: string | null }
@@ -61,11 +63,11 @@ export function compactView(observation: DeskObservation, app: string, open: rea
     used += size
     controls.push(shown)
   }
-  return { snapshot: observation.snapshot, app, window, open: others, controls, more: usable.length - controls.length, bare: observation.sparseTree === true || usable.length === 0 }
+  return { snapshot: observation.snapshot, app, window, open: others, controls, more: usable.length - controls.length, bare: observation.sparseTree === true || usable.length === 0, ...observation.notes?.length ? { notes: observation.notes } : {} }
 }
 
 export function viewText(view: DeskView): string {
-  return [...head(view), ...view.controls.map(line), ...view.more ? [`more ${view.more}`] : [], ...view.bare ? ['bare'] : []].join('\n')
+  return [...head(view), ...view.controls.map(line), ...view.more ? [`more ${view.more}`] : [], ...view.bare ? ['bare'] : [], ...view.notes ?? []].join('\n')
 }
 
 export function resolveTarget(view: DeskView, target: DeskTarget): Resolved {

@@ -29,6 +29,7 @@ export interface DeskLoopInputs {
   step(kind: DeskAction['do'], app: string): void
   look?(prompt: string, calls: ToolSessionCall[], signal: AbortSignal): Promise<unknown>
   skills?: DeskSkills
+  prefix?: string
 }
 
 type Cause = 'stop' | 'steer'
@@ -262,7 +263,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       const epoch = run.epoch
       await unheld()
       if (signal.aborted) return finish('stopped')
-      const prompt = deskPlanPrompt({ goal: inputs.goal, recent: steps, facts, view })
+      const prompt = deskPlanPrompt({ goal: inputs.goal, recent: steps, facts, view, ...inputs.prefix ? { prefix: inputs.prefix } : {} })
       const place = `${steps.filter(one => one.do !== 'open').length} ${prompt}`
       tried.push(place)
       const stuck = tried.filter(one => one === place).length > 2

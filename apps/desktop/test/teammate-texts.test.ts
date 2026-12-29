@@ -53,7 +53,7 @@ describe('what a teammate, a handed-over teammate and a helper read: section 2.5
       expect(helper.system.split('\n')).toHaveLength(3)
       expect(reading.prompt).toMatch(/^They write in Korean: [^\n]+\nTask: \S+ calendar, today first: /)
       expect(reading.prompt).toContain('The whole ask:')
-      for (const job of [reading, handed]) expect(job.tools.map(tool => tool.name)).toEqual(['search_memory', 'read_note', 'open_page', 'search_web', 'read_open_page', 'reveal', 'look', 'ask_person', 'search_chats', 'ask_teammate', 'hand_back'])
+      for (const job of [reading, handed]) expect(job.tools.map(tool => tool.name)).toEqual(['search_memory', 'read_note', 'open_page', 'search_web', 'read_open_page', 'look', 'ask_person', 'use_web', 'search_chats', 'ask_teammate', 'hand_back'])
       for (const job of [reading, handed]) expect(job.tools.map(tool => tool.name).filter(name => MEMBER_BLOCKED.test(name))).toEqual([])
       const asks = (job: ToolSessionJob) => (job.tools.find(tool => tool.name === 'ask_teammate')!.argsSchema as { properties: { who: { enum: string[] } } }).properties.who.enum
       expect([asks(reading), asks(handed)]).toEqual([['Openus', 'Doyun', 'Bora'], ['Openus', 'Haneul', 'Doyun']])

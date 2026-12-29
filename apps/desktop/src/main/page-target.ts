@@ -2,7 +2,7 @@ import type { Frame, Locator, Page } from 'playwright-core'
 import type { PressTarget } from 'core'
 import { HAND_MARK, placeOf, readDocument } from './page-reader.js'
 
-export function inspectControl(node: Element): PressTarget & { field: boolean; editable: boolean; multiline: boolean; secret: boolean; posts: boolean; select: boolean } {
+export function inspectControl(node: Element): PressTarget & { field: boolean; editable: boolean; multiline: boolean; secret: boolean; posts: boolean; select: boolean; opens: boolean } {
   const STATE_ROLES = ['tab', 'switch', 'radio', 'checkbox', 'option', 'menuitemradio', 'menuitemcheckbox', 'treeitem']
   const el = node.closest('a,button,input,select,textarea,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="option"],[contenteditable="true"]') ?? node
   const tag = el.tagName.toLowerCase()
@@ -48,6 +48,7 @@ export function inspectControl(node: Element): PressTarget & { field: boolean; e
     secret: tag === 'input' && type === 'password',
     posts: form !== null && (form.getAttribute('method') ?? 'get').toLowerCase() === 'post',
     select: tag === 'select',
+    opens: !submits && (role === 'tab' || el.hasAttribute('aria-haspopup') || el.hasAttribute('aria-expanded') || (tag === 'a' && /^https?:/.test((el as HTMLAnchorElement).href) && (el as HTMLAnchorElement).href.split('#')[0] !== location.href.split('#')[0])),
   }
 }
 

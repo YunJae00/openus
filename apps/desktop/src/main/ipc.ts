@@ -1399,6 +1399,7 @@ export function registerIpc(ctx: VaultContext): Voice {
         return result
       } } : {}) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
       ...(desk ? { apps: { desk: appDesk(), office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), engine, plan: handsPlan(engine, engineCwd(paths)), readable: async () => (await permissionsOff()).every(name => name === 'microphone'), step: line => broadcast({ type: 'bot:step', channel, line }), ...(input.language ? { language: input.language } : {}) } } : {}),
+      ...(permission !== 'plan' ? { pages: { engine, plan: handsPlan(engine, engineCwd(paths)), step: (line: string) => broadcast({ type: 'bot:step', channel, line }), ...(input.language ? { language: input.language } : {}) } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
       friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel', file: async name => { const path = [...attachments.paths, ...earlierOutputs.map(output => output.path)].find(one => basename(one) === name), text = path ? await fileText(path) : undefined; return path && text !== undefined ? { text, attached: attachments.paths.includes(path) } : undefined } },
       plan: permission === 'plan',

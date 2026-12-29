@@ -30,7 +30,7 @@ export function pageEachTool(courier: WebCourier): (Omit<DeclaredTool, 'run'> & 
   const readOpen = courier.readOpen
   if (!readOpen || !courier.press || !courier.typeText || !courier.choose || !courier.pressKey) return null
   return {
-    name: 'page_each', effect: 'act', acts: false,
+    name: 'page_each', effect: 'act', acts: false, buildOnly: true,
     description: 'Repeat the same moves on the open page for each value in a list of up to 60, with {value} standing for the value, and read the page after each. Returns each value\'s reading.',
     argsSchema: {
       type: 'object', required: ['values', 'steps'], properties: {

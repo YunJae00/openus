@@ -1,3 +1,4 @@
+import type { PageHandle } from 'core'
 import type { Frame, Page } from 'playwright-core'
 import { readClickListeners } from './page-listeners.js'
 import { takesRoom } from './page-frame-room.js'
@@ -166,7 +167,7 @@ export function readDocument(mark?: number | 'words'): FrameReading {
       node.getAttribute('placeholder'),
       node.tagName === 'INPUT' && /^(button|submit|reset)$/i.test(node.getAttribute('type') ?? '') ? node.getAttribute('value') : null,
       node.id ? clean(document.querySelector(`label[for="${CSS.escape(node.id)}"]`)?.textContent) : null,
-      clean(node.closest('label')?.textContent),
+      clean(Array.from(node.closest('label')?.childNodes ?? []).filter((child) => child !== node && !child.contains(node)).map((child) => child.textContent).join(' ')),
       node.getAttribute('name'),
       node.getAttribute('data-tooltip') ?? node.getAttribute('data-title') ?? node.getAttribute('data-original-title'),
     ]
@@ -246,6 +247,29 @@ export function readDocument(mark?: number | 'words'): FrameReading {
     faults.push(line)
   }
 
+  const CELLS_CAP = 400
+  const gridOf = new Map<Element, boolean>()
+  const listens = (el: Element): boolean => scope.__engramClickListeners?.has(el) === true || typeof (el as HTMLElement).onclick === 'function' || pointerOf.get(el) === true
+  const cellRow = (el: Element): Element | null => {
+    if (!el.matches('td, [role="gridcell"]')) return null
+    const row = el.closest('tr, [role="row"]'), grid = el.closest('table, [role="grid"], [role="treegrid"]')
+    if (!row || !grid) return null
+    let pressed = gridOf.get(grid)
+    if (pressed === undefined) {
+      pressed = grid.matches('[role="grid"], [role="treegrid"]') || listens(grid) || Array.from(grid.querySelectorAll('tbody, tr, [role="row"]')).slice(0, 60).some(listens)
+      gridOf.set(grid, pressed)
+    }
+    return pressed || listens(el) ? row : null
+  }
+  const cellName = (el: Element, row: Element): string => {
+    const cells = Array.from(row.querySelectorAll(':scope > td, :scope > th, :scope > [role="gridcell"], :scope > [role="rowheader"]')), at = cells.indexOf(el)
+    const grid = el.closest('table, [role="grid"], [role="treegrid"]')
+    const heads = Array.from(grid?.querySelectorAll('thead th, [role="columnheader"]') ?? [])
+    const head = clean(heads[at]?.textContent).slice(0, 40) || `column ${at + 1}`
+    const key = cells.map(cell => cell === el ? '' : clean((cell as HTMLElement).innerText)).find(Boolean)?.slice(0, 40) ?? ''
+    return `${key || `row ${Array.from(row.parentElement?.children ?? []).indexOf(row) + 1}`} / ${head}`
+  }
+  let cellCount = 0
   const controls: FrameReading['controls'] = []
   const values: string[] = []
   let valueLength = 0
@@ -253,7 +277,10 @@ export function readDocument(mark?: number | 'words'): FrameReading {
   for (const el of all) {
     if (foldedOf.get(el) || !shown(el)) continue
     const declared = el.matches(INTERACTIVE)
-    if (!declared && !pressable(el, el.getBoundingClientRect())) continue
+    const own = declared || pressable(el, el.getBoundingClientRect())
+    const cellIn = own || cellCount >= CELLS_CAP ? null : cellRow(el)
+    if (!own && !cellIn) continue
+    if (cellIn) cellCount++
     const tag = el.tagName.toLowerCase()
     const type = (el.getAttribute('type') ?? '').toLowerCase()
     if (tag === 'input' && type === 'hidden') continue
@@ -271,8 +298,8 @@ export function readDocument(mark?: number | 'words'): FrameReading {
       if (groups.length >= 3) break
     }
     const rowName = [...groups, ...(row ? [clean((row as HTMLElement).innerText).slice(0, 180)] : [])].join(' > ')
-    const controlName = nameOf(el)
-    const kind = !declared
+    const controlName = cellIn ? cellName(el, cellIn) : nameOf(el)
+    const kind = cellIn ? 'cell' : !declared
       ? 'clickable'
       : (el.getAttribute('role') ?? (tag === 'input' ? `input:${type || 'text'}` : tag === 'a' ? 'link' : tag))
     const expanded = el.getAttribute('aria-expanded')
@@ -281,17 +308,19 @@ export function readDocument(mark?: number | 'words'): FrameReading {
       expanded === 'true' ? 'open' : expanded === 'false' ? 'closed' : '',
       el.getAttribute('aria-selected') === 'true' || (tag === 'input' && (type === 'checkbox' || type === 'radio') && input.checked) ? 'selected' : '',
       (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true' ? 'disabled' : '',
+      openDialog && !openDialog.contains(el) ? 'covered' : '',
     ]
       .filter(Boolean)
       .join(', ')
     if (!refs.ids.has(el)) refs.ids.set(el, ++refs.next)
-    const index = controls.push({ kind, name: controlName, state, ref: `${refs.epoch}:${refs.ids.get(el)}`, ...(rowName && rowName !== controlName ? { context: rowName } : {}) })
-    if (valueLength < 64_000 && (tag === 'textarea' || tag === 'select' || (tag === 'input' && !/^(button|submit|reset|image|file|checkbox|radio)$/.test(type)) || el.getAttribute('contenteditable') === 'true')) {
-      const secret = type === 'password' || /(?:password|one-time-code|cc-)/i.test(el.getAttribute('autocomplete') ?? '')
-        || /password|passwd|secret|token|api.?key|otp/i.test(`${el.id} ${el.getAttribute('name') ?? ''}`)
-      const value = secret ? '[protected]' : tag === 'select'
-        ? Array.from((el as HTMLSelectElement).selectedOptions).map((option) => option.text).join(', ')
-        : 'value' in el ? String((el as HTMLInputElement).value) : (el as HTMLElement).innerText
+    const field = tag === 'textarea' || tag === 'select' || (tag === 'input' && !/^(button|submit|reset|image|file|checkbox|radio)$/.test(type)) || el.getAttribute('contenteditable') === 'true'
+    const secret = field && (type === 'password' || /(?:password|one-time-code|cc-)/i.test(el.getAttribute('autocomplete') ?? '')
+      || /password|passwd|secret|token|api.?key|otp/i.test(`${el.id} ${el.getAttribute('name') ?? ''}`))
+    const value = !field ? '' : secret ? '[protected]' : tag === 'select'
+      ? Array.from((el as HTMLSelectElement).selectedOptions).map((option) => option.text).join(', ')
+      : 'value' in el ? String((el as HTMLInputElement).value) : (el as HTMLElement).innerText
+    const index = controls.push({ kind, name: controlName, state, ref: `${refs.epoch}:${refs.ids.get(el)}`, ...(rowName && rowName !== controlName ? { context: rowName } : {}), ...(field ? { value: value.slice(0, 80) } : {}), ...(secret ? { secret: true as const } : {}) })
+    if (field && valueLength < 64_000) {
       values.push(`${nameOf(el) || kind}: ${value ? JSON.stringify(value.slice(0, 6000)) : '[current field empty; saved record value not established]'}${value.length > 6000 ? ' [value truncated]' : ''}`)
       valueLength += values[values.length - 1]!.length
     }
@@ -386,6 +415,9 @@ async function readCurrent(page: Page, signal: AbortSignal | undefined, words: b
   placed.set(page, map)
   return whole
 }
+
+export const handlesOf = (reading: Pick<PageReading, 'controls'>): PageHandle[] =>
+  reading.controls.map((one, at) => ({ n: at + 1, kind: one.kind, name: one.name, state: one.state, ...(one.value === undefined ? {} : { value: one.value }), ...(one.secret ? { secret: true as const } : {}) }))
 
 export function placeOf(page: Page, index: number): ControlPlace | null {
   return placed.get(page)?.get(index) ?? null

@@ -998,11 +998,11 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/bot-navigation-tools.ts": {
-      "prose": 2375,
+      "prose": 2402,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-page-tools.ts": {
-      "prose": 2322,
+      "prose": 2311,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-tools.ts": {
@@ -1030,7 +1030,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desk-plan.ts": {
-      "prose": 1634,
+      "prose": 3187,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desktop-quiet-tools.ts": {
@@ -1110,7 +1110,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/page-report.ts": {
-      "prose": 475,
+      "prose": 450,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/preferences-tools.ts": {

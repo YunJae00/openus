@@ -134,6 +134,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
     return fullMenu({
       paths, channel, log: () => undefined,
       courier: { ...appCourier({ askBeforePress: async () => 'approve', lane: channel, onLook: () => undefined, onAside: () => undefined }), fetchPage: offline },
+      pages: { engine, step: () => undefined },
       web: { batchReads: true, skillNotes: () => [], runProcedure: async () => '', guided: false },
       retrieve: async () => [],
       office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), assertActive: () => undefined },

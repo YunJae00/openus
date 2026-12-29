@@ -440,7 +440,7 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
 describe('desk and page families, built from their real builders', () => {
   const stub = new Proxy({}, { get: (_t, key) => key === 'then' ? undefined : async () => '' }) as never
   const families = { desk: [...desktopTools(stub), ...quietDesktopTools(stub), ...officeTools(stub)], page: pageTools({}, stub) }
-  const FAMILY = { desk: { tools: 24, chars: 3849 }, page: { tools: 11, chars: 2726 } }
+  const FAMILY = { desk: { tools: 24, chars: 3849 }, page: { tools: 11, chars: 2715 } }
   const all = [...families.desk, ...families.page]
   const OTHERS = { list_windows: 108, excel_workbooks: 90, outlook_read: 100, choose: 157, hover: 130, press_key: 133, look: 143 }
 

@@ -4,7 +4,7 @@ import { standingApprovalsTool } from './approval-tools.js'
 import { workOnLane } from './agent-browser.js'
 import { availableMemory } from './available-memory.js'
 import { deskRunEnded } from './desk-ends.js'
-import { useAppTool, vendorPlan, type DeskPlanner } from './desk-loop-tool.js'
+import { useAppTool, useWebTool, vendorPlan, type DeskPlanner } from './desk-loop-tool.js'
 import { desktopAgentTools, type DeskPort } from './desktop-agent.js'
 import { desktopOptIn, type Consent } from './desktop-opt-in.js'
 import { botFileTools, type FileHost, type ReadConsent } from './file-work.js'
@@ -63,12 +63,13 @@ export interface MenuInputs extends ToolKitInputs {
   evidence?: AgentTool[]
   attachments?: AgentTool[]
   apps?: { desk: DeskPort; office: OfficePort; ask: NonNullable<Consent['ask']>; engine: Engine; plan?: DeskPlanner; readable?(): Promise<boolean>; step(line: string): void; language?: string }
+  pages?: { engine: Engine; plan?: DeskPlanner; step(line: string): void; language?: string }
   connectors?: { client: ConnectorClient; allowed(address: string): string | undefined; named(): string }
   friends?: { desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<{ text: string; attached: boolean } | undefined> }
   plan?: boolean
 }
 
-const PLAN_BLOCKED = /^(team$|use_app$|delete_file$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_)/
+const PLAN_BLOCKED = /^(team$|use_app$|delete_file$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_|use_web$)/
 
 export function roleMenu(tools: AgentTool[], role: 'lead' | 'teammate', lookup = false): AgentTool[] {
   const chat = tools.filter(tool => tool.acts === false && !tool.buildOnly)
@@ -88,7 +89,8 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
   const kit = toolKit(inputs)
   const bot = channel.startsWith('bot-')
   const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], { ask: apps.ask }, apps.desk).map(tool => tool.name === 'permission_state' ? { ...tool, acts: false, effect: 'read' as const } : tool) : []
-  return addsWithWork([...kit.web, ...inputs.evidence ?? [], ...inputs.attachments ?? [],
+  const pages = inputs.pages && inputs.courier?.readOpen ? [useWebTool({ channel, courier: inputs.courier, plan: inputs.pages.plan ?? vendorPlan(inputs.pages.engine, engineCwd(paths)), ...inputs.web?.signIn ? { signIn: inputs.web.signIn } : {}, said: signal => personSpoke(channel, signal), sound: signal => personSounded(channel, signal), step: inputs.pages.step, skills: deskSkills(paths), ...inputs.pages.language ? { language: inputs.pages.language } : {} })] : []
+  return addsWithWork([...kit.web, ...pages, ...inputs.evidence ?? [], ...inputs.attachments ?? [],
     ...kit.team, ...team ? team.runner.tools(channel, team.kit, team.changed) : [],
     deskActivityTool(host.activity),
     notificationsTool(host.notifications),

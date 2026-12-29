@@ -2,6 +2,7 @@ import { heldForPerson, markNewControls, typedFor, type PageMove, type WebCourie
 import { armIdleClose, agentAbortable as withAbort, DEFAULT_LANE, ensureAgentPage, laneLastUrl, lanePage, NAV_TIMEOUT_MS, readOnLane, readPage } from './agent-browser.js'
 import { routineDriver } from './routine-driver.js'
 import { chooseOption, hoverOn, pressKey, pressOn, pressPoint, scrollPage, typeText, type Ask } from './page-actions.js'
+import { pageData } from './page-data.js'
 import { revealText } from './page-reveal.js'
 import { maskSecrets } from './page-mask.js'
 import { readWhenReady } from './page-ready.js'
@@ -191,6 +192,11 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       await masked?.uncover().catch(() => undefined)
       if (shot) deps.onLook?.(page.url(), masked?.covered ?? 0)
       return shot ? { data: shot.toString('base64'), mimeType: 'image/jpeg' } : null
+    },
+    async data(find, signal) {
+      const page = await withAbort(ensurePage(), signal)
+      armIdleClose()
+      return withAbort(pageData(page, find), signal)
     },
     followRedirect(url, signal) {
       return deps.network.follow(url, signal)

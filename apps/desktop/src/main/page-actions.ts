@@ -1,6 +1,7 @@
 import type { Locator, Page } from 'playwright-core'
 import { pressCommits, pressKeeps, type PageMove, type PressTarget, type Reader } from 'core'
 import { NAV_TIMEOUT_MS } from './agent-browser.js'
+import { pageSettled } from './page-data.js'
 import { readFrames } from './page-reader.js'
 import { scrollDirection } from './page-scroll.js'
 import { handOn, inspectControl, unmark } from './page-target.js'
@@ -14,12 +15,27 @@ function actionError(error: unknown): string {
 
 export const FIND_TIMEOUT_MS = 3_000
 const SETTLE_LOAD_MS = 900
-const SETTLE_MS = 300
+const CLICK_SPOTS = [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.1, 0.5], [0.9, 0.5], [0.5, 0.2], [0.5, 0.8], [0.25, 0.2], [0.75, 0.8]] as const
 const KEYS = new Set(['Enter', 'Escape', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', 'Space'])
 
 export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('domcontentloaded', { timeout: SETTLE_LOAD_MS }).catch(() => undefined)
-  await page.waitForTimeout(SETTLE_MS)
+  await pageSettled(page)
+}
+
+function ownSpot(el: Element, spots: readonly (readonly [number, number])[]): { x: number; y: number } | null {
+  const scope = globalThis as typeof globalThis & { __engramClickListeners?: WeakSet<Element> }
+  const box = el.getBoundingClientRect()
+  const inner = (hit: Element): boolean => {
+    for (let up: Element | null = hit; up && up !== el; up = up.parentElement)
+      if (up.matches('a[href], button, input, select, textarea, summary, [role="button"], [role="link"], [role="menuitem"], [role="checkbox"], [role="switch"], [onclick]') || scope.__engramClickListeners?.has(up) || typeof (up as HTMLElement).onclick === 'function') return true
+    return false
+  }
+  for (const [x, y] of spots) {
+    const hit = (el.getRootNode() as Document | ShadowRoot).elementFromPoint(box.left + box.width * x, box.top + box.height * y)
+    if (hit && (hit === el || el.contains(hit)) && !inner(hit)) return { x: box.width * x, y: box.height * y }
+  }
+  return null
 }
 
 async function inspected(hand: Locator): Promise<ReturnType<typeof inspectControl> | null> {
@@ -33,7 +49,7 @@ async function inspected(hand: Locator): Promise<ReturnType<typeof inspectContro
 export type Ask = ((what: { words: string; url: string; scope?: string }) => Promise<'approve' | 'always' | 'cancel' | 'later'>) & { reading?: () => boolean }
 export type Held = () => boolean
 const left = (words: string): PageMove => ({ ok: false, refused: words.slice(0, 80), left: true })
-const commitsFor = (control: PressTarget, ask?: Ask) => pressCommits(control) || (ask?.reading?.() === true && pressKeeps(control.words))
+const commitsFor = (control: PressTarget & { opens?: boolean }, ask?: Ask) => pressCommits(control) || (ask?.reading?.() === true && !control.opens && pressKeeps(control.words))
 
 async function allowed(page: Page, words: string, ask?: Ask): Promise<'yes' | 'no' | 'theirs' | 'later'> {
   if (!ask) return 'no'
@@ -126,10 +142,12 @@ export async function pressOn(page: Page, target: string, signal?: AbortSignal, 
     }
     const before = await signature(page)
     await hand.scrollIntoViewIfNeeded({ timeout: FIND_TIMEOUT_MS })
+    if (commits && JSON.stringify(await inspected(hand)) !== JSON.stringify(control)) return { ok: false, error: 'The approved control changed. Read the page and ask again.' }
     await showHand(page, hand, 'press')
     signal?.throwIfAborted()
+    const position = await hand.evaluate(ownSpot, CLICK_SPOTS, { timeout: FIND_TIMEOUT_MS }).catch(() => null)
     committed = commits
-    await hand.click({ timeout: NAV_TIMEOUT_MS })
+    await hand.click({ timeout: NAV_TIMEOUT_MS, ...(position ? { position } : {}) })
     await settle(page)
     return { ok: true, changed: (await signature(page)) !== before, ...(commits ? { committed: true } : {}) }
   } catch (err) {
@@ -186,7 +204,7 @@ export async function chooseOption(page: Page, target: string, option: string, s
     }
     if (commitsFor(control, ask)) return held?.() ? left(control.words) : { ok: false, refused: control.words.slice(0, 80) }
     await hand.click({ timeout: NAV_TIMEOUT_MS })
-    await page.waitForTimeout(SETTLE_MS)
+    await pageSettled(page)
   } catch (err) {
     return { ok: false, error: actionError(err) }
   } finally {
@@ -284,7 +302,7 @@ export async function hoverOn(page: Page, target: string, signal?: AbortSignal):
   try {
     await showHand(page, aim.hand, 'move')
     await aim.hand.hover({ timeout: FIND_TIMEOUT_MS })
-    await page.waitForTimeout(SETTLE_MS * 2)
+    await pageSettled(page)
     return { ok: true }
   } catch (err) {
     return { ok: false, error: actionError(err) }

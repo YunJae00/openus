@@ -112,7 +112,7 @@
       167
     ],
     "page_steps": [
-      1170
+      1159
     ],
     "page_each": [
       173
@@ -333,6 +333,10 @@
       68,
       16
     ],
+    "use_web": [
+      83,
+      16
+    ],
     "delete_file": [
       100
     ]
@@ -342,7 +346,7 @@
     "press": "Press a link, tab or button on the open page, by its words or its number in the control list. Anything that would submit, save, send or buy asks the person first. Returns the page after the press.",
     "type_text": "Type into a text field on the open page, by its words or number; enter presses Enter after it and is refused in posting forms. Never a password. Returns the page after it.",
     "scroll": "Scroll the open page or its open dialog: down, up, left, right, top, bottom, or to given words or a control number. Returns what is then in view.",
-    "page_steps": "make moves on the open page - one move, or several known moves in order in one call: press a link, tab, date or button; type into a field (\"enter\": true presses Enter after it, for a search box - refused in posting forms; websites may autosave typed text); choose an entry in a list; rest the pointer on a menu that opens on hover; press a key (Escape, ArrowDown, Tab, PageDown); scroll the page or its dialog (\"down\", \"up\", \"bottom\", \"top\", or to words or #12). Controls are named by their words or their number from the latest page report. At anything that would submit, save, send or buy, the app asks the person first. The page is read once at the end, so a move that needs what an earlier one reveals (a list that only opens after a press) goes in a new call. Stops at the first move that fails, changes nothing or waits for approval - args: {\"steps\": [{\"do\": \"press\", \"target\": \"Time Report\"}, {\"do\": \"choose\", \"target\": \"Project\", \"option\": \"ChatX\"}, {\"do\": \"type\", \"target\": \"#12\", \"text\": \"4\"}, {\"do\": \"hover\", \"target\": \"Menu\"}, {\"do\": \"scroll\", \"to\": \"down\"}, {\"do\": \"type\", \"target\": \"Search\", \"text\": \"invoice\", \"enter\": true}, {\"do\": \"key\", \"key\": \"Tab\"}]}"
+    "page_steps": "make moves on the open page - one move, or several known moves in order in one call: press a link, tab, date or button; type into a field (\"enter\": true presses Enter after it, for a search box - refused in posting forms; websites may autosave typed text); choose an entry in a list; rest the pointer on a menu that opens on hover; press a key (Escape, ArrowDown, Tab, PageDown); scroll the page or its dialog (\"down\", \"up\", \"bottom\", \"top\", or to words or #12). Controls are named by their words or their number from the latest page report. At anything that would submit, save, send or buy, the app asks the person first. The page is read once at the end, so a move that needs what an earlier one reveals (a list that only opens after a press) goes in a new call. Stops at the first move that fails, changes nothing or waits for approval - args: {\"steps\": [{\"do\": \"press\", \"target\": \"Next\"}, {\"do\": \"choose\", \"target\": \"Year\", \"option\": \"2025\"}, {\"do\": \"type\", \"target\": \"#12\", \"text\": \"4\"}, {\"do\": \"hover\", \"target\": \"Menu\"}, {\"do\": \"scroll\", \"to\": \"down\"}, {\"do\": \"type\", \"target\": \"Search\", \"text\": \"invoice\", \"enter\": true}, {\"do\": \"key\", \"key\": \"Tab\"}]}"
   },
   "final": {
     "open_app": "Open an app by its name or ID. Returns the opened app and how it is shown, or the matching names when several or none match.",

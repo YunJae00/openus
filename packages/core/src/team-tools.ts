@@ -20,11 +20,11 @@ const NO_WORK = 'none handed over yet; a teammate works only on a part handed to
 const ROLE_WORDS = 4
 const LONG_ROLE = `A role is what they do in general, in at most ${ROLE_WORDS} words; a job is handed over as a part.`
 const longRole = (role: string): boolean => role.split(' ').length > ROLE_WORDS
-const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'press_point', 'page_steps', 'page_each'])
+const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'use_web'])
 
 export const ENDS_WORDS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD, 'ask_teammate'])
 export const HAND_OFFS: ReadonlySet<string> = new Set([...ENDS_WORDS, 'ask_peer'])
-export const SAYS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD, 'ask_teammate', 'ask_peer', 'use_app'])
+export const SAYS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD, 'ask_teammate', 'ask_peer', 'use_app', 'use_web'])
 const SAY_CHARS = 400
 export function saidFirst(tool: string, written: string): string | undefined {
   if (tool === 'team') return /"now"\s*:\s*"[^"\s]/.test(written) ? '' : undefined

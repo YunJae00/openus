@@ -122,7 +122,7 @@ function frontOf(page: ReadablePage): string[] {
   const lines: string[] = []
   if (page.dialog)
     lines.push(
-      `A dialog-like region is visible. It may be a page panel or a real modal; inspect its contents and act only within the user request. Do not dismiss it merely because it is labelled a dialog:\n${page.dialog.slice(0, 1_200)}`,
+      `A notice or dialog is in front of the page. Controls marked covered are behind it and cannot be reached until it is answered or closed with one of its own controls:\n${page.dialog.slice(0, 1_200)}`,
     )
   if (page.faults?.length) {
     const said = page.faults.map((one) => `- ${one}`).join('\n')

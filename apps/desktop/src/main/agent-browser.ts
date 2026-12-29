@@ -10,13 +10,14 @@ import { flog } from './flog.js'
 import { watchStalledScripts } from './stalled-scripts.js'
 import { markAgentProfile } from './agent-profile.js'
 import { reserveRoom } from './memory-plan.js'
-import { observationOf, readFrames } from './page-reader.js'
+import { handlesOf, observationOf, readFrames } from './page-reader.js'
 import { createWindowPage } from './browser-window-page.js'
 import { laneReads } from './lane-reads.js'
 import { BrowserLanes } from './browser-lanes.js'
 import { closeNativeBrowser, createNativePage, isNativeContext, isNativePage, nativeBrowserBuilt, nativeBrowserEnabled, nativeBrowserPid, nativeOpener, openNativeBrowser } from './native-browser.js'
 import { resizePreview } from './page-preview.js'
 import { takeDownloads, watchDownloads } from './page-downloads.js'
+import { notesOf, watchPage } from './page-data.js'
 
 export const NAV_TIMEOUT_MS = 15_000
 const PAGE_TEXT_CAP = 64_000
@@ -290,7 +291,7 @@ async function relievePressure(): Promise<void> {
   if (!lanes.size && !working.size && !assigningPages.size) await closeAgentBrowser({ force: true })
 }
 
-const pageWatchers = new Set<(page: Page, lane: string | null) => void>([watchDownloads(laneOf, () => hostOf().downloads)])
+const pageWatchers = new Set<(page: Page, lane: string | null) => void>([watchDownloads(laneOf, () => hostOf().downloads), page => watchPage(page)])
 
 export function watchAgentPages(watcher: (page: Page, lane: string | null) => void): () => void {
   pageWatchers.add(watcher)
@@ -502,6 +503,8 @@ export async function readPage(page: Page, signal?: AbortSignal, words = false):
     text: text.slice(0, PAGE_TEXT_CAP) + (text.length > PAGE_TEXT_CAP ? '\n[Page extract truncated; absence from this extract does not establish absence from the page.]' : ''),
     links: reading?.links ?? [],
     controls: reading?.lines ?? [],
+    ...(words || !reading ? {} : { handles: handlesOf(reading) }),
+    ...notesOf(page),
     ...(reading?.hidden ? { hidden: reading.hidden } : {}),
     ...(reading?.dialog ? { dialog: reading.dialog } : {}),
     ...(reading?.faults?.length ? { faults: reading.faults } : {}),

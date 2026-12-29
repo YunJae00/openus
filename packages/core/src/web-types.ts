@@ -7,6 +7,8 @@ export interface WebPage {
   text: string
   links?: { text: string; url: string }[]
   controls?: string[]
+  handles?: PageHandle[]
+  notes?: string[]
   hidden?: string
   dialog?: string
   faults?: string[]
@@ -14,6 +16,8 @@ export interface WebPage {
   wall?: 'login' | 'captcha'
   status?: number
 }
+
+export interface PageHandle { n: number; kind: string; name: string; state: string; value?: string; secret?: true }
 
 export interface PageMove {
   ok: boolean
@@ -42,4 +46,5 @@ export interface WebCourier {
   pressPoint?(x: number, y: number, signal?: AbortSignal): Promise<PageMove>
   reveal?(word: string, signal?: AbortSignal): Promise<PageMove>
   look?(signal?: AbortSignal): Promise<{ data: string; mimeType: string } | null>
+  data?(find: string, signal?: AbortSignal): Promise<string>
 }

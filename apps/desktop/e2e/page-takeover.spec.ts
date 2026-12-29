@@ -1,5 +1,6 @@
 import { expect, test, type ElectronApplication } from '@playwright/test'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { NO_ERROR, peerWorld, visibleRows } from './peer-world.js'
@@ -24,9 +25,11 @@ test('a page the person takes over stays theirs past any still pause, and the bo
   const url = `http://127.0.0.1:${address.port}/`
   try {
     const world = await peerWorld('e2e-page-takeover', ['하늘'], {
-      하늘: [[{ say: '예약 폼 열게요.' }, { tool: 'open_page', args: { url } }, { wait: 10_000 }, { tool: 'page_steps', args: { steps: [{ do: 'type', target: 'Name', text: 'Haneul', reader: 'app' }] } }, { say: '이름 넣었어요.' }]],
+      하늘: [[{ say: '예약 폼 열게요.' }, { tool: 'open_page', args: { url } }, { wait: 10_000 }, { tool: 'use_web', args: { goal: 'Put Haneul in the Name field of the booking form' } }, { say: '이름 넣었어요.' }]],
     })
     const haneul = world.bots['하늘']!
+    await rm(join(world.mock, 'default.md'))
+    await writeFile(join(world.mock, 'default.json'), JSON.stringify({ say: null, vision: false, done: false, actions: [{ do: 'set', id: null, name: 'Name', role: null, text: 'Haneul', reader: 'app', key: null, app: null }] }))
     app = await world.launch(undefined, { ENGRAM_BROWSER_EXTERNAL: '1' })
     const pane = await roomWindow(app, haneul.id, 60_000)
     await windowSize(app, pane, 1400, 900)

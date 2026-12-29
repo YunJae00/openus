@@ -24,7 +24,7 @@ const READS = [
   'outlook_read', 'page_each', 'page_steps', 'permission_state', 'ppt_read', 'preferences', 'press', 'press_key', 'press_point', 'propose_edit',
   'propose_note', 'read_attachment', 'read_desktop', 'read_live_document', 'read_note', 'read_open_page', 'reveal', 'room', 'run_procedure', 'schedule',
   'scroll', 'search_chats', 'search_memory', 'search_web', 'standing_approvals', 'steer', 'stop', 'team', 'teammate_settings',
-  'type_text', 'upload_file', 'use_app', 'use_connector', 'verify', 'wait_for', 'word_read', 'work_calculate',
+  'type_text', 'upload_file', 'use_app', 'use_connector', 'use_web', 'verify', 'wait_for', 'word_read', 'work_calculate',
 ]
 const BUILD_CLASSES: Record<string, string[]> = {
   'document or file': ['capture_evidence', 'compose_live_document', 'edit_live_document', 'excel_write', 'file_create_copy', 'file_create_workbook', 'file_edit_package', 'ppt_build', 'ppt_edit', 'render_file', 'word_edit', 'word_write'],
@@ -34,6 +34,7 @@ const BUILD_CLASSES: Record<string, string[]> = {
 const APP_ACTS = ['app_press', 'app_set', 'desktop_action', 'desktop_sequence', 'open_app', 'system_volume']
 const ACTS = [...Object.values(BUILD_CLASSES).flat(), ...APP_ACTS]
 const OFFICE_READS = ['excel_read', 'excel_workbooks', 'outlook_calendar', 'outlook_mail', 'outlook_read', 'ppt_read', 'read_live_document', 'word_read']
+const PAGE_MOVES = ['choose', 'hover', 'page_each', 'page_steps', 'press', 'press_key', 'press_point', 'type_text']
 const OFFICE = 'use Office'
 const READ_SHAPED = /_(read|mail|calendar|list)$|^app_text$|^list_|^read_/
 
@@ -44,8 +45,8 @@ it('every tool says whether it acts on the computer, the chat menu is exactly th
     const full = await app.toolSet({ channel: app.channel, native: undefined, attachments: { ...noAttachments, tools: [{ name: 'read_attachment', acts: false, description: '', argsSchema: {}, run: async () => '' }] }, primary: true })
     expect(full.filter(tool => typeof tool.acts !== 'boolean').map(tool => tool.name), engineId).toEqual([])
     expect(Object.fromEntries(full.map(tool => [tool.name, tool.acts])), engineId).toEqual(Object.fromEntries([...READS.map(name => [name, false]), ...ACTS.map(name => [name, true])]))
-    expect(names(chatMenu(full)), engineId).toEqual(READS.filter(name => !OFFICE_READS.includes(name)).sort())
-    expect(names(full.filter(tool => tool.buildOnly)), engineId).toEqual(expect.arrayContaining(OFFICE_READS))
+    expect(names(chatMenu(full)), engineId).toEqual(READS.filter(name => !OFFICE_READS.includes(name) && !PAGE_MOVES.includes(name)).sort())
+    expect(names(full.filter(tool => tool.buildOnly)), engineId).toEqual(expect.arrayContaining([...OFFICE_READS, ...PAGE_MOVES]))
     expect(full.find(tool => tool.name === 'capture_evidence')?.acts, engineId).toBe(true)
   }
 }, 60_000)

@@ -1,6 +1,6 @@
 import type { AgentTool, AgentToolContext } from './agent-loop.js'
 import type { BotToolDeps } from './bot-tools.js'
-import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, inPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
+import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, inPeriod, newsTemplate, otherSearchTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 import { namedTarget, resolveResultLinks } from './search-links.js'
 import { findOf, linkReport, linksOf, notThere, pageReport, partOf, passagesFor, readingReport, str } from './page-report.js'
 import { pageTools, pastWall, readPastWall, WALL_UNREAD } from './bot-page-tools.js'
@@ -158,14 +158,22 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
           const wide = async (): Promise<typeof page | null> => wideUrl && wideUrl !== url ? courier.fetchPage(wideUrl, context.signal, true).catch((err: unknown) => { if (context.signal?.aborted) throw err; return null }) : null
           const count = askedCount(asked), together = !!period && count !== undefined
           let more: typeof page | null | undefined
-          try { page = await courier.fetchPage(url, context.signal, true); if (together && !page.wall) more = await wide() } catch (err) {
-            if (context.signal?.aborted) throw err
-            return `the search for "${query}" did not run: the results page could not be loaded (${err instanceof Error ? err.message.slice(0, 200) : String(err)}). Nothing was searched, so this says nothing about what exists — search again once, or open a site that would hold it with open_page`
+          const elsewhere = otherSearchTemplate(template), spare = elsewhere ? searchUrlFor(news ? newsTemplate(elsewhere, period) : elsewhere, query) : null
+          let opened: { page: typeof page; url: string } | undefined, failure: unknown
+          for (const address of [url, url, ...spare ? [spare] : []]) {
+            try { opened = { page: await courier.fetchPage(address, context.signal, true), url: address }; break } catch (err) {
+              if (context.signal?.aborted) throw err
+              failure = err
+            }
           }
-          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal, true), context)
+          if (!opened) return `the search for "${query}" did not run: the results page could not be loaded, also on a second try and on another search page (${failure instanceof Error ? failure.message.slice(0, 200) : String(failure)}). Nothing was searched, so this says nothing about what exists — open a site that would hold it with open_page`
+          page = opened.page
+          const from = opened.url
+          if (together && !page.wall) more = await wide()
+          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(from, context.signal, true), context)
           if (!passed) return WALL_UNREAD
           page = passed
-          const at = page.url || url, now = new Date()
+          const at = page.url || from, now = new Date()
           deps.onMetric?.({ kind: 'tool', operation: 'search', at: hostOf(at), query: query.slice(0, 80) })
           const cap = news ? together ? NEWS_COUNTED_CAP : NEWS_CAP : RESULTS_CAP
           const list = (from: typeof page, where: string) => searchResults((from.links ?? []).map(link => ({ ...link, url: namedTarget(link.url) ?? link.url })), from.text, query, where, cap, now)
@@ -192,7 +200,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
           if (links.length === 0 && page.text.trim().length < PAGE_TEXT_MIN)
             return `the search for "${query}" came back empty`
           return [
-            `results for "${query}" at ${page.url || url}:`,
+            `results for "${query}" at ${page.url || from}:`,
             ...(links.length > 0
               ? [
                   `Results, each as title — its own address — what it says — its date. Answer from them when they hold the fact and cite that result's address. When none of them shows it, open the likeliest one${batch ? ' (read_pages for several)' : ''} and answer from that page; a fact is missing only when a page you read lacks it.`,
@@ -217,7 +225,8 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
           if (!page) return WALL_UNREAD
           if (!page.text.trim())
             return 'the open page shows nothing readable - it may draw itself with scripts, or hold nothing; read_open_page again in a moment, look at it with look, and say which is unknown rather than reporting an empty result'
-          return pageReport(page, partOf(args), findOf(args))
+          const held = findOf(args) && courier.data ? await courier.data(findOf(args), context.signal).catch(() => '') : ''
+          return pageReport(page, partOf(args), findOf(args)) + (held ? `\nData the page holds with "${findOf(args)}", read without a press:\n${held}` : '')
         },
       },
     )

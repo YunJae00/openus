@@ -3,7 +3,7 @@ export interface FrameReading {
   hidden: string
   hasPasswordField: boolean
   links: { text: string; url: string }[]
-  controls: { kind: string; name: string; state: string; ref?: string; context?: string }[]
+  controls: { kind: string; name: string; state: string; ref?: string; context?: string; value?: string; secret?: true }[]
   dialog: string
   faults: string[]
 }

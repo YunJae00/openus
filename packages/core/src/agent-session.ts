@@ -19,7 +19,7 @@ import { evidenceFault } from './work-evidence.js'
 import { pageDelta } from './page-delta.js'
 import { pacedTools } from './engine/pace.js'
 import { TASK_TOKEN_BUDGET } from './delegated-tasks.js'
-import { ANSWER_FROM_THIS, LEAD_ALWAYS } from './team-hire-tools.js'
+import { ANSWER_FROM_THIS, LEAD_ALWAYS, USE_WEB } from './team-hire-tools.js'
 import { closedCut, delivered } from './outside.js'
 import { contextExcerpt } from './context-excerpt.js'
 import { statSync } from 'node:fs'
@@ -349,6 +349,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       }
       if (!modelObservation) compactPage()
       const duration = performance.now() - toolStarted
+      if (leads && tool.name === USE_WEB) working += duration
       toolMs += duration
       options.onMetric?.({ kind: 'tool', operation: tool.name, ms: Math.round(duration) })
       options.onMetric?.({ kind: 'observation', fullChars: observation.length, sentChars: (modelObservation ?? observation).length })

@@ -1,6 +1,8 @@
 import { siteOf } from './search-links.js'
 
-export const defaultSearchTemplate = (query: string): string => /[가-힣]/.test(query) ? 'https://search.naver.com/search.naver?query={q}' : 'https://www.bing.com/search?q={q}'
+const SEARCH_PAGES = ['https://search.naver.com/search.naver?query={q}', 'https://www.bing.com/search?q={q}'] as const
+export const defaultSearchTemplate = (query: string): string => SEARCH_PAGES[/[가-힣]/.test(query) ? 0 : 1]
+export const otherSearchTemplate = (template: string): string | undefined => SEARCH_PAGES.find(one => !template.startsWith(one.slice(0, one.indexOf('/', 8))))
 
 export function searchUrlFor(template: string, query: string): string | null {
   if (!template.includes('{q}')) return null

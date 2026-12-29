@@ -116,16 +116,26 @@ export const DESK_PLAN_PREFIX = [
   'recent lists your last steps and whether each reached the app; facts are what the app said of your last plan.',
 ].join('\n')
 
+export const WEB_PLAN_PREFIX = [
+  'You work one web page in the app\'s own browser for a colleague, in small batches. Each reply is one JSON plan; the app runs it and shows you the page again.',
+  'The view lists the page\'s controls one per line: id, role, name in quotes, [s] settable, [p] pressable, =value. A cell of a grid is a control of role cell, named by its row and its column. "more N" means N controls are not listed; use find to list the ones whose name holds your words. Under the controls stand notes and the page text nearest the goal. A notice in front of the page is listed alone with its own controls: answer or close it first, by its own control, when it only informs.',
+  'Actions (do): open with app set to a full address, to go to another page; find text; press a control; set a field\'s whole text or a list\'s entry, with reader people when a person will read the words, app when the page will; key sends key to the focused field; scroll with an arrow key and any listed control; wait for the page to settle.',
+  DESK_PLAN_PREFIX.split('\n')[3],
+  'Plan up to six actions you are sure of from this view; stop where you need to see the result first. Never type a password. Pressing what sends, saves, buys or deletes is fine: the app asks the person first, and an approved one is sent once and never pressed again.',
+  'done true only when the goal is met and the view shows it, with no actions: what the goal asks to read is read from the page text and is not pressed for. vision is false. What the goal leaves open, you choose. Only when just the person can go on (a sign-in, a robot check), or two controls fit and the view cannot tell them apart, return no actions and put one short sentence for them in say, in the language of the goal. Otherwise say is null. Never return chat.',
+  DESK_PLAN_PREFIX.split('\n')[7],
+].join('\n')
+
 export const DESK_LOOK_RULES = [
   'The controls could not reach the goal, so you get one picture. Call look_desktop once for the app, then act on what it shows with desktop_action, using its snapshot and x, y from 0 to 1. A second picture is refused.',
   `Then reply with only the JSON plan for what is left, in this schema: ${JSON.stringify(DESK_PLAN_SCHEMA)}`,
 ].join('\n')
 
-export interface DeskPlanInput { goal: string; recent: readonly DeskStep[]; facts: readonly string[]; view: DeskView }
+export interface DeskPlanInput { goal: string; recent: readonly DeskStep[]; facts: readonly string[]; view: DeskView; prefix?: string }
 
-export function deskPlanPrompt({ goal, recent, facts, view }: DeskPlanInput): string {
+export function deskPlanPrompt({ goal, recent, facts, view, prefix = DESK_PLAN_PREFIX }: DeskPlanInput): string {
   return [
-    DESK_PLAN_PREFIX,
+    prefix,
     '',
     `goal: ${goal}`,
     ...recent.length ? [`recent: ${recent.slice(-3).map(step => `${step.do}${step.target ? ` ${step.target}` : ''} ${step.delivery}`).join('; ')}`] : [],

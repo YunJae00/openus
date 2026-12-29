@@ -18,11 +18,12 @@ export const MEMBER_BLOCKED = /^(team|assign|build|steer|stop|schedule|keep_in_m
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 export const AUTO_REVIEW = 'auto: sourced lookup'
 
-export const LOOKUP_TOOLS = new Set(['search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'search_memory', 'read_note', 'search_chats', 'ask_person'])
+export const LOOKUP_TOOLS = new Set(['search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'use_web', 'search_memory', 'read_note', 'search_chats', 'ask_person'])
 export const TEAM_ANSWER_MS = 28_000
 export const RESULT_STEP_MS = 7_000
 export const LEAD_FOREGROUND_MS = 30_000
-export const LEAD_ALWAYS = new Set(['build', 'assign', 'steer', 'stop', 'ask_teammate', 'ask_peer', 'pass', 'ask_person', 'collect_results', 'task_plan', ...SETTLES_AT_ONCE])
+export const USE_WEB = 'use_web'
+export const LEAD_ALWAYS = new Set(['build', 'assign', 'steer', 'stop', 'ask_teammate', 'ask_peer', 'pass', 'ask_person', 'collect_results', 'task_plan', USE_WEB, ...SETTLES_AT_ONCE])
 const SPLIT_CAP_MS = 35_000
 const CHAIN_CAP_MS = 45_000
 const MAKE_CAP_MS = 60_000

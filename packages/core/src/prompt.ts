@@ -33,7 +33,7 @@ const APPROVAL: Record<PermissionMode, string> = {
 }
 
 const ABILITIES: [RegExp | ((name: string) => boolean), string][] = [
-  [/^(search_web|open_page|read_pages|read_open_page)$/, 'search the web and read pages'],
+  [/^(search_web|open_page|read_pages|read_open_page|use_web)$/, 'search the web and read pages'],
   [/^(page_steps|page_each|press|type_text|choose|press_point)$/, 'fill in and press through web pages'],
   [isDesktopTool, 'work in the apps on this computer, in the background while they keep using it'],
   [/^(edit|compose)_live_document$/, 'edit the document they have open'],
