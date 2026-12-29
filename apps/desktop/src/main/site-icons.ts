@@ -1,6 +1,6 @@
 import { writeJsonFile } from 'core'
 import { app, net } from 'electron'
-import { readFile } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { join } from 'node:path'
 
 const icons = new Map<string, Promise<string | null>>()

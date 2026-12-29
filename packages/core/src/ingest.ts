@@ -1,5 +1,6 @@
 import { renameWithRetry } from './rename-with-retry.js'
-import { readFile, stat, writeFile } from 'node:fs/promises'
+import { stat, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { basename, extname, join } from 'node:path'
 import { transcribeAudio, WhisperUnavailableError } from './audio.js'
 import type { BinaryProvider } from './binary.js'

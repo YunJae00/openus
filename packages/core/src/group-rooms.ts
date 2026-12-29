@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import { appendBotTurn, loadBots, type Bot, type BotTurn, type RoomEvent } from './bots.js'
 import { groupHistory, type InboxItem } from './bot-inbox.js'

@@ -1,6 +1,7 @@
 import { writeJsonFile } from './json-file.js'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import type { VaultPaths } from './vault.js'
 

@@ -1,6 +1,7 @@
 import { writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, stat, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { extname, join, relative } from 'node:path'
 import matter from 'gray-matter'
 import { generateNoteId } from './id.js'

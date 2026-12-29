@@ -1,5 +1,6 @@
 import { renameWithRetry } from './rename-with-retry.js'
-import { appendFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, stat, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { dirname, join } from 'node:path'
 import type { VaultPaths } from './vault.js'
 

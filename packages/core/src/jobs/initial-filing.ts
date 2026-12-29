@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { lstat, readFile, readdir } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
+import { readFile } from '../file-turn.js'
 import { join } from 'node:path'
 import type { Engine } from '../engine/types.js'
 import { prepareInboxItem, type IngestOptions } from '../ingest.js'

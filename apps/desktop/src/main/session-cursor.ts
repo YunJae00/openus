@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { writeJsonFile, type SessionTurn } from 'core'
 
 export interface SessionCursor {

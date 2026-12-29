@@ -1,6 +1,7 @@
 import { withModelCallContext } from './model-call-metrics.js'
 import { app } from 'electron'
-import { copyFile, mkdir, readFile, rm } from 'node:fs/promises'
+import { copyFile, mkdir, rm } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { join } from 'node:path'
 import {
   buildWorkMap,

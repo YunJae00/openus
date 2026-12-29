@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile } from '../file-turn.js'
 import { extname } from 'node:path'
 import { readPackage, validatePackage, type DocumentPackage } from '../document-package.js'
 import { DOCUMENT_BYTES, DOCUMENT_EXTENSIONS } from '../document-tools.js'

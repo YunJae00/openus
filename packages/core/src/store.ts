@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { basename, dirname, extname, resolve } from 'node:path'
 import { expandQueryWithAliases, loadAliasGroups } from './aliases.js'
 import { loadNotes, type SkippedNote } from './notes.js'

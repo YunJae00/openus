@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { join } from 'node:path'
 import { addReviewRule, hostOf, parseReviewRules, parseRule, type ApprovalRule, type ReviewRule } from 'core'
 

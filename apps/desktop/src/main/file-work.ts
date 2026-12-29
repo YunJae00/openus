@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { appendFile, link, lstat, mkdir, open, readdir, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises'
+import { appendFile, link, lstat, mkdir, open, readdir, realpath, stat, unlink, writeFile } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { artifactHref, fileWorkTools, renameWithRetry, TEXT_FILE_EXTENSIONS, workbookTool, resolveArtifact, findLocalFiles, type VaultPaths, type AgentTool, type TurnStep } from 'core'

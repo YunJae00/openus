@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import matter from 'gray-matter'
 import { editedSinceResolution, snapshotTargetDigests, spentByResolution } from './card-digests.js'

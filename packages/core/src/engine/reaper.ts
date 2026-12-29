@@ -1,7 +1,8 @@
 import { renameWithRetry } from '../rename-with-retry.js'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
+import { readFile } from '../file-turn.js'
 import type { SpawnObserver, SpawnedEngineProcess } from './spawn.js'
 
 export interface LedgerEntry {

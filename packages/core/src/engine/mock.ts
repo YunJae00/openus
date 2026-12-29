@@ -1,4 +1,5 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
+import { readFile } from '../file-turn.js'
 import { extname, join } from 'node:path'
 import { jobKindOf } from '../jobs/prompts.js'
 import type { Engine, EngineDetection, EngineEvent, EngineJobInput, ToolSessionJob, ToolSessionResult } from './types.js'

@@ -1,5 +1,6 @@
 import { writeJsonFile } from './json-file.js'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import { forgetFactText, loadBotMemory, normalizeFact, PERSON_MEMORY, recordFacts } from './bot-memory.js'
 import { readNote, writeNote } from './notes.js'

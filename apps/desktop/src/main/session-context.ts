@@ -1,6 +1,7 @@
 import { buildContextBlock } from 'core'
 import { app } from 'electron'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { VaultContext } from './vault.js'

@@ -1,6 +1,7 @@
 import { writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import type { Note } from './schema.js'
 import { noteTitle } from './schema.js'

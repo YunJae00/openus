@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readBotTranscript, readTurn, type BotTurn } from './bots.js'
+import { reading } from './file-turn.js'
 import type { VaultPaths } from './vault.js'
 
 const BOT_ID = /^[\w-]+$/
@@ -46,26 +47,29 @@ function lastTurnIn(bytes: Buffer, whole: boolean): BotTurn | undefined {
   return undefined
 }
 
-export async function readLastBotTurn(paths: VaultPaths, botId: string): Promise<BotTurn | undefined> {
-  let handle
-  try {
-    handle = await open(join(paths.cache, 'bot-chats', `${botId}.jsonl`), 'r')
-    const { size } = await handle.stat()
-    let held = Buffer.alloc(0)
-    let window = TAIL
-    for (;;) {
-      const start = Math.max(0, size - window)
-      const fresh = Buffer.alloc(size - start - held.length)
-      const { bytesRead } = await handle.read(fresh, 0, fresh.length, start)
-      if (bytesRead < fresh.length) return undefined
-      held = Buffer.concat([fresh, held])
-      const turn = lastTurnIn(held, start === 0)
-      if (turn || start === 0) return turn
-      window *= 2
+export function readLastBotTurn(paths: VaultPaths, botId: string): Promise<BotTurn | undefined> {
+  const file = join(paths.cache, 'bot-chats', `${botId}.jsonl`)
+  return reading(file, async () => {
+    let handle
+    try {
+      handle = await open(file, 'r')
+      const { size } = await handle.stat()
+      let held = Buffer.alloc(0)
+      let window = TAIL
+      for (;;) {
+        const start = Math.max(0, size - window)
+        const fresh = Buffer.alloc(size - start - held.length)
+        const { bytesRead } = await handle.read(fresh, 0, fresh.length, start)
+        if (bytesRead < fresh.length) return undefined
+        held = Buffer.concat([fresh, held])
+        const turn = lastTurnIn(held, start === 0)
+        if (turn || start === 0) return turn
+        window *= 2
+      }
+    } catch {
+      return undefined
+    } finally {
+      await handle?.close()
     }
-  } catch {
-    return undefined
-  } finally {
-    await handle?.close()
-  }
+  })
 }

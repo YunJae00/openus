@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { writeJsonFile } from 'core'

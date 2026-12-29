@@ -1,4 +1,5 @@
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, readdir, stat } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { activationRerank, spreadActivation, triggeredNotes } from './activation.js'

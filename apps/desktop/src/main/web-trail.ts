@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { chromiumRoots, profileDirs } from './browser-roots.js'
@@ -37,7 +38,6 @@ async function readOne(historyPath: string, sinceMs: number): Promise<WebVisit[]
     await copyFile(historyPath, temp)
     const initSqlJs = (await import('sql.js')).default
     const SQL = await initSqlJs()
-    const { readFile } = await import('node:fs/promises')
     const db = new SQL.Database(await readFile(temp))
     const sinceWebkit = (sinceMs - WEBKIT_EPOCH_MS) * 1_000
     const rows = db.exec(

@@ -1,6 +1,7 @@
 import { writeJsonFile } from 'core'
 import { app, dialog, ipcMain, session, type BrowserWindow } from 'electron'
-import { lstat, readFile, rm } from 'node:fs/promises'
+import { lstat, rm } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { join } from 'node:path'
 import { validatedWorkspaceRoots } from './workspaces.js'
 

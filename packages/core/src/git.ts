@@ -1,5 +1,6 @@
 import { simpleGit, type SimpleGit } from 'simple-git'
-import { appendFile, lstat, mkdir, readFile } from 'node:fs/promises'
+import { appendFile, lstat, mkdir } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import type { BinaryProvider } from './binary.js'
 import { defaultBinaryProvider } from './binary.js'

@@ -1,5 +1,5 @@
 import { writeJsonFile } from 'core'
-import { readFile } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { join } from 'node:path'
 import { app } from 'electron'
 

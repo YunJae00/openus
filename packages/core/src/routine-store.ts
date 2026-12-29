@@ -1,5 +1,5 @@
 import { renameWithRetry } from './rename-with-retry.js'
-import { readFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import { loadNotes, readNote, writeNote } from './notes.js'
 import { frontmatterSchema, noteTitle, type Note } from './schema.js'

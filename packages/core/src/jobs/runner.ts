@@ -1,6 +1,7 @@
 import { writeJsonFile } from '../json-file.js'
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { readFile } from '../file-turn.js'
 import { join } from 'node:path'
 import { AuthError, collectResult, engineCwd, OutageError, QuotaError, type Engine, type EngineId } from '../engine/types.js'
 import type { VaultPaths } from '../vault.js'

@@ -1,6 +1,7 @@
 import { renameWithRetry } from './rename-with-retry.js'
 import { writeJsonFile } from './json-file.js'
-import { cp, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
+import { cp, mkdir, readdir, rm, stat } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { withoutReplies } from './agent-history.js'

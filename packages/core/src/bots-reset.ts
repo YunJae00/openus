@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { constants } from 'node:fs'
-import { copyFile, link, lstat, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, link, lstat, mkdir, readdir, unlink, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import { addNotice, readNotices } from './notices.js'
 import { renameWithRetry } from './rename-with-retry.js'

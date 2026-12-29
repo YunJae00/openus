@@ -1,6 +1,7 @@
 import { rename } from 'node:fs/promises'
 import { sep, win32 } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { replacing } from './file-turn.js'
 
 const RETRY_DELAYS_MS = [20, 40, 80, 160, 320, 640, 1280] as const
 const TRANSIENT_WINDOWS_ERRORS = new Set(['EPERM', 'EACCES', 'EBUSY'])
@@ -20,4 +21,4 @@ export async function retryTransient<T>(run: () => Promise<T>, windows = WINDOWS
 }
 
 export const renameWithRetry = (source: string, target: string, windows = WINDOWS_FILES): Promise<void> =>
-  retryTransient(() => rename(source, target), windows)
+  replacing([source, target], () => retryTransient(() => rename(source, target), windows))

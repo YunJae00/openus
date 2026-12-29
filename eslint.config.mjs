@@ -93,14 +93,23 @@ const jsonState = {
 
 const FS_MODULES = ['fs', 'node:fs', 'fs/promises', 'node:fs/promises']
 const RAW_RENAME = 'Rename through renameWithRetry, and write JSON state through writeJsonFile: Windows refuses a rename while another handle holds the target, so every rename retries and every state file read and write shares one per-file queue.'
-const oneRename = {
-  files: PRODUCT_CODE,
-  ignores: ['**/*.test.ts', 'packages/core/src/rename-with-retry.ts'],
+const RAW_READ = 'Read a file through readFile of core/src/file-turn (a file handle through its reading): a rename waits for the reads of its file that are open and holds new ones, so the app never replaces a file it is reading.'
+const RAW_FILE_CALLS = { rename: RAW_RENAME, renameSync: RAW_RENAME, readFile: RAW_READ }
+const rawFileCalls = (files, ignores, names) => ({
+  files,
+  ignores,
   rules: {
-    'no-restricted-imports': ['error', { paths: FS_MODULES.map(name => ({ name, importNames: ['rename', 'renameSync'], message: RAW_RENAME })) }],
-    'no-restricted-properties': ['error', ...['rename', 'renameSync'].flatMap(property => ['fs', 'promises', 'fsp'].map(object => ({ object, property, message: RAW_RENAME })))],
+    'no-restricted-imports': ['error', { paths: FS_MODULES.flatMap(name => names.map(one => ({ name, importNames: [one], message: RAW_FILE_CALLS[one] }))) }],
+    'no-restricted-properties': ['error', ...names.flatMap(property => ['fs', 'promises', 'fsp'].map(object => ({ object, property, message: RAW_FILE_CALLS[property] })))],
   },
-}
+})
+const FILE_TURN = 'packages/core/src/file-turn.ts'
+const ONE_RENAME = 'packages/core/src/rename-with-retry.ts'
+const oneFileTurn = [
+  rawFileCalls(PRODUCT_CODE, ['**/*.test.ts', FILE_TURN, ONE_RENAME], ['rename', 'renameSync', 'readFile']),
+  rawFileCalls([FILE_TURN], [], ['rename', 'renameSync']),
+  rawFileCalls([ONE_RENAME], [], ['readFile']),
+]
 
 const koreanInCode = {
   files: PRODUCT_CODE,
@@ -220,7 +229,7 @@ export default tseslint.config(
     rules: { 'no-control-regex': 'off' },
   },
   jsonState,
-  oneRename,
+  ...oneFileTurn,
   koreanInCode,
   noSkippedTests,
   noConditionalSkips,

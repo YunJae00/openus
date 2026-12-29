@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { dirname, resolve } from 'node:path'
 import { renameWithRetry, retryTransient } from './rename-with-retry.js'
 

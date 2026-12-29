@@ -1,4 +1,5 @@
-import { appendFile, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import { redactSecrets } from './audit-log.js'
 import { QUESTION_CHARS, type FriendFile, type Outcome, type Refusal } from './friend-link.js'

@@ -1,6 +1,7 @@
 import { writeJsonFile } from './json-file.js'
 import { appendFileSync } from 'node:fs'
-import { appendFile, constants, copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { appendFile, constants, copyFile, mkdir, stat, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import type { VaultPaths } from './vault.js'

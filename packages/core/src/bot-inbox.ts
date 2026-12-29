@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import { keptTurn, loadBots, pillRowsToChat, replaceBotTurn, type BotTurn } from './bots.js'
 import { changeTasks, jobPart, listTasks, memberOpen, partOpen, rootLeft, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type PeerFate } from './delegated-tasks.js'

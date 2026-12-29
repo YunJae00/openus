@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, open, realpath, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative } from 'node:path'
+import { reading } from './file-turn.js'
 import type { AgentTool, AgentToolContext } from './agent-loop.js'
 import { documentTools, DOCUMENT_BYTES, DOCUMENT_EXTENSIONS } from './document-tools.js'
 import { calculationTool } from './work-calculation.js'
@@ -152,7 +153,9 @@ export async function readArtifact(directory: string, id: string, signal?: Abort
   return data
 }
 
-async function boundedRead(path: string, signal?: AbortSignal, limit = MAX_BYTES): Promise<Buffer> {
+const boundedRead = (path: string, signal?: AbortSignal, limit = MAX_BYTES): Promise<Buffer> => reading(path, () => handleRead(path, signal, limit))
+
+async function handleRead(path: string, signal: AbortSignal | undefined, limit: number): Promise<Buffer> {
   signal?.throwIfAborted()
   const handle = await open(path, 'r')
   try {

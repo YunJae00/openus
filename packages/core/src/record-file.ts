@@ -1,6 +1,7 @@
 import { readFileInTurn, writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { dirname, resolve } from 'node:path'
 
 export interface RecordFile { records: unknown[]; rest: Record<string, unknown>; broken?: Buffer }

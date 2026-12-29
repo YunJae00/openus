@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { writeJsonFile, engineBackoff, prepareInitialFiling, readWorkMap } from 'core'

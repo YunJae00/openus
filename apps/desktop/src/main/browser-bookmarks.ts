@@ -1,4 +1,5 @@
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { join } from 'node:path'
 import { chromiumRoots, profileDirs } from './browser-roots.js'
 import { firefoxBookmarks, readFirefox } from './firefox-places.js'

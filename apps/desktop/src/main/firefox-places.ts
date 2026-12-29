@@ -1,5 +1,6 @@
 import { app } from 'electron'
-import { copyFile, mkdir, readFile, rm } from 'node:fs/promises'
+import { copyFile, mkdir, rm } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { join } from 'node:path'
 import type { TraceVisit } from 'core'
 import { firefoxPlaces } from './browser-roots.js'

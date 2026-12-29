@@ -1,5 +1,5 @@
 import { writeJsonFile } from './json-file.js'
-import { readFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { join } from 'node:path'
 import { collectResult, extractJson, type Engine, type EngineCwd } from './engine/types.js'
 import type { Note } from './schema.js'

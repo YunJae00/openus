@@ -1,5 +1,6 @@
 import { safeStorage } from 'electron'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { join } from 'node:path'
 import { writeJsonFile, ConnectorError, type VaultPaths } from 'core'
 import type { SecretStore } from './connectors.js'

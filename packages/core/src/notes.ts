@@ -1,4 +1,5 @@
-import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { readdir, writeFile } from 'node:fs/promises'
+import { readFile } from './file-turn.js'
 import { basename, join } from 'node:path'
 import { generateNoteId } from './id.js'
 import type { DecayLevel, Note, NoteFrontmatter, NoteStatus, TimelineMode } from './schema.js'

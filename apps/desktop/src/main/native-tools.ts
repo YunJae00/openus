@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { realpathSync, statSync } from 'node:fs'
-import { lstat, mkdir, readdir, readFile, realpath, rmdir } from 'node:fs/promises'
+import { lstat, mkdir, readdir, realpath, rmdir } from 'node:fs/promises'
+import { readFile } from 'core/src/file-turn'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeJsonFile, artifactHref, fileWorkTools, type FileCard, type NativeDecision, type NativeTools, type PermissionMode, type TurnStep, type VaultPaths } from 'core'
