@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { createBot, loadBots, type Bot } from '../src/bots.js'
 import { assignTool, MADE_FOR_OTHER, steerTool, teamContext, type AssignHost } from '../src/company-tools.js'
@@ -53,11 +55,11 @@ test('the roster says what a job-made bot was made for and no longer offers ever
   await teamTool(d.paths, () => undefined).run({ add: [{ name: '마루', role: '요리 담당' }] }, { task: '' })
   const lines = (await roster(d.paths, d.lead)).split('\n')
   expect(lines[0]).toBe('Your team:')
-  expect(lines.find(line => line.startsWith('- 텐트 조사'))).toBe('- 텐트 조사 (made for one part of a job, "4인용 텐트 가격"; other work is theirs only when the person names them). Inbox: 1 waiting.')
+  expect(lines.find(line => line.startsWith('- 텐트 조사'))).toBe('- 텐트 조사 (made for "4인용 텐트 가격": hand them anything more on it; a new subject gets a new bot). Inbox: 1 waiting.')
   expect(lines.find(line => line.startsWith('- 마루'))).toBe('- 마루 (요리 담당).')
 })
 
-test('a part for a bot made for another job\'s part starts under a new bot named after the part unless the person\'s words name that bot or it is the same work again, and its own job still takes it', async () => {
+test('a part that names a bot made for another job\'s part is that bot\'s, with or without its name in the person\'s words, and what it was made for is kept', async () => {
   const d = await desk(), first = job('t1', d.lead, '김장 준비 갈라서 살펴줘')
   await d.assign(first, [{ who: '배추 담당', covers: '절임배추 시세', brief: '이번 주 절임배추 20kg 시세를 알아봐줘' }])
   await teamTool(d.paths, () => undefined).run({ add: [{ name: '소금', role: '장보기 담당' }] }, { task: '' })
@@ -65,9 +67,9 @@ test('a part for a bot made for another job\'s part starts under a new bot named
   const rows = [{ who: '배추 담당', covers: '눈썰매장 요금', brief: '근교 눈썰매장 요금을 알아봐줘' }, { who: '소금', covers: '썰매 대여', brief: '썰매 대여 가격을 알아봐줘' }, { covers: '주차', brief: '눈썰매장 주차 요금을 알아봐줘' }]
   const unnamed = await d.assign(job('t2', d.lead, '주말 눈썰매장 갈라서 살펴줘'), rows)
   expect(unnamed.refused).toBeUndefined()
-  expect(unnamed.started).toEqual([{ who: '눈썰매장 요금', part: '눈썰매장 요금' }, { who: '소금', part: '썰매 대여' }, { part: '주차' }])
-  expect(unnamed.addedToTeam).toEqual(['눈썰매장 요금'])
-  expect(await d.named('눈썰매장 요금')).toMatchObject({ madeFor: { job: 't2', covers: '눈썰매장 요금' } })
+  expect(unnamed.started).toEqual([{ who: '배추 담당', part: '눈썰매장 요금' }, { who: '소금', part: '썰매 대여' }, { part: '주차' }])
+  expect(unnamed.addedToTeam).toBeUndefined()
+  expect(await d.named('눈썰매장 요금')).toBeUndefined()
   const same = await d.assign(job('t4', d.lead, '배추 값 다시 봐줘'), [{ who: '배추 담당', covers: '절임배추 시세', brief: '오늘 절임배추 시세를 알아봐줘' }])
   expect(same.started).toEqual([{ who: '배추 담당', part: '절임배추 시세' }])
   const named = await d.assign(job('t3', d.lead, '눈썰매장은 배추 담당한테도 하나 맡겨줘'), rows)
@@ -91,18 +93,19 @@ test('one assign call with four new names makes four teammates and starts four p
   expect(task.team!.members.map(m => [m.role, m.title, m.state])).toEqual(names.map(who => [who, `${who.split(' ')[0]} 도서관`, 'hired']))
 })
 
-test('a call whose every row names a bot of an earlier job starts every row, an item added later as well, a taken name gets a number, and a hand-over still comes from the row it was given to', async () => {
+test('a call whose every row names a bot of an earlier job starts every row with the bot it names, an item added later for a bot that still has its part is refused with that fact, and a hand-over still comes from the row it was given to', async () => {
   const d = await desk(), old = ['장작', '화로', '의자']
   await d.assign(job('t1', d.lead, '캠핑 준비 봇 셋한테 나눠서'), old.map(who => ({ who, covers: `${who} 고르기`, brief: `${who} 고르는 법을 알아봐줘` })))
   const second = job('t2', d.lead, '집들이도 봇 셋한테 하나씩 부탁해')
   const out = await d.assign(second, [{ who: '장작', covers: '음식' }, { who: '화로', covers: '음악' }, { who: '의자', covers: '장작' }])
   expect(out.refused).toBeUndefined()
-  expect(out.started).toEqual([{ who: '음식', part: '음식' }, { who: '음악', part: '음악' }, { who: '장작 2', part: '장작' }])
+  expect(out.started).toEqual([{ who: '장작', part: '음식' }, { who: '화로', part: '음악' }, { who: '의자', part: '장작' }])
+  expect((await loadBots(d.paths)).map(bot => bot.name).sort()).toEqual(['바다', ...old].sort())
   const host: AssignHost = { change: async work => work(second, [second]), release: async () => undefined, later: async () => undefined, ...peerEnds(d.paths, second), said: () => '선물도 하나 봐줘', job: () => ({ change: async () => undefined, later: async () => undefined }), running: async () => [{ parts: second.team!.members, change: async work => work(second, [second]), later: async () => undefined, release: async () => undefined, steerable: () => true, rebrief: () => undefined, tell: async () => [] }] }
-  expect((JSON.parse(await steerTool(d.paths, host, () => undefined).run({ ask: '', add: [{ who: '화로', covers: '선물' }] }, { task: '' }) as string) as Facts).started).toEqual([{ who: '선물', part: '선물' }])
+  expect((JSON.parse(await steerTool(d.paths, host, () => undefined).run({ ask: '', add: [{ who: '화로', covers: '선물' }] }, { task: '' }) as string) as Facts).refused).toEqual([{ who: '화로', part: '선물', reason: 'has-part', owner: '화로' }])
   const third = job('t3', d.lead, '김밥 재료랑 도시락 봐줘')
   const chained: Facts = JSON.parse(await assignTool(d.paths, { ...host, change: async work => work(third, [third]), running: async () => [], ...peerEnds(d.paths, third), said: () => third.goal }, () => undefined).run({ ask: third.goal, parts: [{ who: '의자', covers: '김밥 재료' }, { who: '새봄', covers: '도시락 순서' }], then: { who: '새봄', brief: '도시락 순서로 정리' } }, { task: '' }) as string) as Facts
-  expect(chained.started).toEqual([{ who: '김밥 재료', part: '김밥 재료', thenTo: '새봄' }])
+  expect(chained.started).toEqual([{ who: '의자', part: '김밥 재료', thenTo: '새봄' }])
   const kept = await assignTool(d.paths, { ...host, change: async work => work(job('t5', d.lead, ''), []), running: async () => [], said: () => '정리해줘' }, () => undefined).run({ ask: '정리', parts: [{ covers: '목록' , who: '도윤' }], then: { who: '의자', brief: '표로 정리' } }, { task: '' }) as string
   expect((JSON.parse(kept) as Facts).refused).toEqual([{ who: '의자', reason: MADE_FOR_OTHER, madeFor: '의자 고르기' }])
 })
@@ -130,4 +133,50 @@ test('rows that all carry one new name, or one that differs by its number alone,
   for (const [id, newBots] of [['t7', 'none'], ['t8', 'none: helpers, no bots']] as const) expect((await run(id, { newBots, parts: [{ covers: `${id} 비료` }, { covers: `${id} 호스` }] }, 'no new bots please, none at all: helpers can look at 비료 and 호스')).started.map(row => row.who), newBots).toEqual([undefined, undefined])
   expect((await run('t2', { newBots: '봇 둘한테 하나씩 맡아', parts: [{ covers: '토분' }, { covers: '유리 화분' }] })).started.map(row => row.who)).toEqual(['토분', '유리 화분'])
   expect((await run('t3', { newBots: 'two bots, one pot each', parts: [{ covers: '받침' }, { covers: '삽' }] })).started.map(row => row.who)).toEqual(['받침', '삽'])
+})
+
+test('work that goes on with a subject stays with the bot that has it, in a new job after the result and in a change to it, and only a new subject makes a bot, also when the row for it carries no name', async () => {
+  const d = await desk(), first = job('t1', d.lead, '악기 셋 봇 하나씩 붙여서 입문용 알아봐줘'), old = ['첼로 조사', '플루트 조사', '드럼 조사']
+  await d.assign(first, old.map(who => ({ who, covers: `${who.split(' ')[0]} 입문용`, brief: `${who.split(' ')[0]} 입문용 모델을 알아봐줘` })))
+  const ids = new Map((await loadBots(d.paths)).map(bot => [bot.name, bot.id]))
+  first.state = 'done'
+  for (const m of first.team!.members) m.state = 'done'
+  vi.setSystemTime(new Date('2026-12-25T09:20:00Z'))
+  const second = job('t2', d.lead, '응 조금만 더 파봐. 하프도 하나 붙여줘'), host: AssignHost = { change: async work => work(second, [first, second]), release: async () => undefined, later: async () => undefined, running: async () => [], ...peerEnds(d.paths, second), said: () => second.goal, since: new Date().toISOString(), job: () => ({ change: async () => undefined, later: async () => undefined }) }
+  const more = old.map(who => ({ who, covers: `${who.split(' ')[0]} 중고 시세`, brief: `${who.split(' ')[0]} 중고 시세도 알아봐줘` }))
+  const out = JSON.parse(await assignTool(d.paths, host, () => undefined).run({ ask: second.goal, newBots: 'none', parts: [...more, { covers: '하프 입문용' }] }, { task: '' }) as string) as Facts
+  expect(out.refused).toBeUndefined()
+  expect(out.addedToTeam).toEqual(['하프 입문용'])
+  expect(out.started.map(one => one.who)).toEqual([...old, '하프 입문용'])
+  expect(second.team!.members.slice(0, 3).map(m => m.botId), 'the bots that had the subjects').toEqual(old.map(who => ids.get(who)))
+  const running: AssignHost = { ...host, said: () => '오보에도 하나 더 넣어서 알려줘', running: async () => [{ parts: second.team!.members, change: async work => work(second, [first, second]), later: async () => undefined, release: async () => undefined, steerable: () => true, rebrief: () => undefined, tell: async () => [] }] }
+  const added = JSON.parse(await steerTool(d.paths, running, () => undefined).run({ ask: '', add: [{ covers: '오보에 입문용' }] }, { task: '' }) as string) as Facts
+  expect(added.started).toEqual([{ who: '오보에 입문용', part: '오보에 입문용' }])
+  const team = await loadBots(d.paths)
+  expect(team.filter(bot => bot.id !== d.lead.id).map(bot => bot.name).sort()).toEqual([...old, '오보에 입문용', '하프 입문용'].sort())
+  expect(team.filter(bot => old.includes(bot.name)).map(bot => bot.madeFor?.job), 'what each was made for is kept').toEqual(['t1', 't1', 't1'])
+})
+
+test('a single bot whose work ended goes on with it, and a bot at work for another room is left there: the row starts under a new bot named after the part, with a number when the name is taken', async () => {
+  const d = await desk(), first = job('t1', d.lead, '우리 동네 수영장 강습 시간표 봇 하나 시켜서 알아봐줘')
+  await d.assign(first, [{ who: '수영장 조사', covers: '강습 시간표' }])
+  const bot = (await d.named('수영장 조사'))!
+  first.state = 'done'
+  first.team!.members[0]!.state = 'done'
+  const again = await d.assign(job('t2', d.lead, '거기 수강료도 마저 봐줘'), [{ who: '수영장 조사', covers: '수강료' }])
+  expect(again.addedToTeam).toBeUndefined()
+  expect(again.started).toEqual([{ who: '수영장 조사', part: '수강료' }])
+  const mate = await createBot(d.paths, { name: '노을' }), theirs = job('t4', mate, '수영장 조사한테 셔틀 시간 물어봐줘')
+  await d.assign(theirs, [{ who: '수영장 조사', covers: '셔틀 시간' }])
+  expect(theirs.team!.members.map(m => m.botId)).toEqual([bot.id])
+  const mine = job('t5', d.lead, '주차도 마저 봐줘'), host: AssignHost = { change: async work => work(mine, [mine, theirs]), release: async () => undefined, later: async () => undefined, running: async () => [], ...peerEnds(d.paths, mine), said: () => mine.goal, job: () => ({ change: async () => undefined, later: async () => undefined }) }
+  const busy = JSON.parse(await assignTool(d.paths, host, () => undefined).run({ ask: mine.goal, parts: [{ who: '수영장 조사', covers: '주차' }, { who: '수영장 조사', covers: '수영장 조사' }] }, { task: '' }) as string) as Facts
+  expect(busy.started).toEqual([{ who: '주차', part: '주차' }, { who: '수영장 조사 2', part: '수영장 조사' }])
+  expect((await d.named('수영장 조사'))!.madeFor).toEqual({ job: 't1', covers: '강습 시간표' })
+})
+
+test('bots are made in the known places only, so a new one has to take the rule of assign', () => {
+  const root = join(import.meta.dirname, '..', '..', '..'), files = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap(one => one.isDirectory() ? files(join(dir, one.name)) : /\.tsx?$/.test(one.name) ? [join(dir, one.name)] : [])
+  const makers = ['packages/core/src', 'apps/desktop/src/main'].flatMap(files).flatMap(file => Array.from(readFileSync(join(root, file), 'utf8').matchAll(/\b(?:createBot|createCustomBot)\(/g), () => file.split('\\').join('/')))
+  expect(makers.sort()).toEqual(['apps/desktop/src/main/answer.ts', 'apps/desktop/src/main/ipc.ts', 'apps/desktop/src/main/routine-chat.ts', 'packages/core/src/bot-templates.ts', 'packages/core/src/bots.ts', 'packages/core/src/company-tools.ts', 'packages/core/src/team-tools.ts'])
 })
