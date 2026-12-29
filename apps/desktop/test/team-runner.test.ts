@@ -1395,7 +1395,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(handed(await w.task()).map(one => one.who)).toEqual(['지민', '서연'])
   })
 
-  it('a handed-on part starts only after its giver hands back, and gets that hand-back exactly as it was given', async () => {
+  it('a handed-on part starts only after its giver hands back, and gets the items of that hand-back exactly as they were given, without its status word', async () => {
     fakeClock()
     const back = { items: [{ text: '토요일 첫 배는 07:50에 떠나요', sources: ['https://port.example/wando?day=sat'], date: '2026-12-05' }], status: 'done' }
     const order: string[] = [], prompts = new Map<string, string>()
@@ -1416,7 +1416,8 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect((await w.members()).map(m => m.role)).toEqual(['지민'])
     go()
     await vi.waitFor(() => expect(order).toEqual(['지민', 'back', '서연']))
-    expect(prompts.get('서연')).toContain(JSON.stringify(back))
+    expect(prompts.get('서연')).toContain(JSON.stringify({ items: back.items }))
+    expect(prompts.get('서연')).not.toContain('"status"')
     const [giver, taker] = await w.members()
     expect(Date.parse(taker!.hiredAt)).toBeGreaterThanOrEqual(Date.parse(giver!.finishedAt!))
   })

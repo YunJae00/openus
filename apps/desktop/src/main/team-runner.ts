@@ -1,5 +1,5 @@
 import { botOfPlace, roomOfChannel, workChannel } from '../shared/place.js'
-import { EngineCallError, partAsk, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, partWindowMs, LATE_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, wordsBack, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { EngineCallError, partAsk, isSearchPage, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, partWindowMs, LATE_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, wordsBack, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import { withAttached } from 'core/src/attached-names'
 import type { Ask } from './page-actions.js'
 import { asBackground, asPersonJob, inCallerSlot, workerPool } from './worker-pool.js'
@@ -11,11 +11,13 @@ import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, leaveNote, op
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
 import { assignTool, buildTool, ownShare, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, dueOwed, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
-import { finishClock, MIN_PART_MS, NOT_BACK, partTools, REPORT_ROUND_MS } from './part-tools.js'
+import { finishClock, MIN_PART_MS, NOT_BACK, partClosing, partHome, partTools, REPORT_ROUND_MS } from './part-tools.js'
 
 const RETRY_MS = 9_000
 const RETRIED: readonly (string | undefined)[] = ['never-started', 'stalled', 'error', 'no-result']
 const ASK_CARD_MS = 12_000
+const DUE_WAIT_MS = 8_000
+const DUE_LOOK_MS = 250
 const FAILING_CHARS = 160
 export const emptyRetryNote = (words: readonly string[], others: readonly string[]): string => [
   'Your part came back with nothing. What the person said for this work, a line each:', ...words.map(line => `- ${line.slice(0, 400)}`),
@@ -154,13 +156,13 @@ export function teamRunner(deps: {
     const takeSteer = (): string[] => { const said = takeFollowUps(lane); if (said.length) reopened(); return said }
     const steering = { takeSteer, steered: (heard: AbortSignal) => followUpSaid(lane, heard) }
     const stepped = (line: string): void => { notePartStep(key, line) }
-    let retry = false, next: string | undefined, used = 0, role = id, goal = '', askRoom = { botId: '' } as { room?: string | undefined; botId: string }, board = '', source: { botId: string; id: string } | undefined, due = Date.now() + answerMs, windowMs = answerMs
+    let retry = false, next: string | undefined, used = 0, role = id, goal = '', ask = '', askRoom = { botId: '' } as { room?: string | undefined; botId: string }, board = '', source: { botId: string; id: string } | undefined, due = Date.now() + answerMs, windowMs = answerMs
     let resumed: Resumed | undefined
     let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0, cause: PartCause | undefined, failing = ''
     const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => inTools > 0 || waitsForPerson(key), reason => { watched = reason; control.abort() })
     let charged = leads.has(leadChannel)
     try {
-      const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; askRoom = { room: task.room, botId: task.botId }; source = task.inbox ? { botId: task.botId, id: task.inbox } : undefined; if (m) windowMs = Math.max(partWindowMs(task, m), MIN_PART_MS) * scale; if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { resumed = resumedPart(task, m); board = jobBoard(task, id); return memberLifecycle.start(m)! } return undefined })
+      const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; ask = `${askCard(task.team)}\n${task.goal}`; askRoom = { room: task.room, botId: task.botId }; source = task.inbox ? { botId: task.botId, id: task.inbox } : undefined; if (m) windowMs = Math.max(partWindowMs(task, m), MIN_PART_MS) * scale; if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { resumed = resumedPart(task, m); board = jobBoard(task, id); return memberLifecycle.start(m)! } return undefined })
       if (!me) return { retry, used, due }
       entry.me = me
       if (resumed && source) resumed = { ...resumed, prompt: withAttached(resumed.prompt, (await inboxItem(paths, source.botId, source.id))?.request?.attachments) }
@@ -172,7 +174,7 @@ export function teamRunner(deps: {
       const session = `${me.sessionKey}${me.attempts?.length ? `-${me.attempts.length}` : ''}`
       let answer = '', asked = false, errored = false
       let timedOut = false, hardStop: ReturnType<typeof setTimeout> | undefined
-      const sources = new Set<string>(), names = new Set<string>(), finish = finishClock(sources)
+      const sources = new Set<string>(), names = new Set<string>(), finish = finishClock(sources, key)
       const before = redo && looked.get(key), titles = before ? before.titles : new Map<string, string>()
       if (before) { read = true; looked.delete(key); for (const url of before.sources) sources.add(url); for (const name of before.names) names.add(name) }
       reading.set(key, sources)
@@ -220,7 +222,7 @@ export function teamRunner(deps: {
             ...tool, run: (args, context) => timed(tool, () => tool.run(args, context)),
             ...(tool.runRich ? { runRich: (args, context) => timed(tool, () => tool.runRich!(args, context)) } : {}),
           })
-          const tools = [...(me.lookup ? partTools(menu, () => partAsk(me), { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles) : menu).map(tool => withNotes(keepNames(tool, names), () => { read = true; return laneNotes() })), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
+          const tools = [...(me.lookup ? partTools(menu, () => partAsk(me), { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles, true, () => ask) : menu).map(tool => withNotes(keepNames(tool, names), () => { read = true; return laneNotes() })), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
             handBackAttempted = true
             const out = await handBack.run(args, context)
             handBackRefusal = out
@@ -272,6 +274,8 @@ export function teamRunner(deps: {
         const m = task.team?.members.find(one => one.id === id)
         if (m && m.state !== 'released' && !(control.signal.aborted && !timedOut && halting.has(leadChannel))) {
           memberLifecycle.finish(m, outcome, now())
+          const pages = outcome.handBack ? [] : [...sources].filter(url => !isSearchPage(url))
+          if (pages.length) m.sources = pages
           if (partFact(m).as === 'ended') {
             m.ended = timedOut ? 'timed-out' : watched ?? (control.signal.aborted ? 'stopped' : errored ? 'error' : 'no-result')
             const line = (m.ended === 'error' ? failing : '') || down
@@ -293,6 +297,7 @@ export function teamRunner(deps: {
       watch.release()
       closeFollowUps(lane)
       endPartStep(key)
+      partHome(key)
       signal?.removeEventListener('abort', stop)
       live.delete(key)
       workEnds()
@@ -405,6 +410,7 @@ export function teamRunner(deps: {
     })
     if (!landed!) return
     endPartStep(`${taskId}/${part}`)
+    partHome(`${taskId}/${part}`)
     if (done) await employeeWriteBack(paths, done).catch(error => flog('team', error))
     await noteEnded(taskId, [part])
     await spread(taskId, part)
@@ -491,7 +497,8 @@ export function teamRunner(deps: {
       const task = await find(taskId)
       if (!task || closed) return
       const wait = taskDue(task) - Date.now()
-      if (wait > 0) cap = setTimeout(() => void arm().catch(error => flog('team', error)), wait)
+      const handingBack = wait > -DUE_WAIT_MS * scale && handedBackYet(task) && jobParts(task).some(m => memberOpen(m) && partClosing(`${taskId}/${m.id}`))
+      if (wait > 0 || handingBack) cap = setTimeout(() => void arm().catch(error => flog('team', error)), wait > 0 ? wait : DUE_LOOK_MS * scale)
       else await tellDue(taskId, leadChannel)
     }
     await arm()

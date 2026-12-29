@@ -5,6 +5,7 @@ import { READING_CAP } from './page-report.js'
 
 interface CheckedSearchOptions {
   ask(): string
+  wider?(): string
   due(): number
   pages?: { read(url: string, signal?: AbortSignal): Promise<string>; got(lines: string[]): void }
 }
@@ -29,7 +30,7 @@ export function checkedSearch(tool: AgentTool, by: CheckedSearchOptions): AgentT
         const text = await Promise.race([by.pages!.read(url, signal).catch(() => ''), stopped.then(() => ''), late]).finally(() => clearTimeout(timer))
         return /^open_page needs|^that did not work|^\S+ needs the person /.test(text) ? '' : text.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, PAGE_CHARS)
       }
-      const toOpen = by.pages && openedFor !== ask ? rankLinks(first.filter(row => !isSearchPage(row.url)).map(row => ({ text: row.title ?? row.text, url: row.url })), ask, OPEN_AT_ONCE).map(one => one.url) : []
+      const toOpen = by.pages && openedFor !== ask ? rankLinks(first.filter(row => !isSearchPage(row.url)).map(row => ({ text: row.title ?? row.text, url: row.url })), ask, OPEN_AT_ONCE, undefined, by.wider?.()).map(one => one.url) : []
       openedFor = ask
       for (const url of toOpen) void readPage(url).then(text => { if (text) by.pages!.got([`The page at ${url}, opened and read:`, text, '']) })
       const count = ask.split('\n').map(line => askedCount(line)).filter(Boolean).at(-1)

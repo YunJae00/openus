@@ -71,11 +71,11 @@ it('teammates back at 22 s and 26 s of a 28 s deadline both reach the one result
   expect(w.reported).toHaveLength(1)
 })
 
-it('a slow part (40 s) reaches the result step as working at the deadline, keeps working, and the whole result follows once with its own answer and pages and the earlier part again', async () => {
+it('a slow part (40 s) that was told to hand back is waited for at the deadline for 8 s and no longer: it reaches the result step as working at 36 s, keeps working, and the whole result follows once with its own answer and pages and the earlier part again', async () => {
   const w = await world({ 하람: 12, 소율: 40 }, [['하람', '배추'], ['소율', '고추']])
   await vi.waitFor(() => expect(w.reported).toHaveLength(1))
-  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(28 * S - 5)
-  expect(w.reported[0]! - started).toBeLessThan(35 * S)
+  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(36 * S - 5)
+  expect(w.reported[0]! - started).toBeLessThan(38 * S)
   const at = await w.task()
   expect(at.team!.members.map(m => [m.role, m.state, m.late])).toEqual([['하람', 'done', undefined], ['소율', 'working', true]])
   expect(of(at, '하람')!.result).toContain(said('하람'))
@@ -109,26 +109,19 @@ it('every part still at work at the deadline (34 s and 38 s) with nothing handed
   expect(w.reported).toHaveLength(1)
 })
 
-it('a job with a hand-off is due at 39 s (45 s cap less the result step): a plain part (44 s) still at work then lands and the whole result follows; the hand-off\'s part reaches the result step by its state', async () => {
+it('a job with a hand-off is due at 39 s (45 s cap less the result step): a plain part (44 s) that was told to hand back is waited for, so the one result is written once, when it lands, with the hand-off\'s part in it', async () => {
   const w = await world({ 하람: 44, 이든: 10, 소율: 34 }, [['하람', '배추'], ['이든', '무', '소율']])
   await vi.waitFor(() => expect(w.reported).toHaveLength(1))
-  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(38 * S)
-  expect(w.reported[0]! - started).toBeLessThan(42 * S)
-  const at = await w.task()
-  const [haram, soyul] = ['하람', '소율'].map(who => at.team!.members.find(m => m.role === who)!)
-  expect(haram.late).toBe(true)
-  expect(of(at, '하람')).toMatchObject({ part: '배추 텃밭 소식', state: 'working' })
-  expect(of(at, '이든')?.state).toBe('done')
-  expect(of(at, '소율')?.state === 'working').toBe(!!soyul.late)
-  await updateTask(w.paths, w.id, shown)
-  await vi.waitFor(() => expect(w.reported).toHaveLength(2))
-  expect(w.reported[1]! - started).toBeGreaterThanOrEqual(43 * S)
+  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(43 * S)
+  expect(w.reported[0]! - started).toBeLessThan(47 * S)
+  expect(w.reported[0]!).toBeGreaterThanOrEqual(back['하람']!)
   const last = await w.task()
+  expect(last.team!.members.find(m => m.role === '하람')!.late).toBeUndefined()
   expect(of(last, '하람')!.result).toContain(said('하람'))
   expect(handed(last).map(r => r.who)).toEqual(['하람', '이든', '소율'])
   expect(handed(last).every(r => r.state !== 'working')).toBe(true)
   await wait(60)
-  expect(w.reported).toHaveLength(2)
+  expect(w.reported).toHaveLength(1)
 })
 
 it('a hand-off that lands near the 39 s due time does not hold the result: the receiver still at work reaches the result step as working at the due time, and the whole result with its own answer follows once', async () => {

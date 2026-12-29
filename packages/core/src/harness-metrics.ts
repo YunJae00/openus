@@ -3,6 +3,8 @@ import type { WebCourier } from './web-types.js'
 export interface HarnessMetric {
   kind: 'browser' | 'tool' | 'model' | 'turn' | 'observation' | 'batch' | 'host'
   operation?: string
+  at?: string
+  query?: string
   ms?: number
   fullChars?: number
   sentChars?: number

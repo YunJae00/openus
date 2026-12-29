@@ -901,10 +901,19 @@ describe('a change of an open job and the line about it are one call, and a repl
   ])('a part they no longer want comes off whatever the reply does: %s', async (_shape, rounds, own) => {
     const desk = recorded()
     const got = await turn(rounds, [desk.tool, refusing], '튤립은 됐고 둘만 봐줘', {}, change({ off: ['튤립'] }))
-    expect(desk.calls.slice(own)).toEqual([{ off: 'm1' }])
+    expect(desk.calls.filter(args => args['off'] === 'm1')).toEqual([{ off: 'm1' }])
+    expect(desk.calls).toHaveLength(own + 1)
     expect(got.reads).toHaveLength(1)
     expect(got.reads[0]).toContain('튤립은 됐고 둘만 봐줘')
     expect(got.reads[0]).not.toContain('뺄게요')
+  })
+
+  it('a part the reading takes off is taken off when the reading is in, while the reply is still being written, and not a second time when the turn ends', async () => {
+    const desk = recorded(), during: Record<string, unknown>[][] = []
+    const slow: Round = async () => { await vi.waitFor(() => expect(desk.calls.length).toBeGreaterThan(0)); during.push([...desk.calls]); return '튤립은 이제 안 볼게요.' }
+    await turn([slow], [desk.tool], '튤립은 이제 안 봐도 돼', {}, change({ off: ['튤립'] }))
+    expect(during).toEqual([[{ off: 'm1' }]])
+    expect(desk.calls).toEqual([{ off: 'm1' }])
   })
 
   it('a replacement and a condition are carried out when the reply only spoke, and not a second time when the turn changed the work itself', async () => {

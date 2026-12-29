@@ -354,7 +354,7 @@
       "class": "owned",
       "against": [
         "packages/core/src/company-tools.ts#assignPlan(last.m.result!)",
-        "packages/core/src/company-tools.ts#chainPart(m.handBack ? JSON.stringify(m.handBack) : m.result ?? '')",
+        "packages/core/src/company-tools.ts#chainPart(m.handBack ? JSON.stringify({ items: m.handBack.items }) : m.result ?? '')",
         "result"
       ],
       "owner": "step3-10"
@@ -639,7 +639,7 @@
       "hits": 1,
       "class": "parse",
       "against": [
-        "packages/core/src/bot-navigation-tools.ts#navigationTools(context.task || query)",
+        "packages/core/src/bot-navigation-tools.ts#navigationTools(query)",
         "query"
       ],
       "owner": "none"

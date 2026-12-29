@@ -196,7 +196,7 @@ describe('the facts handed to the result step', () => {
     const task = job([part('a', 'done', { unfinished: true, ended: 'timed-out' }), part('b', 'failed', { result: 'Failed: page gone', ended: 'error' }), found('c')])
     const card = readCard(continuationPrompt(task, 'report'))
     expect(card.parts.map(one => [one.who, one.state])).toEqual([['mate a', 'ended:timed-out'], ['mate b', 'ended:error'], ['mate c', 'done']])
-    expect(card.fact).toBe('No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.')
+    expect(card.fact).toBe('No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly. Of the 3 parts: handed something back 1 (mate c), ended without a result 2 (mate a; mate b). A sentence about all of them keeps to these counts.')
     expect(card.fact).toBe(resultFacts(task))
     const states = continuationPrompt(task, 'report').split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(line.indexOf(' [') + 2, line.lastIndexOf(']')))
     expect(states[0]).toMatch(NOBODY)
@@ -208,7 +208,7 @@ describe('the facts handed to the result step', () => {
     const task = job([part('a', 'working', { title: 'Ulleung' }), found('b')])
     const card = readCard(continuationPrompt(task, 'report'))
     expect(card.parts.map(one => one.state)).toEqual(['working', 'done'])
-    expect(card.fact).toBe('Still running: mate a (Ulleung). Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.')
+    expect(card.fact).toBe('Still running: mate a (Ulleung). Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end. Of the 2 parts: handed something back 1 (mate b), at work 1 (mate a (Ulleung)). A sentence about all of them keeps to these counts.')
     expect(continuationPrompt(task, 'report')).not.toContain('nothing more will arrive')
     expect(continuationPrompt(job([part('a', 'done', { unfinished: true })]), 'report')).not.toMatch(/Still running|is coming/)
   })
@@ -220,6 +220,24 @@ describe('the facts handed to the result step', () => {
     expect(fact).toMatch(/^No part is running; nothing more will arrive by itself\./)
     expect(fact).toContain("Not running, waiting on the person's answer: mate a (Ulleung).")
     expect(readCard(continuationPrompt(task, 'report')).fact).toBe(fact)
+  })
+
+  it('the result step is given how many parts ended which way, each with its names, when they did not all end alike, and no such line when every part has something', () => {
+    const none = part('b', 'done', { handBack: { items: [], status: 'nothing' } }), cut = part('c', 'done', { unfinished: true, ended: 'timed-out' }), halted = part('d', 'released', { ended: 'stopped', result: 'Half a list' })
+    const fact = resultFacts(job([found('a'), none, cut, halted]))
+    expect(fact).toContain('Of the 4 parts: handed something back 1 (mate a), found nothing 1 (mate b), ended without a result 1 (mate c), stopped 1 (mate d). A sentence about all of them keeps to these counts.')
+    expect(resultFacts(job([found('a'), found('b'), found('c')]))).not.toContain('Of the 3 parts')
+    expect(resultFacts(job([found('a')]))).not.toContain('Of the')
+    expect(continuationPrompt(job([found('a'), none, cut, halted]), 'report')).toContain(fact)
+  })
+
+  it('a part that was stopped never reads as ended or finished, and one that handed part of the ask back never reads as stopped', () => {
+    const halted = part('a', 'released', { ended: 'stopped', result: 'Half a list' }), some = found('b', { handBack: { items: [{ text: 'First boat 07:10', sources: ['https://ferry.example/a'] }], status: 'partial' } })
+    expect(fateTag(halted)).toBe('stopped before it finished, with nothing handed back; nobody is working on it')
+    expect(fateTag(halted)).not.toMatch(/ended|done/)
+    expect(fateTag(some)).toBe('handed back part of what was asked; nobody is working on it')
+    expect(fateTag(some)).not.toMatch(/ended|stopped/)
+    expect(jobFacts([job([halted, some], { state: 'done' })], 'lead', new Date(AT))).toContain('mate a [stopped before it finished, with nothing handed back; nobody is working on it]')
   })
 
   it('a part the person had taken off is named to the result step as off, with no row and no word; one that another part was started for in the same change is not', () => {
@@ -439,10 +457,10 @@ describe('every state says plainly whether anyone is still on it', () => {
       'still working',
       'waiting on the person',
       'done',
-      'ended with part of what was asked; nobody is working on it',
+      'handed back part of what was asked; nobody is working on it',
       'found nothing; nobody is working on it',
       'ended without a result: it finished empty-handed; nobody is working on it',
-      'ended without a result: it was stopped; nobody is working on it',
+      'stopped before it finished, with nothing handed back; nobody is working on it',
     ])
     const task = job(parts, { state: 'done' }), facts = jobFacts([task], 'lead', NOW), card = continuationPrompt(task, 'report')
     for (const m of parts.slice(1)) {

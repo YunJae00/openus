@@ -216,7 +216,7 @@ const restarts = (jobs: MakeJob[], finish?: Made, shown: ReturnType<typeof teamF
   const killed = new AbortController()
   const desk = await peerDesk(paths ? [] : ['누리'], async step => {
     if (step.extra?.report) shown.push(teamFiles((await desk.jobs('누리'))[0]))
-    if (step.extra?.report) return said(step.request.message.includes('[ended without a result') ? '관리비 장부는 다 못 만들었어요.' : '관리비 장부 만들었어요.')
+    if (step.extra?.report) return said(step.request.message.includes('[stopped before it finished') ? '관리비 장부는 다 못 만들었어요.' : '관리비 장부 만들었어요.')
     if (step.extra?.quiet) return said('')
     if (step.nth > 1 || paths) return said('네, 알겠어요.')
     await step.use('build', { what: '빌라 관리비 장부' })

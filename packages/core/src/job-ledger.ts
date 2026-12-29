@@ -125,10 +125,12 @@ export function partCause(m: TeamMember): PartCause | undefined {
   const fact = partFact(m)
   return fact.as !== 'ended' ? undefined : m.cause ?? (fact.reason === 'timed-out' || fact.reason === 'stopped' ? fact.reason : 'other')
 }
+const NOBODY = 'nobody is working on it'
+const STOPPED_TAG = 'stopped before it finished, with nothing handed back'
 const endedWay = (m: TeamMember, reason: PartReason): string => CAUSE_WORDS[partCause(m)!] ?? REASON_WORDS[reason]
 export function endedTag(m: TeamMember): string | undefined {
   const fact = partFact(m)
-  return fact.as === 'ended' ? `ended without a result: ${endedWay(m, fact.reason!)}; nobody is working on it` : undefined
+  return fact.as !== 'ended' ? undefined : fact.reason === 'stopped' ? `${STOPPED_TAG}; ${NOBODY}` : `ended without a result: ${endedWay(m, fact.reason!)}; ${NOBODY}`
 }
 export const partRetry = (task: Pick<DelegatedTask, 'state'>, m: TeamMember): boolean => task.state !== 'stopped' && !!m.botId && !m.friend && !!m.peer && partView(m) === 'failed' && m.review?.note !== TAKEN_OFF && (m.attempts?.length ?? 0) < PART_RETRIES
 
@@ -140,11 +142,10 @@ export function requestEnd(task: DelegatedTask): RequestEnd | undefined {
   return task.state === 'failed' ? { state: 'failed', cause: task.close?.fixedKind === 'usage' ? 'usage-limit' : task.close?.fixedKind === 'sign-in' ? 'sign-in' : 'other' } : undefined
 }
 
-const NOBODY = 'nobody is working on it'
 export function fateTag(m: TeamMember): string {
   const fact = partFact(m)
   if (fact.as === 'ended') return endedTag(m)!
-  const tag = { running: 'still working', asking: 'waiting on the person', nothing: `found nothing; ${NOBODY}`, found: fact.partial ? `ended with part of what was asked; ${NOBODY}` : 'done' }[fact.as]
+  const tag = { running: 'still working', asking: 'waiting on the person', nothing: `found nothing; ${NOBODY}`, found: fact.partial ? `handed back part of what was asked; ${NOBODY}` : 'done' }[fact.as]
   return fact.missing ? `${tag}, ${fact.missing} missing` : tag
 }
 const JOB_WORDS: Record<JobState, string> = { running: 'still running', reporting: 'every part has ended; its one result is being written', delivered: `finished, its result is already in this chat; ${NOBODY}`, failed: `ended without its result; ${NOBODY}`, stopped: `stopped; ${NOBODY}` }
@@ -180,6 +181,8 @@ export function endedAlike(task: DelegatedTask): string {
 export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
   const parts = jobParts(task), facts = parts.map(partFact), label = (m: TeamMember): string => partLabel(task, m, helper), names = (as: PartFate['as']): string => parts.filter((_, at) => facts[at]!.as === as).map(label).join('; ')
   const running = names('running'), asking = names('asking'), alike = endedAlike(task)
+  const kinds = facts.map(fact => fact.as === 'ended' && fact.reason === 'stopped' ? 'stopped' : fact.as), tally = (kind: string, words: string): string => { const held = parts.filter((_, at) => kinds[at] === kind); return held.length ? `${words} ${held.length} (${held.map(label).join('; ')})` : '' }
+  const counts = [tally('found', 'handed something back'), tally('nothing', 'found nothing'), tally('ended', 'ended without a result'), tally('stopped', 'stopped'), tally('running', 'at work'), tally('asking', 'waiting on the person')].filter(Boolean).join(', ')
   const counted = parts.filter(m => m.want), want = counted.reduce((sum, m) => sum + m.want!, 0), back = counted.filter(over)
   const short = back.reduce((sum, m) => sum + Math.max(0, m.want! - partFact(m).count), 0)
   const told = task.team?.told ?? [], rewrite = parts.some(m => m.told) || !!task.team?.lateTold
@@ -188,6 +191,7 @@ export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
     running ? `Still running: ${running}. Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.` : `No part is running; nothing more will arrive${asking ? ' by itself' : ''}. Promise no later result${alike ? '' : '; a part that ended without a result gets a row saying so plainly'}.`,
     asking ? `Not running, waiting on the person's answer: ${asking}. Its row says what it needs from them; nothing from it comes until they answer.` : '',
     alike ? `Every part ended the same way: ${alike}: ${parts.map(label).join('; ')}. Your whole message is one sentence that says so; nothing follows it, no row and no table.` : '',
+    parts.length > 1 && !alike && new Set(kinds).size > 1 ? `Of the ${parts.length} parts: ${counts}. A sentence about all of them keeps to these counts.` : '',
     off.length ? `Taken off at the person's word: ${off.join('; ')}. It has no row, and the message says nothing of it.` : '',
     told.length ? `Conditions the person added while the job ran: ${told.length}: ${told.map(line => JSON.stringify(line)).join('; ')}. The result answers each one from what was found, or says plainly that it could not be checked.` : '',
     counted.length ? `Items asked for in all: ${want}; short of that${back.length < counted.length ? ' so far' : ''}: ${short}.` : '',

@@ -312,7 +312,7 @@ it('first parts that land a moment after the due time, while a part added later 
   expect(w.reported[1]!).toBeGreaterThanOrEqual(Date.parse(added!.finishedAt!) - 50)
 })
 
-it.each([1_200, 2_500, 9_000])('a helper still writing its hand-back at its due time, %i ms past it, is not ended there: what it hands back is its result, the first result is written at the due time with the part that was home and once more when this one lands', async over => {
+const writing = async (tag: string, over: number) => {
   const { open } = pages(700)
   let jobs = 0
   const { engine } = vendor('claude', async turn => {
@@ -323,15 +323,74 @@ it.each([1_200, 2_500, 9_000])('a helper still writing its hand-back at its due 
     await turn.call('hand_back', { items: [{ text: tail(mine), sources: [address(mine)] }], status: 'partial' }).catch(() => undefined)
     return ''
   })
-  const w = await room(`writing-${over}`, engine, open)
+  const w = await room(tag, engine, open)
   await w.assign(['북쪽 선착장 정박료', '갯벌 쪽 선착장 정박료'])
+  return w
+}
+
+it.each([1_200, 2_500, 6_500])('a helper told to hand back and still writing at the due time, %i ms past it, is waited for: the one result is written once, when it lands, with what it handed back', async over => {
+  const w = await writing(`writing-${over}`, over)
+  await vi.waitFor(() => expect(w.reported.length).toBe(1))
+  const [quick, slow] = await w.members()
+  expect(quick).toMatchObject({ state: 'done', handBack: { status: 'partial' } })
+  expect(slow).toMatchObject({ state: 'done', handBack: { status: 'partial', items: [{ text: tail(2), sources: [address(2)] }] } })
+  expect(slow).not.toHaveProperty('ended')
+  expect(slow).not.toHaveProperty('late')
+  expect(w.reported[0]! - w.created).toBeGreaterThan(jobDueMs([quick!, slow!]))
+  expect(w.reported[0]!).toBeGreaterThanOrEqual(Date.parse(slow!.finishedAt!) - 50)
+  await new Promise(go => setTimeout(go, 20_000))
+  expect(w.reported.length).toBe(1)
+})
+
+it.each([9_000, 14_000])('a helper still writing its hand-back %i ms past the due time is waited for 8 s and no longer: it is not ended there, the first result is written then with the part that was home and once more when this one lands', async over => {
+  const w = await writing(`writing-${over}`, over)
   await vi.waitFor(() => expect(w.reported.length).toBe(2))
   const [quick, slow] = await w.members()
   expect(quick).toMatchObject({ state: 'done', handBack: { status: 'partial' } })
   expect(slow).toMatchObject({ state: 'done', late: true, handBack: { status: 'partial', items: [{ text: tail(2), sources: [address(2)] }] } })
   expect(slow).not.toHaveProperty('ended')
-  expect(w.reported[0]! - w.created).toBeLessThanOrEqual(jobDueMs([quick!, slow!]) + 50)
+  expect(w.reported[0]! - w.created).toBeGreaterThanOrEqual(jobDueMs([quick!, slow!]) + 8_000)
+  expect(w.reported[0]! - w.created).toBeLessThanOrEqual(jobDueMs([quick!, slow!]) + 8_000 + 300)
   expect(w.reported[1]!).toBeGreaterThanOrEqual(Date.parse(slow!.finishedAt!) - 50)
+})
+
+it('a part that has read nothing by the due time was not told to hand back and is not waited for: the first result is written at the due time with it still working', async () => {
+  const { open } = pages(700)
+  let jobs = 0
+  const { engine } = vendor('codex', async turn => {
+    const mine = ++jobs
+    if (mine === 2) { for (let waited = 0; waited < 33_000; waited += 500) { turn.job.onToken?.('·'); await new Promise(go => setTimeout(go, 500)) } await turn.call('open_page', { url: address(2) }); await turn.call('hand_back', { items: [{ text: tail(2), sources: [address(2)] }], status: 'partial' }).catch(() => undefined); return '' }
+    await turn.call('open_page', { url: address(mine) })
+    await turn.call('hand_back', { items: [{ text: tail(mine), sources: [address(mine)] }], status: 'done' }).catch(() => undefined)
+    return ''
+  })
+  const w = await room('not-told', engine, open)
+  await w.assign(['등대 쪽 잔교 사용료', '방파제 쪽 잔교 사용료'])
+  await vi.waitFor(() => expect(w.reported.length).toBeGreaterThan(0))
+  const [quick, slow] = await w.members()
+  expect(w.reported[0]! - w.created).toBeLessThanOrEqual(jobDueMs([quick!, slow!]) + 50)
+  expect(slow).toMatchObject({ state: 'working', late: true })
+})
+
+it('a helper that read pages and ended with no hand-back and no words keeps the addresses it found and read, without the address of the results page', async () => {
+  const { open } = pages(700)
+  const search: AgentTool = { name: 'search_web', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => `results for "잔교" at https://search.example/?q=pier:\n- 잔교 사용료 — ${address(7)} — 사용료 안내` }
+  const { engine } = vendor('codex', async turn => { await turn.call('search_web', { query: '잔교' }); await turn.call('open_page', { url: address(3) }); throw new Error('the model stopped') })
+  const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  const paths = { cache: join(await mkdtemp(join(root, 'engram-finish-silent-')), '.engram') } as unknown as VaultPaths
+  await createBot(paths, { name: '미르' })
+  const created = await createTask(paths, '잔교 사용료 알아봐 줘', 'b1')
+  await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
+  const reported: number[] = []
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined })
+  const kit: TurnKit = { engine, workdir: '/w' as EngineCwd, guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), open, search] }
+  team.reportTo(() => { reported.push(Date.now()) })
+  await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '잔교 사용료', parts: [{ brief: '등대 쪽 잔교 사용료' }] }, { task: '' })
+  await vi.waitFor(() => expect(reported.length).toBeGreaterThan(0))
+  const [one] = (await listTasks(paths)).find(t => t.id === created.id)!.team!.members
+  expect(one).toMatchObject({ state: 'done', unfinished: true })
+  expect(one!.handBack).toBeUndefined()
+  expect(one!.sources).toEqual([address(7), address(3)])
 })
 
 it('named teammates that land a moment after the due time, while a teammate added later still works, get the first result when the last of them is home', async () => {

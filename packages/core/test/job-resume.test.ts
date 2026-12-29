@@ -76,7 +76,7 @@ it('an own part cut off by a quit gets one more start however late the app comes
   expect(restartJob(task, NOW)).toBe('report')
   expect(task.team!.members[0]).toMatchObject({ state: 'failed', ended: 'stopped' })
   expect(resultOwed(task)).toBe(true)
-  expect(continuationPrompt(task, 'report')).toContain('[ended without a result: it was stopped; nobody is working on it]')
+  expect(continuationPrompt(task, 'report')).toContain('[stopped before it finished, with nothing handed back; nobody is working on it]')
 })
 
 it('settles every card answered before the restart so none of them grants anything after it', () => {

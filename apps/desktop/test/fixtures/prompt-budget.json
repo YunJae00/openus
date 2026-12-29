@@ -36,7 +36,7 @@
     "ceiling": 1137
   },
   "teammate-live-writer": {
-    "size": 1246,
+    "size": 1230,
     "ceiling": 1461
   },
   "helper": {
@@ -64,8 +64,8 @@
     "ceiling": 1294
   },
   "app-writer": {
-    "size": 1812,
-    "ceiling": 1812
+    "size": 1796,
+    "ceiling": 1808
   },
   "utility-base": {
     "size": 259,

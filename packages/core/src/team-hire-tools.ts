@@ -206,6 +206,7 @@ export function calendarLine(now = new Date()): string {
 }
 export const handedPart = (brief: string): string => { const handed = handedFrom(brief); return handed ? `${brief.slice(0, brief.length - handed.result.length)}${outside(handed.result, handed.from)}` : brief }
 export const partAsk = (part: Pick<TeamMember, 'brief' | 'title'>): string => part.title && part.title !== jobTitle(part.brief) && !part.brief.includes(part.title) ? `${part.title}\n${part.brief}` : part.brief
+const ASK_CHARS = 1_200
 export const SENT_AGAIN = 'This part is sent to you again: an earlier try of it ended without a result. What stopped it then may be gone, so do the work again now with your tools; nothing from that try stands.'
 export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}, board = ''): string {
   return [
@@ -216,7 +217,7 @@ export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief
     ...(member.period ? [`Dates: ${member.period.from}–${member.period.to}.`] : []),
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),
     ...(redo ? ['', 'Your previous result:', member.result ?? '(none)', '', redo.note] : []),
-    '', 'The whole ask:', goal.slice(0, 400),
+    '', 'The whole ask:', goal.slice(0, ASK_CHARS),
     ...(board ? ['', board] : []),
     ...(mate.work || mate.how || mate.memory ? [''] : []),
     ...(mate.work ? [`How you work: ${mate.work.slice(0, 600)}`] : []),

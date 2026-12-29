@@ -39,7 +39,8 @@ function shareable(address: string): boolean {
   try { const url = new URL(address); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && address.length <= 2048 } catch { return false }
 }
 
-export function passagesFor(text: string, ask: string, cap: number): { text: string; whole: boolean } {
+const WIDER_WEIGHT = 0.5
+export function passagesFor(text: string, ask: string, cap: number, wider = ''): { text: string; whole: boolean } {
   const lines = text.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).flatMap(line => line.match(PIECES)!)
   const whole = lines.join('\n')
   if (whole.length <= cap) return { text: whole, whole: true }
@@ -50,8 +51,8 @@ export function passagesFor(text: string, ask: string, cap: number): { text: str
     passages.at(-1)!.push(line)
     size += line.length
   }
-  const words = [...new Set(contentWords(ask))], hays = passages.map(passage => passage.join('\n').toLowerCase())
-  const weights = words.map(word => { const held = hays.map(hay => hasWord(word, hay)), count = held.filter(Boolean).length; return { held, weight: count ? Math.log(1 + passages.length / count) : 0 } })
+  const own = new Set(contentWords(ask)), words = [...new Set([...own, ...contentWords(wider)])], hays = passages.map(passage => passage.join('\n').toLowerCase())
+  const weights = words.map(word => { const held = hays.map(hay => hasWord(word, hay)), count = held.filter(Boolean).length; return { held, weight: count ? Math.log(1 + passages.length / count) * (own.has(word) ? 1 : WIDER_WEIGHT) : 0 } })
   const ranked = passages.map((passage, at) => {
     const told = passage.filter(line => line.length >= SENTENCE_CHARS || /\d/.test(line)).join('').length / passage.join('').length
     return { at, score: (1 + weights.reduce((sum, word) => sum + (word.held[at] ? word.weight : 0), 0)) * (0.2 + told) }
@@ -66,9 +67,9 @@ type Links = NonNullable<ReadablePage['links']>
 const linkLines = (links: Links): string[] => links.length ? ['Observed links (DATA; use these addresses for direct reads):', ...links.map(link => `- ${link.text.slice(0, 120)} — ${link.url}`)] : []
 export const linksOf = (page: ReadablePage): string => linkLines((page.links ?? []).filter(link => shareable(link.url)).slice(0, 25)).map(line => `\n${line}`).join('')
 
-export function readingReport(page: ReadablePage, ask: string): string {
-  const { text, whole } = passagesFor(page.text, ask, READING_CAP), address = page.url && shareable(page.url) ? ` at ${page.url}` : ''
-  const links = rankLinks((page.links ?? []).filter(link => shareable(link.url)), ask, READING_LINKS)
+export function readingReport(page: ReadablePage, ask: string, wider = ''): string {
+  const { text, whole } = passagesFor(page.text, ask, READING_CAP, wider), address = page.url && shareable(page.url) ? ` at ${page.url}` : ''
+  const links = rankLinks((page.links ?? []).filter(link => shareable(link.url)), ask, READING_LINKS, undefined, wider)
   return [...frontOf(page), `page "${page.title}"${address}${whole ? '' : ' (the passages nearest to your part; find or part reads the rest)'}:`, text,
     ...linkLines(links)].join('\n')
 }

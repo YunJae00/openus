@@ -1024,7 +1024,7 @@ test('a hand-over to someone still working holds its place in that job when assi
   expect(o.away.team!.hires).toBe(TEAM_MAX_HIRES)
   const next = o.away.team!.members.find(m => m.id === id)!
   expect(next).toMatchObject({ role: '하린', background: true, givenBy: { task: o.away.id, part: kim.id }, sessionKey: '', peer: { inbox: `peer:${o.away.id}:${id}` } })
-  expect(handedFrom(next.brief)).toMatchObject({ from: '지민', result: JSON.stringify(kim.handBack) })
+  expect(handedFrom(next.brief)).toMatchObject({ from: '지민', result: JSON.stringify({ items: kim.handBack!.items }) })
   settleMember(next, backed(next, { answer: '1. 남문 야시장 2. 중앙 야시장 3. 강변 야시장' }), '2026-11-16T02:01:00.000Z')
   expect(card(o.away).backs.map(r => [r.who, r.state])).toContainEqual(['하린', 'done'])
   expect(continuationPrompt(o.away, 'report')).toContain('강변 야시장')
@@ -1040,7 +1040,7 @@ test('a source that finishes while assign brings someone back hands over that fi
   expect(out).toEqual({ started: [], addedToTeam: ['서연'], handsOverWhenDone: [{ from: '지민', to: '서연' }] })
   expect(await o.named('서연')).toBeDefined()
   const next = o.away.team!.members.find(m => m.role === '서연')!
-  expect(handedFrom(next.brief)).toMatchObject({ from: '지민', result: JSON.stringify(kim.handBack) })
+  expect(handedFrom(next.brief)).toMatchObject({ from: '지민', result: JSON.stringify({ items: kim.handBack!.items }) })
   expect(next.givenBy).toEqual({ task: o.away.id, part: kim.id, botId: kim.botId })
   expect(o.later.at(-1)).toEqual([next.id])
   expect(o.away.team!.hires).toBe(1)

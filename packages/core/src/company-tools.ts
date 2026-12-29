@@ -124,7 +124,7 @@ export const handoffBrief = (brief: string, from: string, result: string, job = 
   return `${brief}\n\nHanded over by ${from}${what ? ` (their job: ${what})` : ''}. Work from this result, and keep the facts you use from it as they are:\n${result.replace(CUT_SHORT, '')}`
 }
 export function chainPart(task: DelegatedTask, m: TeamMember & { then: NonNullable<TeamMember['then']> }, at: string): string {
-  const to = createMember(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, m.role, m.handBack ? JSON.stringify(m.handBack) : m.result ?? '', m.brief), botId: m.then.botId, peer: { inbox: '' }, givenBy: { task: task.id, part: m.id, ...(m.botId ? { botId: m.botId } : {}) }, ...(m.then.voice ? { voice: m.then.voice } : {}), title: m.then.own?.covers || jobTitle(m.then.brief), lookup: true, ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, at, true).id
+  const to = createMember(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, m.role, m.handBack ? JSON.stringify({ items: m.handBack.items }) : m.result ?? '', m.brief), botId: m.then.botId, peer: { inbox: '' }, givenBy: { task: task.id, part: m.id, ...(m.botId ? { botId: m.botId } : {}) }, ...(m.then.voice ? { voice: m.then.voice } : {}), title: m.then.own?.covers || jobTitle(m.then.brief), lookup: true, ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, at, true).id
   logTask(task, `${m.role} handed over to ${m.then.who}`)
   return to
 }

@@ -63,7 +63,7 @@ export function browserReadBatch(courier: WebCourier, signIn?: SignIn, emit?: (m
           const destinationMatches = normalizedUrl(page.url) === normalizedUrl(request.url) || page.requestedUrl === request.url
           const gone = notThere(request.url, page.status), failed = !destinationMatches || page.dialog && !page.text.trim() || gone || page.faults?.length
           const ready = !failed && checkPage(page, { id: `page-${completed + 1}`, url: page.url, ready: request.ready }).status === 'passed'
-          reports.push({ url: page.url, ready, observation: gone ? gone + linksOf(page) : `${ready || failed ? '' : `${NOT_READY}\n\n`}${context.reading && !request.find ? readingReport(page, context.reading) : pageReport(page, 1, request.find)}` })
+          reports.push({ url: page.url, ready, observation: gone ? gone + linksOf(page) : `${ready || failed ? '' : `${NOT_READY}\n\n`}${context.reading && !request.find ? readingReport(page, context.reading, context.wider) : pageReport(page, 1, request.find)}` })
           if (failed) {
             return `${completed ? '' : 'that did not work: '}${JSON.stringify({ summary: `Batch stopped: ${completed}/${requests.length} readiness checks passed. Inspect the failed page; do not repeat completed reads.`, completed, requested: requests.length, pages: reports })}`
           }

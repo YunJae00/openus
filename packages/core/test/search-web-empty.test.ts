@@ -35,11 +35,19 @@ it('searches a default results page until the person\'s own search is learned, a
   expect(said).not.toMatch(/no search address|Where should I search/)
 })
 
-it('searches where the person would: a Korean ask goes to the Korean results page even when the query is written in English', async () => {
-  const asked: string[] = []
-  const run = (query: string, task: string) => navigationTools({ courier: { fetchPage: async (url: string) => { asked.push(url); return { url, title: '', text: '', links: [] } } }, guided: false } as unknown as BotToolDeps)
+it('a search goes to the results page its own words fit: a query in Latin letters is not sent to the Korean page because the brief of its part is Korean, a query with Hangul is, and the search page learned from the person still wins', async () => {
+  const asked: string[] = [], went: unknown[] = []
+  const run = (query: string, task: string, searchTemplate?: () => Promise<string | null>) => navigationTools({ courier: { fetchPage: async (url: string) => { asked.push(url); return { url, title: '', text: '', links: [] } } }, guided: false, onMetric: (metric: { operation?: string }) => { if (metric.operation === 'search') went.push(metric) }, ...(searchTemplate ? { searchTemplate } : {}) } as unknown as BotToolDeps)
     .find(tool => tool.name === 'search_web')!.run({ query }, { task, steps: [], read: '' } as never)
-  await run('Lisbon tram fares 2026', '리스본 트램 요금 얼마인지 봐줘')
-  await run('Lisbon tram fares 2026', 'How much is a Lisbon tram ride?')
-  expect(asked.map(url => new URL(url).host)).toEqual(['search.naver.com', 'www.bing.com'])
+  await run('Porto pastel de nata bakeries opening hours', '포르투 에그타르트 가게 영업 시간\n포르투 맛집 조사')
+  await run('포르투 에그타르트 가게 영업 시간', 'Find Porto bakery opening hours')
+  await run('Porto 에그타르트 bakery', 'Find Porto bakery opening hours')
+  await run('Porto pastel de nata bakeries', '포르투 맛집 조사', async () => 'https://search.example/?q={q}')
+  expect(asked.map(url => new URL(url).host)).toEqual(['www.bing.com', 'search.naver.com', 'search.naver.com', 'search.example'])
+  expect(went).toEqual([
+    { kind: 'tool', operation: 'search', at: 'www.bing.com', query: 'Porto pastel de nata bakeries opening hours' },
+    { kind: 'tool', operation: 'search', at: 'search.naver.com', query: '포르투 에그타르트 가게 영업 시간' },
+    { kind: 'tool', operation: 'search', at: 'search.naver.com', query: 'Porto 에그타르트 bakery' },
+    { kind: 'tool', operation: 'search', at: 'search.example', query: 'Porto pastel de nata bakeries' },
+  ])
 })

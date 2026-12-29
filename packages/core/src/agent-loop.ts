@@ -19,6 +19,7 @@ export interface AgentToolContext {
   onCommitted?(): void
   onSources?(names: string[]): void
   reading?: string
+  wider?: string
   read?: string
   wrote?: string
   say?: string

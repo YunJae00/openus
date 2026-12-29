@@ -91,7 +91,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             }
           }
           const near = args['part'] === undefined && !findOf(args) ? context.reading : undefined
-          const key = JSON.stringify([url, partOf(args), findOf(args), near])
+          const key = JSON.stringify([url, partOf(args), findOf(args), near, context.wider])
           const held = read.get(key)
           if (held) {
             context.onObservedAfterAction?.()
@@ -124,7 +124,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             return `${pageReport(page, partOf(args), findOf(args))}\n\nThis page is mostly links: if the text above does not hold the answer, open one of the links, or search instead; if the whole list is wanted, call open_page again with the same address`
           }
           const gone = notThere(url, page.status), refused = gone ? `${gone} Reach the right page from the site's own menus or search rather than guessing another address.` : ''
-          const report = refused ? refused + linksOf(page) : near ? readingReport(page, near) : pageReport(page, partOf(args), findOf(args))
+          const report = refused ? refused + linksOf(page) : near ? readingReport(page, near, context.wider) : pageReport(page, partOf(args), findOf(args))
           if (!gone && page.text.trim() && !page.faults?.length && !findOf(args) && !(shape && isResultsPage(page.url, shape))) {
             context.onObservedAfterAction?.()
             read.set(key, report)
@@ -145,7 +145,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
         async run(args, context) {
           const query = str(args, 'query'), started = Date.now()
           if (!query) return 'search_web needs something to look for'
-          const general = (await deps.searchTemplate?.()) || defaultSearchTemplate(context.task || query)
+          const general = (await deps.searchTemplate?.()) || defaultSearchTemplate(query)
           const news = args['kind'] === 'news', chosen = ['day', 'week', 'month'].find(one => one === args['period']) as Parameters<typeof newsTemplate>[1]
           const asked = `${query} ${context.task ?? ''}`.replace(HOST_TODAY, ' '), asOf = new Date()
           const begun = periodSpans(asked, asOf).filter(span => span.from.getTime() <= asOf.getTime()).sort((a, b) => a.from.getTime() - b.from.getTime())[0]
@@ -165,7 +165,9 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
           const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal, true), context)
           if (!passed) return WALL_UNREAD
           page = passed
-          const at = page.url || url, now = new Date(), cap = news ? together ? NEWS_COUNTED_CAP : NEWS_CAP : RESULTS_CAP
+          const at = page.url || url, now = new Date()
+          deps.onMetric?.({ kind: 'tool', operation: 'search', at: hostOf(at), query: query.slice(0, 80) })
+          const cap = news ? together ? NEWS_COUNTED_CAP : NEWS_CAP : RESULTS_CAP
           const list = (from: typeof page, where: string) => searchResults((from.links ?? []).map(link => ({ ...link, url: namedTarget(link.url) ?? link.url })), from.text, query, where, cap, now)
           const listed = list(page, at), counted = news && count !== undefined
           const fresh = period ? listed.filter(one => inPeriod(one.date, period, now)) : counted && !/(?:19|20)\d\d/.test(asked) ? listed.filter(one => inPeriod(one.date, 'year', now)) : listed

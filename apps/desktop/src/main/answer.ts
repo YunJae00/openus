@@ -245,18 +245,22 @@ export async function answer(world: World, message: string, options: AnswerOptio
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
   type Reading = { first: DelegatedTask; last: DelegatedTask; change: JobChange }
   const heardOn: { said: readonly string[]; job: Promise<DelegatedTask | undefined> }[] = [], changes: Promise<Reading | undefined>[] = []
-  let secondJob = false
+  let secondJob = false, steerNow: AgentTool | undefined
+  const takenOff = new Set<string>()
   const readChange = (said: readonly string[]): void => {
     if (internal && !heard.length || scheduled || resultRow || teammate) return
     const before = world.history.filter(row => row.role === 'assistant' && !row.progress).at(-1)?.text
     heardOn.push({ said, job: listTasks(paths).then(tasks => openJobOf(tasks, room?.id ?? botId)) })
-    const sofar = [...heardOn]
+    const sofar = [...heardOn], turn = changes.length + 1
     changes.push((async () => {
       const jobs = await Promise.all(sofar.map(one => one.job)), last = jobs.at(-1)
       if (!last) return undefined
       const messages = sofar.filter((_, at) => jobs[at]?.id === last.id).flatMap(one => one.said), first = jobs.find(job => job?.id === last.id)!
       const read = await inCallerSlot(() => collectResult(engine, { prompt: jobChangePrompt(last, { messages, language, ...(before ? { before } : {}) }), tier: MODEL_TIER.lead, jsonSchema: jobChangeSchema(last), workdir: engineCwd(paths), ...(signal ? { signal } : {}) }))
-      return { first, last, change: readJobChange(extractJson(read), last) }
+      const reading = { first, last, change: readJobChange(extractJson(read), last) }
+      const now = reading.change.off.length && changes.length === turn && steerNow && !pass && !signal?.aborted ? (await listTasks(paths)).find(job => job.id === last.id) : undefined
+      for (const args of now ? jobChangeCalls({ off: reading.change.off, swap: [], add: [], condition: '' }, { ...reading, now, apart: false }) : []) { takenOff.add(String(args['off'])); onStep?.(`steer: ${Object.values(args)[0]}`); await steerNow!.run(args, { task: message, ...(signal ? { signal } : {}) }) }
+      return reading
     })().catch(error => { if (!signal?.aborted) flog('job-change', error); return undefined }))
   }
   const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); readChange(words) } return words })
@@ -330,6 +334,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   try {
     memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
     const jobs = await listTasks(paths), changesJob = everyTool.find(tool => tool.name === 'steer')
+    steerNow = changesJob
     readChange([message])
     if (waits && !resultRow && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
     const bots = await loadBots(paths)
@@ -366,7 +371,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     await Promise.all(handing)
     if (changesJob && !nothingToAdd) for (const reading of new Map((await Promise.all(changes)).flatMap(one => one ? [[one.last.id, one] as const] : [])).values()) {
       const now = (await listTasks(paths)).find(job => job.id === reading.last.id)
-      for (const args of now && !signal?.aborted ? jobChangeCalls(reading.change, { ...reading, now, apart: secondJob }) : []) { onStep?.(`steer: ${Object.values(args)[0]}`); await changesJob.run(args, { task: message, ...(signal ? { signal } : {}) }) }
+      for (const args of now && !signal?.aborted ? jobChangeCalls(reading.change, { ...reading, now, apart: secondJob }).filter(args => !takenOff.has(String(args['off']))) : []) { onStep?.(`steer: ${Object.values(args)[0]}`); await changesJob.run(args, { task: message, ...(signal ? { signal } : {}) }) }
     }
     const draft = handedOff() ? '' : groupSay() ?? (result.answer.trim() ? `${head}${result.answer}` : streamed.trim())
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }
