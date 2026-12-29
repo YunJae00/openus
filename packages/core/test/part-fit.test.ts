@@ -192,6 +192,30 @@ test('a bot a part makes is named by the head of the row\'s label, or of the new
   expect((await loadBots(d.paths)).filter(bot => bot.id !== d.lead.id).map(bot => [bot.name, bot.madeFor?.covers])).toEqual(names.map((who, at) => [who, labels[at]]))
 })
 
+test('a call whose rows name nobody and whose whom-field holds the stored name of one teammate is that teammate\'s work: no bot is made; with a named row, two names or no name in the field the nameless rows still make their own bots', async () => {
+  const d = await desk()
+  await d.assign(job('t1', d.lead, '화분 하나 봇 만들어서 살펴줘'), [{ who: '화분 조사', covers: '몬스테라 물 주기', brief: '몬스테라 물 주는 간격' }])
+  await d.assign(job('t0', d.lead, '화분 흙도 봇 하나'), [{ who: '화분', covers: '분갈이 흙', brief: '분갈이 흙 종류' }])
+  await d.assign(job('t9', d.lead, '거름도 봇 하나'), [{ who: '거름 담당', covers: '거름 주는 때', brief: '거름 주는 때' }])
+  const before = (await loadBots(d.paths)).map(bot => bot.id).sort()
+  const call = async (id: string, newBots: string, parts: Record<string, unknown>[]) => {
+    const task = job(id, d.lead, '그럼 이어서 분갈이 때랑 비료도 마저 봐줘')
+    const host: AssignHost = { change: async work => work(task, [task]), release: async () => undefined, later: async () => undefined, running: async () => [], ...peerEnds(d.paths, task), said: () => task.goal, job: () => ({ change: async () => undefined, later: async () => undefined }) }
+    return { task, out: JSON.parse(await assignTool(d.paths, host, () => undefined).run({ ask: task.goal, newBots, parts }, { task: '' }) as string) as Facts }
+  }
+  for (const [id, newBots] of [['t2', '기존 화분 조사 봇에게 맡겨줘'], ['t3', '화분 조사에게 넘겨 주세요.'], ['t4', "the earlier '화분 조사' teammate"]] as const) {
+    const { task, out } = await call(id, newBots, [{ covers: '몬스테라 분갈이 때' }, { covers: '몬스테라 비료' }])
+    expect(out.started, newBots).toEqual([{ who: '화분 조사', part: '몬스테라 분갈이 때, 몬스테라 비료' }])
+    expect(out.addedToTeam, newBots).toBeUndefined()
+    expect(task.team!.members.map(m => m.botId), newBots).toEqual([(await d.named('화분 조사'))!.id])
+    expect((await loadBots(d.paths)).map(bot => bot.id).sort(), newBots).toEqual(before)
+  }
+  expect((await call('t5', '화분 조사랑 거름 담당에게', [{ covers: '선인장 햇빛' }])).out.addedToTeam).toEqual(['선인장 햇빛'])
+  expect((await call('t6', '화분 조사처럼 하나 더', [{ who: '화분 조사', covers: '몬스테라 잎 닦기' }, { covers: '고무나무 물 주기' }])).out.started).toEqual([{ who: '화분 조사', part: '몬스테라 잎 닦기' }, { who: '고무나무 물 주기', part: '고무나무 물 주기' }])
+  expect((await call('t7', '봇 하나', [{ covers: '스투키 물 주기' }])).out.addedToTeam).toEqual(['스투키 물 주기'])
+  expect((await call('t8', 'none', [{ covers: '산세베리아 물 주기' }])).out.addedToTeam).toBeUndefined()
+})
+
 test('rows of one call that name one teammate are one part for that teammate with every row\'s words, a row that repeats one of them is refused alone, and a bot that still holds a part from an earlier call gets no second', async () => {
   const d = await desk()
   await d.assign(job('t1', d.lead, '마당 꾸미기 봇 하나 만들어서 살펴줘'), [{ who: '마당 조사', covers: '잔디 고르기', brief: '마당에 깔 잔디 종류를 알아봐줘' }])

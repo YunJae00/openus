@@ -92,6 +92,22 @@ describe('the after-turn call gives a kind per fact', () => {
     }
   })
 
+  it('a turn the person\'s message did not start makes no after-turn call: another bot\'s brief and a schedule\'s text are not the person\'s words', async () => {
+    const reply = JSON.stringify({ facts: [{ kind: 'project', text: '튤립과 수국 도매가 비교에서 수국을 맡았다', replaces: 0 }] })
+    for (const from of ['bot', 'schedule'] as const) {
+      const paths = await tempPaths(), run = vi.fn(async function* () { yield { type: 'result', text: reply } })
+      await rememberTurn({ steps: [], engine: { id: 'claude', run } as unknown as Engine, workdir: paths.workspace as never, paths, botId: 'florist', message: '수국 도매가, 산지, 출처 링크', answer: '수국은 한 단에 9천 원이에요.', from })
+      expect(run, from).not.toHaveBeenCalled()
+      expect(await kinds(paths, PERSON_MEMORY), from).toEqual([])
+      expect(await kinds(paths, 'florist'), from).toEqual([])
+    }
+    const paths = await tempPaths()
+    await rememberTurn({ steps: [], engine: saying(reply), workdir: paths.workspace as never, paths, botId: 'florist', message: '수국 도매가, 산지, 출처 링크', answer: '수국은 한 단에 9천 원이에요.' })
+    expect(await kinds(paths, PERSON_MEMORY)).toEqual([['튤립과 수국 도매가 비교에서 수국을 맡았다', 'project']])
+    const wired = await readFile(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
+    expect(wired).toContain("...(turn?.peer ? { from: 'bot' as const } : request.scheduled ? { from: 'schedule' as const } : {}),")
+  })
+
   it('keeps nothing from a reply where one fact has no kind', async () => {
     const paths = await tempPaths()
     await turn(paths, { facts: [{ scope: 'everyone', kind: 'how', text: '견적서는 부가세 포함 금액으로 쓴다', replaces: 0 }, { scope: 'own', text: '어버이날 예약은 5월 6일에 마감한다', replaces: 0 }] })

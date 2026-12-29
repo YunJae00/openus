@@ -99,8 +99,10 @@ export async function rememberTurn(deps: {
   previous?: string
   places?: string[]
   steps: TurnStep[]
+  from?: 'bot' | 'schedule'
   signal?: AbortSignal
 }): Promise<void> {
+  if (deps.from) return
   if (successfulTurnSteps(deps.steps).some(step => step.tool === KEEPS_FACT) || deps.steps.some(step => step.acted && !step.seeded && !HAND_OFFS.has(step.tool))) return
   if (!memorableTurn(deps.message, deps.answer)) return
   let known: string[] = []
