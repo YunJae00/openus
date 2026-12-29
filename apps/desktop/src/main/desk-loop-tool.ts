@@ -17,6 +17,7 @@ export interface UseAppInputs {
   workdir: EngineCwd
   observation(snapshot: string): DeskObservation | undefined
   windows: DeskLoopInputs['windows']
+  blocked<T>(error: unknown, context: { task?: string; signal?: AbortSignal }, again: () => Promise<T>): Promise<T>
   readable?(): Promise<boolean>
   said(signal: AbortSignal): Promise<void>
   sound(signal: AbortSignal): Promise<void>
@@ -46,7 +47,7 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
           if (session.error) throw new Error(session.error)
           return extractJson(session.answer)
         } } : {},
-        observation: inputs.observation, windows: async () => { const listed = await inputs.windows(); return !inputs.readable || await inputs.readable() ? listed : listed.map(one => ({ name: one.name })) }, said: inputs.said, sound: inputs.sound, step: (kind, app) => inputs.step(`desk_${kind}: ${app}`), skills: inputs.skills,
+        observation: inputs.observation, windows: async () => { const listed = await inputs.windows().catch((error: unknown) => { if (context.entry) throw error; return inputs.blocked(error, context, inputs.windows) }); return !inputs.readable || await inputs.readable() ? listed : listed.map(one => ({ name: one.name })) }, said: inputs.said, sound: inputs.sound, step: (kind, app) => inputs.step(`desk_${kind}: ${app}`), skills: inputs.skills,
       }))
       inputs.ended(result)
       if (result.status === 'interrupted') await inputs.heardOut(context.signal ?? new AbortController().signal)

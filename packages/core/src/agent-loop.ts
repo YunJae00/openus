@@ -14,6 +14,7 @@ import { contextText, MODEL_TIER, type ModelRole, type Persona, type PromptConte
 export interface AgentToolContext {
   task: string
   signal?: AbortSignal
+  entry?: true
   steps?: readonly AgentLoopStep[]
   onObservedAfterAction?(): void
   onCommitted?(): void

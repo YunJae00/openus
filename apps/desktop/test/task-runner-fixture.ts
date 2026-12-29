@@ -20,6 +20,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
   await mkdir(paths.inbox, { recursive: true })
   const sent: { request: ChatRequestDto; extra?: TaskTurn }[] = [], events: EngramEvent[] = [], remembered: string[] = [], notified: string[] = [], learned: string[][] = [], delivered: string[] = [], deliveredAsked: (string | undefined)[] = [], attemptedKeys: string[] = []
   let last: TurnOutcome | undefined
+  const stops: string[][] = []
   const aborted: { resolve?: () => void } = {}
   const runner: ReturnType<typeof taskRunner> = taskRunner({
     paths,
@@ -30,7 +31,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     },
     outcome: () => { const o = last; last = undefined; return o },
     abort: () => { aborted.resolve?.() },
-    stop: async () => false,
+    stop: async (channel, said) => { stops.push([channel, said]) },
     broadcast: (event) => { events.push(event); heard?.(event) },
     ...(offered ? { offered } : {}),
     remember: async (text) => { remembered.push(text); await writeCapture(paths.inbox, text) },
@@ -58,7 +59,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     expect(task.state).toBe(state)
     return task
   })
-  return { paths, runner, sent, events, remembered, notified, learned, delivered, deliveredAsked, attemptedKeys, aborted, call, chat, settle }
+  return { paths, runner, sent, events, remembered, notified, learned, delivered, deliveredAsked, attemptedKeys, aborted, stops, call, chat, settle }
 }
 
 export const pressed = (target: string, committed = true) => ({ tool: 'press', args: { target }, observation: `pressed "${target}"`, ...(committed ? { committed: true } : {}) })

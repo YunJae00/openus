@@ -1062,7 +1062,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-record.ts": {
-      "prose": 162,
+      "prose": 392,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/jobs/prompts.ts": {

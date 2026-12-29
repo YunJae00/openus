@@ -123,5 +123,7 @@ it('a job the person stopped is told as over and keeps what it already sent, whi
   await updateTask(paths, task.id, t => { t.state = 'stopped' })
   expect(await left()).toContain('"remaining":"Nothing: the person stopped that job')
   expect(await left()).not.toContain('Interrupted work')
+  expect(await left()).toContain('The Task below is a new message they sent after it')
+  expect(await left()).not.toMatch(/continues that job|recentResults/)
   expect(await left()).toContain('"committedActions":[{"tool":"press_send","args":{"to":"gardener"}}]')
 })

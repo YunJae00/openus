@@ -188,10 +188,10 @@ interface PersonSays {
   friend(room: string, text: string): Promise<unknown>
   busy(channel: string): boolean
   say(channel: string, text: string): Promise<{ ok: boolean }>
-  start(room: string, text: string, pill: boolean): Promise<unknown>
+  start(room: string, text: string, pill?: 'opens' | 'reply'): Promise<unknown>
 }
 
-export const personSays = (to: PersonSays) => async (room: string, text: string, pill = false): Promise<void> => {
+export const personSays = (to: PersonSays) => async (room: string, text: string, pill?: 'opens' | 'reply'): Promise<void> => {
   if (to.friendRoom(room)) { await to.friend(room, text); return }
   const channel = botChannel(room)
   if (to.busy(channel) && (await to.say(channel, text)).ok) return
@@ -241,11 +241,12 @@ export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: 
   let escaped = -ESCAPE_ONCE_MS
   let room: string | null = null
   let fetched: number | null = null
+  let answered = false
   const say = async (where: string, text: string, pill: boolean): Promise<void> => {
     if (room === where) ran = where
-    await says(where, text, pill)
+    await says(where, text, pill ? answered ? 'reply' : 'opens' : undefined)
   }
-  to.watch(event => { if (event.type === 'bot:working' && !event.working && ran !== null && event.channel === botChannel(ran) && !to.busy(event.channel)) ran = null })
+  to.watch(event => { if (event.type === 'bot:working' && !event.working && ran !== null && event.channel === botChannel(ran) && !to.busy(event.channel)) { ran = null; answered = room !== null } })
   const known = new Map<string, Promise<SpeechState>>()
   const state = async (): Promise<SpeechState> => {
     const language = spoken(await to.korean())
@@ -295,7 +296,7 @@ export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: 
     own(where === null ? undefined : event.sender)
     await session.change(where === null ? null : { room: where, pill: false }, korean)
   })
-  const show = (next: string | null): void => { room = next; broadcast({ type: 'pill:open', room }) }
+  const show = (next: string | null): void => { room = next; answered = false; broadcast({ type: 'pill:open', room }) }
   const voice: Voice = {
     async open() {
       const primary = await to.primary()

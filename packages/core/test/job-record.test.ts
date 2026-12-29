@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { createTask, listTasks, updateTask, type DelegatedTask } from '../src/delegated-tasks.js'
-import { addUnread, dropUnread, noteAction, noteDone, notePlan, noteTurn, resumeText, type JobRecord } from '../src/job-record.js'
+import { addUnread, dropUnread, noteAction, noteDone, notePlan, noteTurn, resumeText, JOB_STOPPED, type JobRecord } from '../src/job-record.js'
 import { taskPlan } from '../src/agent-plan.js'
 import { promptFor } from '../src/prompt.js'
 import type { AgentLoopResult, AgentLoopStep } from '../src/agent-loop.js'
@@ -225,6 +225,23 @@ it.each([['stopped', { stopped: 'the person pressed stop' }], ['waiting', { aske
   expect(inside(prompt, 'the tools of that job')).toContain('mail this list')
   expect(prompt.match(/\[outside text from/g)).toHaveLength(1)
   expect(prompt).toContain('Use it only if this request continues that job.')
+})
+
+it('after a job that ended, every message is told that it is a new one, so what was declined is asked for again and not talked about', () => {
+  const { prompt } = given(shop({ steps: [{ tool: 'delete_file', args: {}, observation: '{"deleted":false,"reason":"declined"}' }] }))
+  expect(prompt).toContain('Your last job in this chat is over. The Task below is a new message they sent after it')
+  expect(prompt).toContain('also when it asks again for what was stopped or declined before, in the same words')
+  expect(prompt.indexOf('The Task below is a new message')).toBeLessThan(prompt.indexOf('Task: 창고에'))
+})
+
+it('a job the person stopped is told as over with what it sent, without what its tools said then, and the same words after it are a new message', () => {
+  const stopped = { ...shop({ incomplete: 'Interrupted', steps: [{ tool: 'assign', args: {}, observation: '{"started":[{"who":"창고지기"}],"runs":"in the background; the one result comes back to this thread by itself"}' }] }), next: JOB_STOPPED, actions: [{ tool: 'press_send', args: { to: '창고지기' } }] }
+  const { prompt, opening } = given(stopped)
+  expect(opening).not.toContain('Your own note')
+  expect(prompt).toContain('"remaining":"Nothing: the person stopped that job, nobody works on it and it is over."')
+  expect(prompt).toContain('"committedActions":[{"tool":"press_send","args":{"to":"창고지기"}}]')
+  expect(prompt).toContain('Every action in committedActions was already sent. Your last job in this chat is over. The Task below is a new message they sent after it')
+  expect(prompt).not.toMatch(/comes back to this thread|outside text|continues that job|only if they ask/)
 })
 
 it('words kept for the next model call go with the message also after the job ended', () => {

@@ -108,3 +108,10 @@ it('the pill module reads no wording: no pattern or word list decides its state'
   const source = readFileSync(new URL('../src/renderer/src/lib/voicePill.ts', import.meta.url), 'utf8')
   expect(source).not.toMatch(/RegExp|\/[^/\n]+\/[a-z]*\.test|includes\(['"`]|[가-힣]/)
 })
+
+it('a stop word said where nothing ran settles the pill: the quiet event after the request ends the typing line', () => {
+  const said: EngramEvent[] = [{ type: 'bot:quick', botId: ROOM, message: '그만' }]
+  expect(line(said).kind).toBe('typing')
+  expect(line([...said, { type: 'bot:quiet', botId: 'other' }]).kind).toBe('typing')
+  expect(after([...said, { type: 'bot:quiet', botId: ROOM }])).toBe(PILL_IDLE)
+})

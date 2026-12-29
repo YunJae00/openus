@@ -25,7 +25,8 @@ const DONE_LINES = 40, DONE_CHARS = 300, NEXT_CHARS = 600, ACTIONS = 40, RECENT 
 const RECORD_FIELDS: readonly string[] = ['done', 'done.*.at', 'done.*.kind', 'done.*.text', 'at', 'request', 'next', 'plan', 'plan.phases', 'plan.completed', 'actions', 'actions.*.tool', 'actions.*.args', 'recent', 'recent.*.tool', 'recent.*.observation', 'last', 'collection', 'unread', 'resumes', 'resumedAt']
 export const TURN_STARTED = 'Turn started; inspect current state before resuming.'
 const JOB_ENDED = 'No pending work: that job ended. A later request is new work, even in the same words.'
-export const JOB_STOPPED = 'Nothing: the person stopped that job, nobody works on it and it is over. It goes on only if they ask for it again.'
+export const JOB_STOPPED = 'Nothing: the person stopped that job, nobody works on it and it is over.'
+const NEW_MESSAGE = 'Your last job in this chat is over. The Task below is a new message they sent after it: what it asks for is new work, started now with your tools, also when it asks again for what was stopped or declined before, in the same words.'
 export const TURN_INTERRUPTED = 'Interrupted work may have changed the app. Verify before repeating any action.'
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max
@@ -112,18 +113,20 @@ export function trimSuperseded(tasks: readonly Job[]): void {
   }
 }
 
-function jobNote(record: JobRecord): string {
+function jobNote(record: JobRecord, results = true): string {
   const note = JSON.stringify({ at: record.at, request: record.request ?? '', remaining: record.next ?? '', lastResponse: record.last ?? '', committedActions: record.actions ?? [] })
-  const results = record.collection !== undefined || record.recent?.length ? JSON.stringify({ collection: record.collection, recentResults: record.recent ?? [] }) : ''
-  return [`Your own note on your last job in this chat: ${note}`, results ? outside(results, 'the tools of that job') : ''].filter(Boolean).join('\n')
+  const read = results && (record.collection !== undefined || record.recent?.length) ? JSON.stringify({ collection: record.collection, recentResults: record.recent ?? [] }) : ''
+  return [`Your own note on your last job in this chat: ${note}`, read ? outside(read, 'the tools of that job') : ''].filter(Boolean).join('\n')
 }
 
 export function resumeText(record: JobRecord | undefined, unread: readonly string[], history: readonly { role: string; text: string }[]): { resume: string; lastJob: string } {
-  const note = record?.at === undefined ? '' : jobNote(record), ended = record?.next === JOB_ENDED
+  const ended = record?.next === JOB_ENDED, stopped = record?.next === JOB_STOPPED
+  const note = record?.at === undefined ? '' : jobNote(record, !stopped)
   const saved = new Set(history.filter(turn => turn.role === 'user').map(turn => turn.text))
   const pending = unread.filter(text => !saved.has(withoutSecrets(text, text)))
+  const told = !note ? '' : ended ? NEW_MESSAGE : stopped ? `${note}\nEvery action in committedActions was already sent. ${NEW_MESSAGE}` : `${note}\nUse it only if this request continues that job. Every action in committedActions was already sent and is never repeated; look at the current state before acting.`
   return {
     lastJob: ended ? note : '',
-    resume: [note && !ended ? `${note}\nUse it only if this request continues that job. Every action in committedActions was already sent and is never repeated; look at the current state before acting.` : '', pending.length ? `User messages saved for this model call: ${JSON.stringify(pending)}` : ''].filter(Boolean).join('\n'),
+    resume: [told, pending.length ? `User messages saved for this model call: ${JSON.stringify(pending)}` : ''].filter(Boolean).join('\n'),
   }
 }

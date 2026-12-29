@@ -38,7 +38,7 @@ function runnerOn(paths: VaultPaths, script: (ask: (words: string, url: string) 
     },
     outcome: () => { const o = last; last = undefined; return o },
     abort: () => {},
-    stop: async () => false,
+    stop: async () => undefined,
     broadcast: () => {},
     remember: async () => {},
     deliver: async () => {},

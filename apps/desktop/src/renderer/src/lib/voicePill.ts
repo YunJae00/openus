@@ -11,6 +11,7 @@ export const PILL_HOLD_MS = 8000
 
 export function pillSeen(lane: PillLane, event: EngramEvent, room: string): PillLane {
   if (event.type === 'bot:quick') return event.botId === room ? { working: true, lines: [] } : lane
+  if (event.type === 'bot:quiet') return event.botId === room ? PILL_IDLE : lane
   if (!('channel' in event) || event.channel !== botChannel(room) || ('by' in event && event.by)) return lane
   if (event.type === 'bot:working') return event.working === lane.working ? lane : event.working ? { working: true, lines: [] } : { ...lane, working: false, lines: [] }
   if (event.type === 'chat:first') return { ...lane, first: event.text }

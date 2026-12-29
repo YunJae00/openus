@@ -1086,10 +1086,10 @@ export function registerIpc(ctx: VaultContext): Voice {
     outcome: takeOutcome,
     abort: (channel) => { abortAllChat(channel); void team.stop(channel).catch(error => flog('team', error)) },
     stop: async (channel, said) => {
-      if (!busy(channel) && !(await liveJobs(paths)).some(task => workChannel(task) === channel)) return false
-      await appendBotTurn(paths, roomOfChannel(channel) ?? '', { role: 'user', text: said, at: new Date().toISOString() })
-      await stopChat(channel)
-      return true
+      const room = roomOfChannel(channel) ?? '', runs = busy(channel) || (await liveJobs(paths)).some(task => workChannel(task) === channel)
+      await appendBotTurn(paths, room, { role: 'user', text: said, at: new Date().toISOString() })
+      if (runs) await stopChat(channel)
+      else broadcast({ type: 'bot:quiet', botId: room })
     },
     broadcast,
     remember: async (text) => { await writeCapture(paths.inbox, text); runPipelineSoon(ctx, 'librarian: task result') },
@@ -1272,7 +1272,7 @@ export function registerIpc(ctx: VaultContext): Voice {
     say: async (channel, text) => { const said = await say(channel, text); broadcast({ type: 'room:changed', room: roomOfChannel(channel) ?? '' }); return said },
     start: async (room, text, pill) => {
       broadcast({ type: 'bot:quick', botId: room, message: text })
-      if (!await talk(room, text, [])) await tasks.accept({ engineId: '', botId: room, channel: botChannel(room), message: text, history: await botHistory(paths, room), ...(pill ? { pill: true as const } : {}) }, 'user')
+      if (!await talk(room, text, [])) await tasks.accept({ engineId: '', botId: room, channel: botChannel(room), message: text, history: await botHistory(paths, room), ...(pill ? { pill } : {}) }, 'user')
     },
   }, broadcast)
 
@@ -1527,9 +1527,9 @@ export function registerIpc(ctx: VaultContext): Voice {
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, at => [...takeNotes(channel), ...team.owed(at)], (at, back) => void team.picked(at, back))
       peer?.handed.addEventListener('abort', () => closeFollowUps(channel), { once: true })
       const steered: string[] = []
-      const appFirst = request.pill && turn && !turn.answers && !awaitsReply(savedHistory.at(-1)) && !recovery && !peer ? everyTool.find(tool => tool.name === USE_APP) : undefined
+      const appFirst = request.pill === 'opens' && turn && !turn.answers && !awaitsReply(savedHistory.at(-1)) && !recovery && !peer ? everyTool.find(tool => tool.name === USE_APP) : undefined
       if (appFirst) audit('step', { tool: USE_APP })
-      const appRan = appFirst && await appFirst.run({ goal: request.message.trim() }, { task: request.message, signal })
+      const appRan = appFirst && await appFirst.run({ goal: request.message.trim() }, { task: request.message, signal, entry: true })
       signal.throwIfAborted()
       if (appRan) audit('result', { tool: USE_APP, detail: appRan })
       if (turn && appRan && !startedNothing(appRan)) turn = withContext(turn, deskRanNote(appRan))

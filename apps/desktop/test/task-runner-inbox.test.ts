@@ -49,6 +49,17 @@ it('a schedule that comes due while the bot works is queued, throws nothing, and
   await vi.waitFor(async () => expect(await queued(world)).toEqual([]))
 })
 
+it('an exact stop word sent where nothing runs goes to the stop path, starts no turn and waits in no inbox', async () => {
+  const world: World = await setup(async () => done('했어요'))
+  for (const word of ['그만해', 'stop it', '중지!']) await expect(world.chat(word)).resolves.toEqual({ queued: false })
+  expect(world.stops).toEqual([[CHANNEL, '그만해'], [CHANNEL, 'stop it'], [CHANNEL, '중지!']])
+  expect(world.sent).toEqual([])
+  expect(await queued(world)).toEqual([])
+  expect(await listTasks(world.paths)).toEqual([])
+  await world.chat('그만 두고 싶은 구독 목록 뽑아 줘')
+  expect(world.sent.map(one => one.request.message)).toEqual(['그만 두고 싶은 구독 목록 뽑아 줘'])
+})
+
 it('two schedules queued behind a turn run one after the other in the order they came due', async () => {
   const { world, running, open } = await held()
   const early = await world.runner.accept(due('주간 회의록 모아 두기'), 'scheduled')

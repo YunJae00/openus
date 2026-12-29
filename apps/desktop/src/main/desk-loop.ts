@@ -72,7 +72,8 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   const unheld = async (): Promise<void> => { while (hold.until && !signal.aborted) await Promise.race([hold.until, over]) }
   const steps: DeskStep[] = [], facts: string[] = []
   const tiers = { t0: 0, t1: 0, t2: 0, ms: 0 }
-  const listed = await inputs.windows()
+  const unlisted: { error?: unknown } = {}
+  const listed = await inputs.windows().catch((error: unknown) => { unlisted.error = error; return [] })
   const open = listed.map(one => one.name), asked = inputs.goal.toLocaleLowerCase()
   const named = listed.filter(one => [one.name, ...one.aliases ?? []].some(name => name.trim() && asked.includes(name.trim().toLocaleLowerCase())))
   const front = inputs.app ?? (named.length === 1 ? named[0] : listed.find(one => one.foreground))?.name
@@ -243,6 +244,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   }
 
   try {
+    if ('error' in unlisted) throw unlisted.error
     if (front) {
       const first = await read(front, run.epoch)
       tiers.t0++

@@ -211,7 +211,7 @@ export interface ChatRequestDto {
   context?: string
   turn?: string
   re?: string
-  pill?: true
+  pill?: 'opens' | 'reply'
 }
 
 export interface ChatAttachmentDto {
