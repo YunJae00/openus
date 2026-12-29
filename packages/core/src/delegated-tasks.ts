@@ -131,6 +131,7 @@ export interface DelegatedTask {
   answered?: true
   dueAt?: string
   inbox?: string
+  pill?: string
   room?: string
   raisedIn?: string
   from?: { botId: string; job: string; part: string; hop: number; root: string; path: string[]; attempt?: number }

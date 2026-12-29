@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { appendBotTurn, readBotTranscript, type VaultPaths } from 'core'
+import { appendBotTurn, pillTurn, readBotTranscript, type VaultPaths } from 'core'
+import type { ChatRequestDto } from '../src/shared/types.js'
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => Promise<unknown>>())
 vi.mock('electron', () => ({ ipcMain: { removeHandler: vi.fn(), handle: (name: string, fn: (...args: unknown[]) => Promise<unknown>) => handlers.set(name, fn) } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn(), tapBroadcast: vi.fn() }))
@@ -44,6 +45,27 @@ it('hands a message said as the turn completes to the running turn once', async 
     expect(await unread(paths, 'late')).toEqual([])
     expect((await readBotTranscript(paths, 'late')).map(turn => turn.inbox)).toEqual([undefined])
   } finally { await rm(cache, { recursive: true, force: true }) }
+})
+
+it('words said into the pill while the bot works are the pill\'s only while the turn that runs is a pill turn: said in the room, or while a chat turn runs, they are the chat\'s, and a stop word follows the same rule', async () => {
+  const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  await mkdir(temporary, { recursive: true })
+  const cache = await mkdtemp(join(temporary, 'aside-pill-'))
+  const paths = { cache } as VaultPaths
+  const asked: (ChatRequestDto['pill'])[] = [], stops: string[] = []
+  const say = registerAsideIpc({ ...acceptor(paths), accept: async request => { asked.push(request.pill); return { queued: false, started: Promise.resolve(), done: Promise.resolve() } }, paths, busy: () => true, reading: () => false, followUp: async () => false, stop: async (_channel, line) => { stops.push(line) } })
+  try {
+    await say('bot-plum', '자두는 몇 개 남았어', undefined, undefined, true)
+    pillTurn('plum', 'sit-9')
+    await say('bot-plum', '복숭아는', undefined, undefined, true)
+    await say('bot-plum', '방에서 친 말')
+    await say('bot-plum', '그만', undefined, undefined, true)
+    pillTurn('plum')
+    await say('bot-plum', '그만', undefined, undefined, true)
+    await vi.waitFor(() => expect(stops).toHaveLength(2))
+    expect(asked).toEqual([undefined, { id: 'sit-9' }, undefined])
+    expect((await readBotTranscript(paths, 'plum')).map(turn => [turn.text, turn.pill])).toEqual([['그만', 'sit-9'], ['그만', undefined]])
+  } finally { pillTurn('plum'); await rm(cache, { recursive: true, force: true }) }
 })
 
 it('records a message said mid-work under the turn it joined, and under none when no turn was recorded', async () => {

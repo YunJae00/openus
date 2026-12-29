@@ -65,7 +65,8 @@ async function launch(plan: unknown, ...turns: unknown[][]) {
     const entries = (await Promise.all(files.filter(file => file.endsWith('.jsonl')).map(file => readFile(join(dir, file), 'utf8')))).join('\n').split('\n').filter(Boolean).map(line => JSON.parse(line) as Entry)
     return entries.filter(entry => entry.kind === 'result' && entry.tool === 'use_app').sort((a, b) => a.at.localeCompare(b.at)).map(entry => (JSON.parse(entry.detail!) as { status: string }).status)
   }
-  return { list, page, speak, lines, acted, said, results }
+  const stored = () => readBotTranscript(paths, lead.id)
+  return { list, page, speak, lines, acted, said, results, stored }
 }
 
 const useApp = (goal: string) => ({ tool: 'use_app', args: { app: 'Cupboard', goal } })
@@ -92,7 +93,7 @@ test('a pill request runs a batch of three actions in the app and the pill line 
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('a pill request that is not app work reaches the primary bot once: nothing is done in an app, and the room holds the request and one answer', async () => {
+test('a pill request that is not app work reaches the primary bot once: nothing is done in an app, and the request and one answer are stored', async () => {
   const SAID = '보름달은 며칠마다 떠', ANSWER = '29.5일쯤마다 떠요.'
   const { page, speak, acted, said, results } = await launch(CHAT, [{ say: ANSWER }], [{ say: '한 번 더 답했어요.' }])
   await speak({ final: true, text: SAID })
@@ -143,7 +144,7 @@ test('words said while the app work runs end that run and the new request\'s act
   await expect.poll(said, { timeout: 20_000 }).toEqual([`user:${SAID}`, `user:${STEER}`, `assistant:${ANSWER}`])
 })
 
-test('Esc while the app work runs gives the one stop line on the pill and in the room, and no action reaches the app after it', async () => {
+test('Esc while the app work runs gives the one stop line on the pill, and no action reaches the app after it', async () => {
   const SAID = '찬장 앱 목록에 카놀라유 적어 줘'
   const { list, page, speak, acted, said } = await launch(BATCH, [{ say: '적었어요.' }])
   await speak({ final: true, text: SAID })
@@ -159,25 +160,24 @@ test('Esc while the app work runs gives the one stop line on the pill and in the
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('the card for a send is on the pill with the room card\'s words, one click there answers it, and the room row reads allowed', async () => {
-  const { list, page, speak, acted } = await launch(SEND, [{ say: '보냈어요.' }])
+test('the card for a send is on the pill and not in the room, one click there answers it, and the stored card reads allowed with the pill\'s mark', async () => {
+  const { list, page, speak, acted, stored } = await launch(SEND, [{ say: '보냈어요.' }])
   const room = list.locator('[data-testid=main-room]')
   await speak({ final: true, text: '찬장 앱 메모에 배 두 상자 적어서 보내 줘' })
   const onPill = page.getByTestId('task-approvals'), inRoom = room.getByTestId('task-approvals')
   await expect(onPill).toBeVisible({ timeout: 30_000 })
-  await expect(inRoom).toBeVisible()
-  const words = (await inRoom.locator('.decision-card-title').textContent())!
+  const words = (await onPill.locator('.decision-card-title').textContent())!
   expect(words).toContain('Cupboard')
   expect(words).toContain('배 두 상자')
-  await expect(onPill.locator('.decision-card-title')).toHaveText(words)
-  expect(await onPill.locator('button').allTextContents()).toEqual(await inRoom.locator('button').allTextContents())
+  await expect(inRoom).toHaveCount(0)
+  await expect(room.locator('.card-line')).toHaveCount(0)
+  expect((await onPill.locator('button').allTextContents()).length).toBeGreaterThanOrEqual(2)
   expect((await acted()).filter(one => one.do === 'press')).toEqual([])
   for (const button of await onPill.locator('button').all()) await expect(button).toBeInViewport({ ratio: 1 })
   await onPill.locator('button.primary').click()
   await expect.poll(async () => (await acted()).filter(one => one.do === 'press').map(one => one.control), { timeout: 10_000 }).toContain('Send')
-  const row = room.locator('.card-line[data-fate=approved]').first()
-  await expect(row).toContainText('허용함')
-  await expect(row).toContainText('배 두 상자')
+  await expect.poll(async () => (await stored()).filter(turn => turn.card).map(turn => [turn.card!.fate, typeof turn.pill, turn.card!.words.includes('배 두 상자')]), { timeout: 10_000 }).toEqual([['approved', 'string', true]])
+  await expect(room.locator('.card-line')).toHaveCount(0)
   await page.getByTestId('voice-stop').click()
   await stopped(page)
 })

@@ -99,7 +99,8 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   escapeVoice(): void
   voiceLayout(height: number): Promise<void>
   voiceSay(text: string): Promise<boolean>
-  voiceState(): Promise<{ room: string | null; listening: boolean; setup: import('./voice-setup.js').SetupItem | null }>
+  voiceToChat(): Promise<void>
+  voiceState(): Promise<{ room: string | null; listening: boolean; setup: import('./voice-setup.js').SetupItem | null; working: boolean }>
   setupMissing(): Promise<import('./voice-setup.js').SetupItem[]>
   voiceShortcutTaken(): Promise<boolean>
   resetApp(): Promise<boolean>

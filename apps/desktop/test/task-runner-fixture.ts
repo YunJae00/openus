@@ -31,7 +31,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     },
     outcome: () => { const o = last; last = undefined; return o },
     abort: () => { aborted.resolve?.() },
-    stop: async (channel, said) => { stops.push([channel, said]) },
+    stop: async (channel, said, pill) => { stops.push([channel, said, ...(pill ? [pill] : [])]) },
     broadcast: (event) => { events.push(event); heard?.(event) },
     ...(offered ? { offered } : {}),
     remember: async (text) => { remembered.push(text); await writeCapture(paths.inbox, text) },

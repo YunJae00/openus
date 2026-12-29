@@ -58,7 +58,7 @@ export function VoicePill() {
     if (room === null) return
     let live = true
     void api.botsList().then(bots => { if (live) setBot(bots.find(one => one.id === room)) }).catch(() => undefined)
-    void api.chatActive().then(active => { if (live && active.includes(botChannel(room))) see({ type: 'pill:working', room }) }).catch(() => undefined)
+    void api.voiceState().then(open => { if (live && open.working && open.room === room) see({ type: 'pill:working', room }) }).catch(() => undefined)
     const load = () => void api.tasksList().then(tasks => { if (live) setCards(pillCards(tasks, room)) }).catch(() => undefined)
     load()
     const off = api.onEvent(event => { if (event.type === 'tasks:changed') load() })
@@ -113,7 +113,7 @@ export function VoicePill() {
     <div ref={pillRef} className="voice-pill">
       <div className="voice-row">
         {room !== null && <Avatar name={name} seed={room} {...avatarFace(bot?.avatar)} size={28} state={lane.working ? lane.lines.length ? 'working' : 'thinking' : 'idle'} />}
-        <button type="button" className="voice-line" data-testid="voice-line" aria-live="polite" disabled={room === null} title={t('voice.openRoom')} onClick={() => { if (room !== null) void api.roomOpen(room) }}>
+        <button type="button" className="voice-line" data-testid="voice-line" aria-live="polite" disabled={room === null} title={t('voice.openRoom')} onClick={() => { if (room !== null) void api.voiceToChat().then(() => api.roomOpen(room)).catch(() => undefined) }}>
           {line.kind === 'answer' ? <Answer text={line.text} compact /> : line.text}
         </button>
         {fix && <button type="button" className="voice-fix" data-testid="voice-fix" onClick={fix.run}>{fix.label}</button>}

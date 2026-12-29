@@ -21,7 +21,7 @@ export async function readBotTranscriptPage(paths: VaultPaths, botId: unknown, b
   checkId(botId)
   const size = checkPage(before, limit)
   const skip = before as number
-  const rows = await readBotTranscript(paths, botId, skip + size)
+  const rows = await readBotTranscript(paths, botId, skip + size, true)
   return rows.slice(0, Math.max(0, rows.length - skip))
 }
 
@@ -39,7 +39,7 @@ function lastTurnIn(bytes: Buffer, whole: boolean): BotTurn | undefined {
     if (!line.trim()) continue
     try {
       const parsed = JSON.parse(line) as BotTurn
-      if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string' && !parsed.progress && !parsed.error) return readTurn(parsed)
+      if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string' && !parsed.progress && !parsed.error && !parsed.pill) return readTurn(parsed)
     } catch {
     }
   }

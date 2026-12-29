@@ -1,5 +1,6 @@
 import {
   engineBackoff,
+  pillTurnOf,
   type Engine,
   type EngineErrorKind,
   type RunReport,
@@ -10,6 +11,7 @@ import type { VaultContext } from './vault.js'
 import { overlayWindowIds } from './desktop-overlay.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { flog } from './flog.js'
+import { placeOf } from '../shared/place.js'
 import { cloudEngine } from './engine-cloud.js'
 
 function selectedAccount(engine: Engine | undefined): boolean {
@@ -25,7 +27,9 @@ function toReason(kind: EngineErrorKind): EngineHealthReason {
 const taps = new Set<(event: EngramEvent) => void>()
 export function tapBroadcast(tap: (event: EngramEvent) => void): () => void { taps.add(tap); return () => { taps.delete(tap) } }
 
-export function broadcast(event: EngramEvent): void {
+export function broadcast(said: EngramEvent): void {
+  const channel = 'channel' in said && typeof said.channel === 'string' ? said.channel : undefined, at = channel ? placeOf(channel) : undefined
+  const event: EngramEvent = at && at.channel === channel && at.room === at.botId && pillTurnOf(at.botId) ? { ...said, pillTurn: true } : said
   for (const tap of taps) tap(event)
   const overlays = overlayWindowIds()
   for (const win of BrowserWindow.getAllWindows()) {

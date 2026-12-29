@@ -21,7 +21,7 @@ export function cardView(task: { state: string; approvals: readonly { id: string
 }
 
 export interface DecisionTurn { id?: string; role: string; text: string; at?: string; options?: readonly string[]; error?: boolean; streaming?: boolean; progress?: boolean; sent?: unknown; card?: unknown }
-export interface DecisionJob extends WaitingTask { id: string; botId: string; approvals: readonly { id: string; answer?: unknown }[]; team?: { members: readonly { state: string }[] } | undefined }
+export interface DecisionJob extends WaitingTask { id: string; botId: string; pill?: string | undefined; approvals: readonly { id: string; answer?: unknown }[]; team?: { members: readonly { state: string }[] } | undefined }
 export interface RoomDecision { id: string; choice?: string; room: string; kind: 'approval' | 'choice' | 'question'; question: string; options: string[]; actionable: boolean; waitingPart?: true }
 export interface RoomShown { failure: boolean; question: string }
 export type ApprovalView = 'hidden' | 'status' | 'actions'
@@ -48,7 +48,7 @@ export const visibleGates = (channel: string, waiting: readonly { type: string; 
   Number(waiting.some(one => one.type === 'press:ask' && one.channel === channel)) + Number(waiting.filter(one => one.type === 'routine:submit').at(-1)?.channel === channel) + Number(permission)
 
 export function roomDecision(room: DecisionRoom, transcript: readonly DecisionTurn[], jobs: readonly DecisionJob[], gates: number): RoomDecision | undefined {
-  const job = jobs.filter(one => one.botId === room.id).at(-1)
+  const last = jobs.filter(one => one.botId === room.id).at(-1), job = last?.pill ? undefined : last
   const shown = lastSaid(room, transcript)
   const pending = approvalView(job, roomShown(room, transcript)) === 'actions' ? job!.approvals.filter(one => !one.answer) : []
   const options = room.friend ? [] : (shown?.options ?? []).slice(0, CARD_OPTIONS)

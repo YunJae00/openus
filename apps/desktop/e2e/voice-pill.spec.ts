@@ -44,13 +44,16 @@ async function launch(script: (lead: string) => unknown, extra: Record<string, s
     return page
   }
   const said = async () => (await readBotTranscript(paths, lead.id)).filter(turn => !turn.progress).map(turn => `${turn.role}:${turn.text}`)
-  return { paths, lead, list, speak, windows, shown, pill, said }
+  const marks = async () => [...new Set((await readBotTranscript(paths, lead.id)).map(turn => typeof turn.pill))]
+  const inChat = () => list.evaluate(async id => (await window.engram.botTranscript(id)).map(turn => `${turn.role}:${turn.text}`), lead.id)
+  const row = () => list.evaluate(async id => { const rows = await window.engram.roomsList(); const mine = rows.people.flatMap(section => section.rows).find(one => one.room === id)!; return [mine.line, mine.unread] }, lead.id)
+  return { paths, lead, list, speak, windows, shown, pill, said, marks, inChat, row }
 }
 
-test('the shortcut\'s toggle shows the pill listening with no room window raised, the words heard show on it, the final goes to the primary bot and the answer\'s first lines come back on the pill', async () => {
+test('the shortcut\'s toggle shows the pill listening with no room window raised, the words heard show on it, the final goes to the primary bot and the answer\'s first lines come back on the pill; the chat, its list row and its unread count get none of it until the line is clicked', async () => {
   const SAID = '모레 저녁 약속 장소가 어디였지'
   const REPLY = '모레 저녁은 합정역 근처 식당이에요.\n7시에 만나기로 했어요.\n예약은 네 명으로 돼 있어요.'
-  const { lead, list, speak, windows, shown, pill, said } = await launch(name => ({ [name]: [[{ say: REPLY }]] }))
+  const { lead, list, speak, windows, shown, pill, said, marks, inChat, row } = await launch(name => ({ [name]: [[{ say: REPLY }]] }))
   const before = await windows()
   await list.evaluate(() => window.engram.toggleVoice())
   const page = await pill()
@@ -72,20 +75,28 @@ test('the shortcut\'s toggle shows the pill listening with no room window raised
   const line = (await page.getByTestId('voice-line').boundingBox())!
   expect(line.height).toBeLessThanOrEqual(46)
   await expect.poll(said, { timeout: 20_000 }).toEqual([`user:${SAID}`, `assistant:${REPLY}`])
+  await expect.poll(marks).toEqual(['string'])
+  expect(await inChat()).toEqual([])
+  expect(await row()).toEqual(['', 0])
+  await expect(list.locator('[data-testid=main-room]')).not.toContainText('합정역')
   expect((await windows()).filter(one => one.startsWith('room/'))).toEqual(before.filter(one => one.startsWith('room/')))
   await expect(page.getByTestId('voice-pill')).toHaveAttribute('data-state', 'answer')
   expect(await shown()).toBe(true)
   await page.getByTestId('voice-line').click()
   await expect.poll(async () => (await windows()).some(one => one.startsWith(`room/${encodeURIComponent(lead.id)}:`))).toBe(true)
+  await expect.poll(inChat).toEqual([`user:${SAID}`, `assistant:${REPLY}`])
+  await expect.poll(marks).toEqual(['undefined'])
   await list.evaluate(() => window.engram.toggleVoice())
   await expect.poll(shown).toBe(false)
-  expect(await list.evaluate(() => window.engram.voiceState())).toEqual({ room: null, listening: false, setup: null })
+  expect(await list.evaluate(() => window.engram.voiceState())).toEqual({ room: null, listening: false, setup: null, working: false })
 })
 
-test('the list button opens and closes the same pill, and words typed into it are sent like spoken ones', async () => {
+test('the list button opens and closes the same pill, words typed into it are sent like spoken ones, a second message there is answered on the pill, and a message typed in the chat afterwards is the only exchange the chat draws', async () => {
   const TYPED = '냉장고에 남은 재료로 뭐 해 먹지'
   const REPLY = '달걀이랑 파가 있으니 볶음밥이 좋겠어요.'
-  const { list, shown, pill, said } = await launch(name => ({ [name]: [[{ say: REPLY }]] }))
+  const MORE = '김치는 없는데', SECOND = '그럼 간장으로 간을 맞추면 돼요.'
+  const LATER = '아까 말한 볶음밥 양념 다시 알려 줘', THIRD = '간장 한 숟갈이면 돼요.'
+  const { list, shown, pill, said, inChat, row } = await launch(name => ({ [name]: [[{ say: REPLY }], [{ say: SECOND }], [{ say: THIRD }]] }))
   const button = list.getByTestId('list-voice')
   await expect(button).toHaveAttribute('aria-label', '말로 시키기')
   const foot = await list.locator('.list-foot > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid')))
@@ -103,13 +114,26 @@ test('the list button opens and closes the same pill, and words typed into it ar
   await expect(page.getByTestId('voice-line')).toHaveText(REPLY)
   await expect(page.getByTestId('voice-input')).toHaveValue('')
   await expect.poll(said, { timeout: 20_000 }).toEqual([`user:${TYPED}`, `assistant:${REPLY}`])
+  await page.getByTestId('voice-input').fill(MORE)
+  await page.getByTestId('voice-input').press('Enter')
+  await expect(page.getByTestId('voice-line')).toHaveText(SECOND, { timeout: 30_000 })
+  await expect.poll(said, { timeout: 20_000 }).toEqual([`user:${TYPED}`, `assistant:${REPLY}`, `user:${MORE}`, `assistant:${SECOND}`])
+  expect(await inChat()).toEqual([])
+  await expect(list.locator('[data-testid=main-room] .bubble-turn')).toHaveCount(0)
+  await list.getByTestId('bots-input').fill(LATER)
+  await list.getByTestId('bots-input').press('Enter')
+  await expect.poll(inChat, { timeout: 30_000 }).toEqual([`user:${LATER}`, `assistant:${THIRD}`])
+  await expect(list.locator('[data-testid=main-room]')).toContainText(THIRD)
+  await expect(list.locator('[data-testid=main-room]')).not.toContainText(SECOND)
+  await expect.poll(async () => (await said()).length).toBe(6)
+  expect((await row())[0]).toBe(THIRD)
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('the pill shows the first sentence and then the step while the bot works, and its stop button leaves the one stop line on the pill and in the room', async () => {
+test('the pill shows the first sentence and then the step while the bot works, and its stop button leaves the one stop line on the pill, stored with the exchange and not drawn in the chat', async () => {
   const SAID = '찬장 앱 목록에 간장 적어 줘'
   const FIRST = '찬장 앱 목록부터 열게요.'
-  const { list, speak, shown, pill, said } = await launch(name => ({ [name]: [[{ say: FIRST }, { tool: 'use_app', args: { app: 'Cupboard', goal: 'Write soy sauce in the Cupboard list' } }, { say: '적었어요.' }]] }), { ENGRAM_TEST_MOCK_GAP_MS: '2500' }, async (_paths, mock) => {
+  const { list, speak, shown, pill, said, marks, inChat } = await launch(name => ({ [name]: [[{ say: FIRST }, { tool: 'use_app', args: { app: 'Cupboard', goal: 'Write soy sauce in the Cupboard list' } }, { say: '적었어요.' }]] }), { ENGRAM_TEST_MOCK_GAP_MS: '2500' }, async (_paths, mock) => {
     await writeFile(join(mock, 'default.json'), JSON.stringify({ say: null, vision: false, done: true, actions: [] }))
     const desk = join(mock, 'desk.apps')
     await writeFile(desk, JSON.stringify([{ name: 'Cupboard', controls: [{ name: 'List', type: 'TextArea', set: true }] }]))
@@ -124,6 +148,8 @@ test('the pill shows the first sentence and then the step while the bot works, a
   await expect(page.getByTestId('voice-pill')).toHaveAttribute('data-state', 'stopped', { timeout: 5_000 })
   await expect(page.getByTestId('voice-line')).toHaveText('멈췄어요.')
   await expect.poll(said, { timeout: 10_000 }).toEqual([`user:${SAID}`, `assistant:${FIRST}`, 'assistant:멈췄어요.'])
+  await expect.poll(marks).toEqual(['string'])
+  expect(await inChat()).toEqual([])
   expect(await shown()).toBe(true)
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(await list.evaluate(() => window.engram.chatActive())).toEqual([])

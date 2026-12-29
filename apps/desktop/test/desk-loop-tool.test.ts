@@ -181,7 +181,7 @@ it('a run ended by the person\'s voice comes back to the lead only once their wo
 
 it('a pill message that comes while the bot has asked something goes to the lead, before any app is planned', () => {
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-  expect(ipc).toContain("const appFirst = request.pill === 'opens' && turn && !turn.answers && !awaitsReply(savedHistory.at(-1)) && !recovery && !peer ?")
+  expect(ipc).toContain("const appFirst = request.pill?.opens && turn && !turn.answers && !awaitsReply(savedHistory.at(-1)) && !recovery && !peer ?")
 })
 
 it('the first look at the open windows takes the wait for a permission: it is read again when the permission is on, a run that still cannot look ends blocked and is never thrown, and the pill entry\'s own run does not wait and leaves the request to the lead', async () => {

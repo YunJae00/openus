@@ -16,10 +16,10 @@ export function finishProgress(channel: string, text: string): string {
   return withoutSecrets(text, saidSoFar(channel))
 }
 
-export async function stopTurn(paths: VaultPaths, channel: string, line: string): Promise<boolean> {
+export async function stopTurn(paths: VaultPaths, channel: string, line: string, pill?: string): Promise<boolean> {
   const id = newTurnId(), room = roomOfChannel(channel), bot = room !== undefined
-  const stored = !room || await appendBotTurn(paths, room, { id, role: 'assistant', text: line, at: new Date().toISOString() }).then(() => true, error => { flog('chat-stop', error); return false })
-  broadcast({ type: 'chat:done', channel, text: line, ...(bot && stored ? { stop: id } : {}) })
+  const stored = !room || await appendBotTurn(paths, room, { id, role: 'assistant', text: line, at: new Date().toISOString(), ...(pill ? { pill } : {}) }).then(() => true, error => { flog('chat-stop', error); return false })
+  broadcast({ type: 'chat:done', channel, text: line, ...(bot && stored ? { stop: id } : {}), ...(pill ? { pillTurn: true as const } : {}) })
   return stored
 }
 

@@ -1,5 +1,6 @@
 import { app, ipcMain, systemPreferences, type WebContents } from 'electron'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { tIn } from '../renderer/src/i18n.js'
 import { botChannel } from '../shared/place.js'
 import type { EngramEvent, SpeechCause, SpeechState } from '../shared/types.js'
@@ -187,14 +188,14 @@ interface PersonSays {
   friendRoom(room: string): boolean
   friend(room: string, text: string): Promise<unknown>
   busy(channel: string): boolean
-  say(channel: string, text: string): Promise<{ ok: boolean }>
-  start(room: string, text: string, pill?: 'opens' | 'reply'): Promise<unknown>
+  say(channel: string, text: string, pill: boolean): Promise<{ ok: boolean }>
+  start(room: string, text: string, pill?: { id: string; opens?: true }): Promise<unknown>
 }
 
-export const personSays = (to: PersonSays) => async (room: string, text: string, pill?: 'opens' | 'reply'): Promise<void> => {
+export const personSays = (to: PersonSays) => async (room: string, text: string, pill?: { id: string; opens?: true }): Promise<void> => {
   if (to.friendRoom(room)) { await to.friend(room, text); return }
   const channel = botChannel(room)
-  if (to.busy(channel) && (await to.say(channel, text)).ok) return
+  if (to.busy(channel) && (await to.say(channel, text, !!pill)).ok) return
   await to.start(room, text, pill)
 }
 
@@ -223,6 +224,7 @@ interface PillHost {
   typed(text: string): void
   stop(channel: string): Promise<void>
   watch(seen: (event: EngramEvent) => void): void
+  toChat(room: string, pill: string, asked: boolean): Promise<void>
 }
 
 export interface Voice {
@@ -242,9 +244,10 @@ export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: 
   let room: string | null = null
   let fetched: number | null = null
   let answered = false
+  let sitting = ''
   const say = async (where: string, text: string, pill: boolean): Promise<void> => {
     if (room === where) ran = where
-    await says(where, text, pill ? answered ? 'reply' : 'opens' : undefined)
+    await says(where, text, pill ? { id: sitting, ...(answered ? {} : { opens: true as const }) } : undefined)
   }
   to.watch(event => { if (event.type === 'bot:working' && !event.working && ran !== null && event.channel === botChannel(ran) && !to.busy(event.channel)) { ran = null; answered = room !== null } })
   const known = new Map<string, Promise<SpeechState>>()
@@ -296,7 +299,13 @@ export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: 
     own(where === null ? undefined : event.sender)
     await session.change(where === null ? null : { room: where, pill: false }, korean)
   })
-  const show = (next: string | null): void => { room = next; answered = false; broadcast({ type: 'pill:open', room }) }
+  const show = (next: string | null): void => {
+    if (room !== null && next === null) void to.toChat(room, sitting, false).catch(error => flog('speech', error))
+    room = next
+    answered = false
+    sitting = randomUUID()
+    broadcast({ type: 'pill:open', room })
+  }
   const voice: Voice = {
     async open() {
       const primary = await to.primary()
@@ -332,7 +341,8 @@ export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: 
       return false
     },
   }
-  ipcMain.handle('pill:state', async () => { const setup = await pillSetup(); return { room, listening: session.now()?.pill === true, setup } })
+  ipcMain.handle('pill:state', async () => { const setup = await pillSetup(); return { room, listening: session.now()?.pill === true, setup, working: room !== null && to.busy(botChannel(room)) } })
   ipcMain.handle('pill:say', (_event, text: unknown) => voice.say(text))
+  ipcMain.handle('pill:chat', async () => { if (room !== null) { await to.toChat(room, sitting, true); sitting = randomUUID() } })
   return voice
 }

@@ -315,7 +315,7 @@ it('heard words are shown in the room listening is bound to, partials included, 
 const windowSpeech = (host: { busy?: boolean; ai?: boolean; korean?: boolean; system?: number } = {}) => {
   fake.sent.length = 0
   fake.assets.length = 0
-  const said: string[] = [], fromPill: string[] = [], kinds: string[] = [], shown: unknown[] = [], pills: unknown[] = [], setups: unknown[] = [], failed: unknown[] = [], asides: string[] = [], stops: string[] = []
+  const said: string[] = [], fromPill: string[] = [], kinds: string[] = [], shown: unknown[] = [], pills: unknown[] = [], setups: unknown[] = [], failed: unknown[] = [], asides: string[] = [], stops: string[] = [], sittings: string[] = [], moves: [string, string, boolean][] = []
   const seen: ((event: EngramEvent) => void)[] = []
   const voice = registerSpeechIpc({
     stop: async channel => { stops.push(channel) },
@@ -328,8 +328,9 @@ const windowSpeech = (host: { busy?: boolean; ai?: boolean; korean?: boolean; sy
     friendRoom: () => false,
     friend: async () => undefined,
     busy: () => host.busy === true,
-    say: async (channel, text) => { asides.push(`${channel}:${text}`); return { ok: true } },
-    start: async (room, text, pill) => { said.push(`${room}:${text}`); if (pill) { fromPill.push(text); kinds.push(pill) } },
+    say: async (channel, text, pill) => { asides.push(`${channel}:${text}${pill ? '' : ' (room)'}`); return { ok: true } },
+    start: async (room, text, pill) => { said.push(`${room}:${text}`); if (pill) { fromPill.push(text); kinds.push(pill.opens ? 'opens' : 'reply'); sittings.push(pill.id) } },
+    toChat: async (room, pill, asked) => { moves.push([room, pill, asked]) },
   }, event => {
     if (event.type === 'speech:listening') shown.push(event.pill ? `${event.room} pill` : event.room)
     if (event.type === 'pill:open') pills.push(event.room)
@@ -339,7 +340,7 @@ const windowSpeech = (host: { busy?: boolean; ai?: boolean; korean?: boolean; sy
   const listen = (sender: EventEmitter, room: string | null) => fake.handlers['speech:listen']!({ sender }, room, true)
   const watching = (sender: EventEmitter) => ['destroyed', 'did-navigate', 'render-process-gone'].map(name => sender.listenerCount(name))
   const tell = (event: EngramEvent): void => { for (const one of seen) one(event) }
-  return { said, fromPill, kinds, shown, pills, setups, failed, asides, stops, tell, voice, listen, watching }
+  return { said, fromPill, kinds, sittings, moves, shown, pills, setups, failed, asides, stops, tell, voice, listen, watching }
 }
 
 it('Esc stops a run the pill started, once, also after the pill has closed, and never a run it did not start', async () => {
@@ -472,6 +473,26 @@ it('the message that opens a pill exchange may start app work first; what follow
   expect(kinds.at(-1)).toBe('opens')
 })
 
+it('everything said from one opening of the pill to its closing carries one mark, a new opening has another, the closing hands the exchange over to be checked, and a click on the line asks for it in the chat', async () => {
+  const { voice, sittings, moves } = windowSpeech()
+  await voice.open()
+  await voice.say('지난달 전기 요금 얼마 나왔더라')
+  await voice.say('그 전 달은')
+  expect(new Set(sittings).size).toBe(1)
+  expect(moves).toEqual([])
+  await fake.handlers['pill:chat']!({})
+  expect(moves).toEqual([['p', sittings[0], true]])
+  await voice.say('가스 요금도 알려 줘')
+  expect(sittings[2]).not.toBe(sittings[0])
+  voice.close()
+  await settle()
+  expect(moves.at(-1)).toEqual(['p', sittings[2], false])
+  await voice.open()
+  await voice.say('수도 요금은')
+  expect(new Set(sittings).size).toBe(3)
+  expect(moves).toHaveLength(2)
+})
+
 it('with no AI signed in the pill opens saying so, the microphone stays off and nothing typed is sent', async () => {
   const { said, asides, pills, setups, shown, voice } = windowSpeech({ ai: false })
   await voice.open()
@@ -481,7 +502,7 @@ it('with no AI signed in the pill opens saying so, the microphone stays off and 
   expect(pills).toEqual(['p'])
   expect(setups).toEqual([{ kind: 'signIn' }, { kind: 'signIn' }])
   expect([...said, ...asides]).toEqual([])
-  expect(await fake.handlers['pill:state']!({})).toEqual({ room: 'p', listening: false, setup: { kind: 'signIn' } })
+  expect(await fake.handlers['pill:state']!({})).toEqual({ room: 'p', listening: false, setup: { kind: 'signIn' }, working: false })
   voice.close()
 })
 
@@ -497,7 +518,7 @@ it('a pill that asks for its state while the first readiness check is still runn
   fake.onAsset = undefined
   expect(await asked).toMatchObject({ room: 'p', setup: null })
   await opening
-  expect(await fake.handlers['pill:state']!({})).toEqual({ room: 'p', listening: true, setup: null })
+  expect(await fake.handlers['pill:state']!({})).toEqual({ room: 'p', listening: true, setup: null, working: false })
   voice.close()
 })
 

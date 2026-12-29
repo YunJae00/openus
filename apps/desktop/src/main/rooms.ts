@@ -1,5 +1,5 @@
 import { placeOf, roomOfChannel } from '../shared/place.js'
-import { cardParts, handBackText, isGroupRoom, partCause, partFact, partKey, partTag, partView, readRooms, readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, openItems, turnKey, readBotTurnsWithUnanswered, type ListPal, type ListRows, type VaultPaths } from 'core'
+import { cardParts, handBackText, isGroupRoom, partCause, partFact, partKey, partTag, partView, readRooms, readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, openItems, turnKey, readBotTurnsWithUnanswered, pillTurnOf, type ListPal, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
 import { waitingRooms } from '../shared/task-waits.js'
@@ -49,14 +49,14 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
   const rooms = await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) })))
   const groups = await Promise.all((await readRooms(paths).catch(() => [])).filter(one => !one.archived).map(async one => { const who = speaking(one.id); return { room: one.id, name: one.name, members: one.members, createdAt: one.createdAt, ...who.length ? { speaking: bots.find(bot => bot.id === who[0])?.name ?? '', live: who } : {}, turns: await turns(one.id) } }))
   const queued: Record<string, number> = {}
-  for (const item of await openItems(paths).catch(() => [])) if (item.state === 'queued') queued[item.botId] = (queued[item.botId] ?? 0) + 1
+  for (const item of await openItems(paths).catch(() => [])) if (item.state === 'queued' && !item.request?.pill) queued[item.botId] = (queued[item.botId] ?? 0) + 1
   const tasks = await listTasks(paths).catch(() => [])
   return listRows({
     bots,
     circle,
     friends: rooms,
     groups,
-    working: [...working, ...groups.filter(one => one.speaking !== undefined).map(one => one.room)],
+    working: [...working.filter(room => !pillTurnOf(room)), ...groups.filter(one => one.speaking !== undefined).map(one => one.room)],
     queued,
     parts: Object.fromEntries(tasks.flatMap(task => cardParts(task).map(m => { const covers = partTag(task, m).covers, back = handBackText(m), cause = partCause(m); return [partKey(task.id, m.id), { covers, state: partView(m), ...(back ? { back } : {}), ...(partFact(m).as === 'nothing' ? { nothing: true as const } : {}), ...(cause ? { cause } : {}) }] }))),
     steps: { ...ownSteps(tasks), ...Object.fromEntries([...workSoFar].flatMap(([lane, lines]) => { const step = lines.filter(isStep).at(-1); const room = lane.includes('~') ? undefined : roomOfChannel(lane); return room && step ? [[room, step]] : [] })) },

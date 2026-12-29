@@ -12,6 +12,7 @@ import type {
 const api: EngramApi = {
   voiceLayout: height => ipcRenderer.invoke('voice:layout', height),
   voiceSay: text => ipcRenderer.invoke('pill:say', text),
+  voiceToChat: () => ipcRenderer.invoke('pill:chat'),
   voiceState: () => ipcRenderer.invoke('pill:state'),
   setupMissing: () => ipcRenderer.invoke('setup:missing'),
   voiceShortcutTaken: () => ipcRenderer.invoke('voice:shortcutTaken'),

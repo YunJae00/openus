@@ -27,7 +27,7 @@ export const turnArrival = (room: string, turn: BotTurn): Arrival | undefined =>
   } : undefined
 
 export function taskArrival(task: DelegatedTask): Arrival | undefined {
-  const open = task.state === 'waiting' ? task.approvals.find(one => !one.answer) : undefined
+  const open = task.state === 'waiting' && !task.pill ? task.approvals.find(one => !one.answer) : undefined
   return open && { room: task.botId, key: `approval:${task.id}:${open.id}`, body: open.words, waits: true }
 }
 

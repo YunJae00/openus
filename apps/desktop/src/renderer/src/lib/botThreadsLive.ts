@@ -45,6 +45,7 @@ export async function loadBotThread(id: string): Promise<void> {
 }
 
 api.onEvent((event) => {
+  if (event.pillTurn) { webPane.handleEvent(event); return }
   if (event.type === 'inbox:changed') {
     if (botThreads.getSnapshot().threads[event.botId]) void (botThreads.thread(event.botId).busy ? readQueue(event.botId) : reloadFromDisk(event.botId))
     return

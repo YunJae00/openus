@@ -5,7 +5,7 @@ import { messageWords } from './attached-names.js'
 import type { PartViewState } from './job-ledger.js'
 import type { PartCause } from './part-cause.js'
 
-export interface ListTurn { id?: string; role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string }; turn?: string; work?: string[]; attachments?: string[]; job?: string; part?: string }
+export interface ListTurn { id?: string; role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string }; turn?: string; work?: string[]; attachments?: string[]; job?: string; part?: string; pill?: string }
 export interface ListPart { covers: string; state: PartViewState; back?: string; nothing?: true; cause?: PartCause }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
@@ -49,7 +49,7 @@ const LINE_CHARS = 120
 
 export const partKey = (job: string, part: string): string => `${job}/${part}`
 export const turnKey = (turn: ListTurn): string => JSON.stringify([turn.at, turn.role, turn.text])
-export const countsUnread = (turn: ListTurn): boolean => !turn.progress && !turn.error && !!turn.text.trim() && turn.role === 'assistant'
+export const countsUnread = (turn: ListTurn): boolean => !turn.progress && !turn.error && !!turn.text.trim() && turn.role === 'assistant' && !turn.pill
 const LINE_SCAN = 40
 
 export function lineOf(text: string): string {
@@ -57,7 +57,8 @@ export function lineOf(text: string): string {
   return first.length > LINE_CHARS ? `${first.slice(0, LINE_CHARS - 1)}…` : first
 }
 
-function row(room: string, kind: ListRow['kind'], name: string, turns: readonly ListTurn[], input: ListInput): ListRow {
+function row(room: string, kind: ListRow['kind'], name: string, stored: readonly ListTurn[], input: ListInput): ListRow {
+  const turns = stored.filter(turn => !turn.pill)
   const words = (turn: ListTurn): string => messageWords(turn.text, turn.attachments)
   const said = turns.filter(turn => !turn.progress && !turn.error && words(turn).trim())
   const last = said.at(-1)

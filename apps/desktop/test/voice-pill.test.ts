@@ -109,9 +109,8 @@ it('the pill module reads no wording: no pattern or word list decides its state'
   expect(source).not.toMatch(/RegExp|\/[^/\n]+\/[a-z]*\.test|includes\(['"`]|[가-힣]/)
 })
 
-it('a stop word said where nothing ran settles the pill: the quiet event after the request ends the typing line', () => {
-  const said: EngramEvent[] = [{ type: 'bot:quick', botId: ROOM, message: '그만' }]
-  expect(line(said).kind).toBe('typing')
-  expect(line([...said, { type: 'bot:quiet', botId: 'other' }]).kind).toBe('typing')
-  expect(after([...said, { type: 'bot:quiet', botId: ROOM }])).toBe(PILL_IDLE)
+it('a stop word said where nothing ran leaves the pill\'s line as it was: the quiet event changes neither an answer on show nor an idle pill', () => {
+  const answered: EngramEvent[] = [{ type: 'bot:working', channel, working: true }, { type: 'chat:done', channel, text: '세탁기는 40분 남았어요.' }, { type: 'bot:working', channel, working: false }]
+  expect(line([...answered, { type: 'bot:quiet', botId: ROOM }])).toEqual(line(answered))
+  expect(after([{ type: 'bot:quiet', botId: ROOM }])).toBe(PILL_IDLE)
 })

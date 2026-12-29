@@ -1,5 +1,5 @@
 import { roomOfChannel, workChannel } from '../shared/place.js'
-import { listTasks, readBotTranscript, updateTask, type VaultPaths } from 'core'
+import { listTasks, pillTurnOf, readBotTranscript, updateTask, type VaultPaths } from 'core'
 import { stopTurn } from './conversation-progress.js'
 import { stopLineIn } from './locale/stop-words.js'
 import { flog } from './flog.js'
@@ -27,7 +27,7 @@ export function stopper(paths: VaultPaths, work: StopWork): (channel?: string) =
   const jobs = async (): Promise<string[]> => (await liveJobs(paths)).map(workChannel)
   const room = (channel: string): Promise<void> => once(channel, async () => {
     const ends = work.ends(channel)
-    const goal = work.goal(channel)
+    const goal = work.goal(channel), pill = pillTurnOf(roomOfChannel(channel) ?? '')
     const listed = liveJobs(paths)
     const halted = work.halt(channel)
     work.abort(channel)
@@ -37,7 +37,7 @@ export function stopper(paths: VaultPaths, work: StopWork): (channel?: string) =
     if (!live) return
     const room = roomOfChannel(channel), transcript = room ? await readBotTranscript(paths, room, 6).catch(() => []) : []
     const line = stopLineIn([goal ?? '', ...transcript.map(turn => turn.text)])
-    if (await stopTurn(paths, channel, line)) return
+    if (await stopTurn(paths, channel, line, pill)) return
     for (const id of held) if ((await updateTask(paths, id, task => { if (task.state === 'stopped') task.unshown = line }).catch(error => { flog('chat-stop', error) }))?.state === 'stopped') return
   })
   const every = (): Promise<void> => once('', async () => {

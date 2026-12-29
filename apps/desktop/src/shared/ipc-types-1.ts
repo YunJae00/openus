@@ -194,6 +194,7 @@ export interface DelegatedTaskDto {
   updatedAt: string
   finishedAt?: string
   question?: string
+  pill?: string
   approvals: { id: string; words: string; host: string; url: string; at: string; answer?: 'approve' | 'approve-task' | 'decline'; settled?: boolean; ended?: 'expired' | 'closed' }[]
   result?: string
   log: { at: string; line: string }[]
@@ -211,7 +212,7 @@ export interface ChatRequestDto {
   context?: string
   turn?: string
   re?: string
-  pill?: 'opens' | 'reply'
+  pill?: { id: string; opens?: true }
 }
 
 export interface ChatAttachmentDto {

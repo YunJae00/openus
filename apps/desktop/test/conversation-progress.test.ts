@@ -55,6 +55,16 @@ it('keeps a mid-stream message under the first line and above the answer it shap
   expect(store.thread('one').messages[3]!.progress).toBeUndefined()
 })
 
+it('the stop line of a stopped pill turn is stored with the pill\'s mark, out of the chat, and its event is the pill\'s', async () => {
+  const { paths } = await setup(async () => undefined)
+  heard.events.length = 0
+  await appendBotTurn(paths, 'x', { role: 'user', text: '창고 재고표 다시 세어 줘', at: 'a', pill: 'sit-4' })
+  await stopTurn(paths, 'bot-x', '멈췄어요.', 'sit-4')
+  expect((await readBotTranscript(paths, 'x')).map(t => [t.text, t.pill])).toEqual([['창고 재고표 다시 세어 줘', 'sit-4'], ['멈췄어요.', 'sit-4']])
+  expect(await readBotTranscript(paths, 'x', undefined, true)).toEqual([])
+  expect(heard.events.at(-1)).toMatchObject({ type: 'chat:done', channel: 'bot-x', text: '멈췄어요.', pillTurn: true })
+})
+
 it('a stop after the first text stores only the stop line, not the streamed words', async () => {
   const { paths } = await setup(async () => undefined)
   const progress = conversationProgress()

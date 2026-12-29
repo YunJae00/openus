@@ -1,6 +1,6 @@
 import { conversationProgress } from './conversation-progress.js'
 import { ipcMain } from 'electron'
-import { appendBotTurn, readBotTranscript, wordsToRead, type InboxItem, type VaultPaths } from 'core'
+import { appendBotTurn, pillTurnOf, readBotTranscript, wordsToRead, type InboxItem, type VaultPaths } from 'core'
 import type { ChatRequestDto } from '../shared/types.js'
 import type { Accepted } from './task-runner.js'
 import { tapBroadcast } from './engine-health.js'
@@ -27,7 +27,7 @@ type Said = { ok: boolean; reply?: string; action?: 'stop'; inbox?: string; wait
 
 let stopListening: (() => void) | undefined
 
-export function registerAsideIpc(deps: AsideIpcDeps): (channel: unknown, text: unknown, files?: unknown, replied?: unknown) => Promise<Said> {
+export function registerAsideIpc(deps: AsideIpcDeps): (channel: unknown, text: unknown, files?: unknown, replied?: unknown, fromPill?: boolean) => Promise<Said> {
   ipcMain.removeHandler('chat:say')
   stopListening?.()
   const progress = conversationProgress()
@@ -38,29 +38,29 @@ export function registerAsideIpc(deps: AsideIpcDeps): (channel: unknown, text: u
   const stops = new Map<string, number>()
   const sayChain = new Map<string, Promise<unknown>>()
   const handed = new Set<string>(), inOrder = new Map<string, Promise<unknown>>()
-  const say = async (channel: unknown, text: unknown, files?: unknown, replied?: unknown): Promise<Said> => {
+  const say = async (channel: unknown, text: unknown, files?: unknown, replied?: unknown, fromPill = false): Promise<Said> => {
     const attachments = Array.isArray(files) ? files.filter((one): one is string => typeof one === 'string') : []
     if (typeof channel !== 'string' || !channel.startsWith('bot-') || typeof text !== 'string' || (!text.trim() && !attachments.length) || text.length > STEER_CAP) return { ok: false }
     const re = turnId(replied) ? replied : undefined
-    const busy = deps.busy(channel)
+    const busy = deps.busy(channel), pill = fromPill ? pillTurnOf(botOfPlace(channel) ?? '') : undefined
     if (busy && deps.stop && !attachments.length && stopAsked(text)) {
       stops.set(channel, (stops.get(channel) ?? 0) + 1)
       const reply = stopLineIn([text, turnGoals.get(channel) ?? '', ...(await readBotTranscript(deps.paths, roomOfChannel(channel) ?? '', 6).catch(() => [])).map(turn => turn.text)])
-      await appendBotTurn(deps.paths, roomOfChannel(channel) ?? '', { role: 'user', text: text.trim(), at: new Date().toISOString(), aside: true })
+      await appendBotTurn(deps.paths, roomOfChannel(channel) ?? '', { role: 'user', text: text.trim(), at: new Date().toISOString(), aside: true, ...(pill ? { pill } : {}) })
       setImmediate(() => { void deps.stop!(channel, reply).catch(error => flog('aside', error)) })
       return { ok: true, action: 'stop', reply }
     }
     if (await deps.talk?.(channel, text.trim(), attachments, re)) return { ok: true }
-    const queued = (sayChain.get(channel) ?? Promise.resolve()).then(() => store(channel, text.trim(), attachments, re))
+    const queued = (sayChain.get(channel) ?? Promise.resolve()).then(() => store(channel, text.trim(), attachments, re, pill))
     sayChain.set(channel, queued.catch(() => undefined))
     return (await queued).said
   }
   ipcMain.handle('chat:say', (_e, channel: unknown, text: unknown, files: unknown, replied: unknown) => say(channel, text, files, replied))
-  const store = async (channel: string, said: string, attachments: string[], re: string | undefined): Promise<{ said: Said | Promise<Said> }> => {
+  const store = async (channel: string, said: string, attachments: string[], re: string | undefined, pill: string | undefined): Promise<{ said: Said | Promise<Said> }> => {
     const botId = botOfPlace(channel) ?? ''
     const now = deps.running(channel), injects = !attachments.length && !now?.room && deps.reading(channel), steers = injects && now?.kind === 'user'
     const turn = steers ? turnIds.get(channel) : undefined, stopsBefore = stops.get(channel) ?? 0
-    const accepted = await deps.accept({ engineId: '', botId, channel, message: said, history: [], ...(attachments.length ? { attachments } : {}), ...(turn ? { turn } : {}), ...(re ? { re } : {}) }, steers)
+    const accepted = await deps.accept({ engineId: '', botId, channel, message: said, history: [], ...(attachments.length ? { attachments } : {}), ...(turn ? { turn } : {}), ...(re ? { re } : {}), ...(pill ? { pill: { id: pill } } : {}) }, steers)
     if (!accepted.id) return { said: { ok: !accepted.queued } }
     const id = accepted.id
     const unread: Said = { ok: true, inbox: id, ...(accepted.queued && !steers ? { waits: true } : {}) }

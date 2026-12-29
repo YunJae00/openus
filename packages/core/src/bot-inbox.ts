@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { keptTurn, loadBots, replaceBotTurn, type BotTurn } from './bots.js'
-import { jobPart, listTasks, memberOpen, partOpen, rootLeft, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type PeerFate } from './delegated-tasks.js'
+import { keptTurn, loadBots, pillRowsToChat, replaceBotTurn, type BotTurn } from './bots.js'
+import { changeTasks, jobPart, listTasks, memberOpen, partOpen, rootLeft, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type PeerFate } from './delegated-tasks.js'
 import { countsToCap, LINK_PER_DAY, LINK_PER_HOUR, readLinks, type LinkExchange } from './staff-link-policy.js'
 import { readFileInTurn, writeJsonFile } from './json-file.js'
 import type { VaultPaths } from './vault.js'
@@ -26,7 +26,7 @@ const KEPT: Record<InboxKind, boolean> = { user: false, bot_reply: false, bot: t
 
 export interface PeerThread { root: string; job: string; part: string; hop: number; path: string[]; due?: string; attempt?: number }
 export type PeerRefusal = 'self' | 'loop' | 'on-the-job' | 'hop' | 'open-limit' | 'pair-limit' | 'daily-limit' | 'budget' | 'target-gone' | 'inbox-full'
-export interface ChatRequestShape { attachments?: string[]; scheduled?: boolean; context?: string; re?: string }
+export interface ChatRequestShape { attachments?: string[]; scheduled?: boolean; context?: string; re?: string; pill?: { id: string; opens?: true } }
 
 export interface InboxItem {
   id: string
@@ -259,6 +259,12 @@ export async function openItems(paths: VaultPaths, botId?: string): Promise<Inbo
   const found: InboxItem[] = []
   for (const one of botId === undefined ? await inboxBots(paths) : [botId]) found.push(...await inTurn(paths, one, () => readInbox(paths, one)).then(file => file.items.filter(isOpen), () => []))
   return found
+}
+
+export async function pillToChat(paths: VaultPaths, botId: string, pill: string): Promise<void> {
+  await changeInbox(paths, botId, items => { for (const item of items) if (item.request?.pill?.id === pill) delete item.request.pill })
+  await changeTasks(paths, tasks => { for (const task of tasks) if (task.pill === pill) delete task.pill })
+  await pillRowsToChat(paths, botId, pill)
 }
 
 export const retext = (paths: VaultPaths, botId: string, id: string, text: string): Promise<void> => changeInbox(paths, botId, items => { const item = items.find(one => one.id === id && isOpen(one)); if (item) item.text = text })

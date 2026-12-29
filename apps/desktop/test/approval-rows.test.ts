@@ -59,6 +59,36 @@ const openCard = (paths: VaultPaths) => vi.waitFor(async () => {
 }, { timeout: 5000 })
 const row = (task: string, id: string, fate?: string) => ({ key: `card:${task}:${id}`, role: 'assistant', text: '', card: { task, id, words: 'Book the kiln slot', url: KILN, host: 'kiln.example', ...(fate ? { fate } : {}) } })
 
+describe('a delete card raised from the pill is the pill\'s row and the same gate', () => {
+  const fromPill = (message: string) => ({ engineId: '', botId: 'bot-1', channel: 'bot-bot-1', message, history: [], pill: { id: 'sitting-7' } })
+  const marks = async (paths: VaultPaths) => (await readBotTranscript(paths, 'bot-1', Infinity)).map(turn => [turn.card ? `card ${turn.card.fate ?? 'open'}` : turn.role, turn.pill])
+
+  it('declined: the file action never runs, the card settles as declined with the mark, and the chat draws none of it', async () => {
+    const paths = await vault()
+    const { runner, confirm } = runnerOn(paths, ask => ask('old-invoice.pdf', DELETE_CARD))
+    const turn = await runner.accept(fromPill('지난 청구서 파일 치워 줘'), 'user')
+    const task = await openCard(paths)
+    expect(await marks(paths)).toEqual([['user', 'sitting-7'], ['card open', 'sitting-7']])
+    await handlers.get('tasks:decide')!({}, task.id, task.approvals[0]!.id, 'decline')
+    await turn.done
+    expect(confirm).not.toHaveBeenCalled()
+    expect(await marks(paths)).toEqual([['user', 'sitting-7'], ['card declined', 'sitting-7']])
+    expect(await readBotTranscript(paths, 'bot-1', Infinity, true)).toEqual([])
+  })
+
+  it('allowed: the action runs once after the press, and the settled card keeps the mark', async () => {
+    const paths = await vault()
+    const { runner, confirm } = runnerOn(paths, ask => ask('old-invoice.pdf', DELETE_CARD))
+    const turn = await runner.accept(fromPill('지난 청구서 파일 치워 줘'), 'user')
+    const task = await openCard(paths)
+    expect(confirm).not.toHaveBeenCalled()
+    await handlers.get('tasks:decide')!({}, task.id, task.approvals[0]!.id, 'approve')
+    await turn.done
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(await marks(paths)).toEqual([['user', 'sitting-7'], ['card approved', 'sitting-7']])
+  })
+})
+
 describe('an approval card is a stored row that settles where it stood', () => {
   it('stores the card as one row, keeps it open a day later, and settles it as allowed', async () => {
     const paths = await vault()

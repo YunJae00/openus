@@ -127,6 +127,7 @@ export interface BotTurn {
   event?: RoomEvent
   card?: CardMark
   heard?: HeardMark
+  pill?: string
 }
 
 interface BotSuggestion {
@@ -472,6 +473,10 @@ export const onBotTurn = (listener: (botId: string, turn?: BotTurn) => void): vo
 
 export const newTurnId = (): string => randomUUID()
 
+const pillTurns = new Map<string, string>()
+export const pillTurn = (botId: string, pill?: string): void => { if (pill) pillTurns.set(botId, pill); else pillTurns.delete(botId) }
+export const pillTurnOf = (botId: string): string | undefined => pillTurns.get(botId)
+
 const storedLaterAbove = (line: string, turn: BotTurn): boolean => {
   try {
     const row = JSON.parse(line) as BotTurn
@@ -481,7 +486,7 @@ const storedLaterAbove = (line: string, turn: BotTurn): boolean => {
 }
 
 export function appendBotTurn(paths: VaultPaths, botId: string, said: BotTurn, allowed: () => boolean = () => true): Promise<boolean> {
-  const file = chatPath(paths, botId), turn: BotTurn = { ...said, id: said.id ?? newTurnId(), ...(said.role === 'user' && said.attachments?.length ? { typed: true } : {}) }
+  const file = chatPath(paths, botId), pill = said.pill ?? (said.role === 'assistant' ? pillTurns.get(botId) : undefined), turn: BotTurn = { ...said, id: said.id ?? newTurnId(), ...(said.role === 'user' && said.attachments?.length ? { typed: true } : {}), ...(pill ? { pill } : {}) }
   return serialized(paths, async () => {
     if (turn.key && (await storedRows(paths, botId, Infinity)).some(one => one.key === turn.key)) return false
     await mkdir(join(paths.cache, CHAT_DIR), { recursive: true })
@@ -533,6 +538,31 @@ export function replaceBotTurn(paths: VaultPaths, botId: string, key: string, tu
     compactAt.delete(file)
     return true
   }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId, turn); return written })
+}
+
+export function pillRowsToChat(paths: VaultPaths, botId: string, pill: string): Promise<boolean> {
+  const file = chatPath(paths, botId)
+  if (pillTurns.get(botId) === pill) pillTurns.delete(botId)
+  return serialized(paths, async () => {
+    const raw = await readFile(file, 'utf8').catch(() => '')
+    let found = false
+    const next = raw.split('\n').map(line => {
+      if (!line.includes('"pill"')) return line
+      try {
+        const { pill: mark, ...row } = JSON.parse(line) as BotTurn
+        if (mark !== pill) return line
+        found = true
+        return JSON.stringify(row)
+      } catch { return line }
+    })
+    if (!found) return false
+    const scratch = `${file}.${process.pid}.tmp`
+    const data = next.join('\n')
+    await writeFile(scratch, data.endsWith('\n') ? data : `${data}\n`)
+    await renameWithRetry(scratch, file)
+    compactAt.delete(file)
+    return true
+  }, file).then(moved => { if (moved) for (const listener of turnListeners) listener(botId); return moved })
 }
 
 export function moveBotTurnLast(paths: VaultPaths, botId: string, key: string): Promise<boolean> {
@@ -616,7 +646,7 @@ const lineId = (line: number): string => `r${line}`
 
 const unanswered = (row: BotTurn): boolean => !!row.inbox || !!row.unresolved
 
-async function storedRows(paths: VaultPaths, botId: string, limit: number, andUnanswered = false): Promise<BotTurn[]> {
+async function storedRows(paths: VaultPaths, botId: string, limit: number, andUnanswered = false, chatOnly = false): Promise<BotTurn[]> {
   try {
     const raw = await readFile(chatPath(paths, botId), 'utf8')
     const rows: BotTurn[] = []
@@ -632,7 +662,7 @@ async function storedRows(paths: VaultPaths, botId: string, limit: number, andUn
       if (!line.trim() || past && !line.includes('"inbox"') && !line.includes('"unresolved"')) continue
       try {
         const parsed = JSON.parse(line) as BotTurn
-        if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string' && (!past || unanswered(parsed))) rows.push(parsed.id ? parsed : { ...parsed, id: lineId(at) })
+        if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string' && (!past || unanswered(parsed)) && !(chatOnly && parsed.pill)) rows.push(parsed.id ? parsed : { ...parsed, id: lineId(at) })
       } catch {
       }
     }
@@ -642,8 +672,8 @@ async function storedRows(paths: VaultPaths, botId: string, limit: number, andUn
   }
 }
 
-export async function readBotTranscript(paths: VaultPaths, botId: string, limit = TRANSCRIPT_CAP): Promise<BotTurn[]> {
-  return (await storedRows(paths, botId, limit)).map(readTurn)
+export async function readBotTranscript(paths: VaultPaths, botId: string, limit = TRANSCRIPT_CAP, chatOnly = false): Promise<BotTurn[]> {
+  return (await storedRows(paths, botId, limit, false, chatOnly)).map(readTurn)
 }
 
 export async function readBotTurnsWithUnanswered(paths: VaultPaths, botId: string, limit: number): Promise<BotTurn[]> {

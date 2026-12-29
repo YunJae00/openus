@@ -70,6 +70,8 @@ import {
   backKey,
   dropRequests,
   retext,
+  pillToChat,
+  pillTurn,
   peerItemId,
   briefKey,
   shownBrief,
@@ -149,7 +151,7 @@ export function taskRunner(deps: {
   send(request: ChatRequestDto, turn?: TaskTurn): Promise<void>
   outcome(channel: string): TurnOutcome | undefined
   abort(channel: string): void
-  stop(channel: string, said: string): Promise<void>
+  stop(channel: string, said: string, pill?: string): Promise<void>
   broadcast(event: EngramEvent): void
   remember(text: string): Promise<void>
   deliver(channel: string, text: string, asked?: string, key?: string, files?: readonly FileCard[], allowed?: () => boolean, resend?: boolean, room?: RoomTurn, replace?: boolean): Promise<boolean>
@@ -191,6 +193,7 @@ export function taskRunner(deps: {
   let started: Promise<void> | undefined
   const forPerson = (task: DelegatedTask) => !!task.question || task.approvals.some(a => !a.answer)
   const recover = async (): Promise<void> => {
+    for (const item of await openItems(paths)) if (item.request?.pill) await pillToChat(paths, item.botId, item.request.pill.id)
     const tasks = await listTasks(paths)
     for (const task of tasks) if (!ENDED.includes(task.state)) await keepCards(task).catch(error => flog('tasks', error))
     for (const botId of await inboxBots(paths)) {
@@ -678,7 +681,7 @@ export function taskRunner(deps: {
       }
       task ??= resumed ?? await newTask(messageWords(request.message, request.attachments), botId)
       const thread = item.kind === 'bot' ? item.thread : undefined
-      task = await edit(task.id, t => { t.inbox = item.id; if (item.room) t.room = item.room; if (thread && !t.from) t.from = { botId: thread.path.at(-1)!, job: thread.job, part: thread.part, hop: thread.hop, root: thread.root, path: thread.path, ...(thread.attempt ? { attempt: thread.attempt } : {}) }; if (t !== resumed && request.scheduled === true) { t.scheduled = true; if (request.context) t.context = request.context } }) ?? task
+      task = await edit(task.id, t => { t.inbox = item.id; if (request.pill) t.pill = request.pill.id; else delete t.pill; if (item.room) t.room = item.room; if (thread && !t.from) t.from = { botId: thread.path.at(-1)!, job: thread.job, part: thread.part, hop: thread.hop, root: thread.root, path: thread.path, ...(thread.attempt ? { attempt: thread.attempt } : {}) }; if (t !== resumed && request.scheduled === true) { t.scheduled = true; if (request.context) t.context = request.context } }) ?? task
       if (thread) await deps.peer?.state(thread.job, thread.part, 'working')
       owners.set(channel, task.id)
       thisRun.add(task.id)
@@ -729,6 +732,7 @@ export function taskRunner(deps: {
       if (item.room) floor.leave(item.room, item.botId)
       let task = owedFor || item.replyTo ? undefined : (await listTasks(paths)).find(t => t.id === item.taskId || t.inbox === item.id)
       if (task?.from && task.state === 'waiting' && !forPerson(task) && !parked(task, await owedIn(item.botId))) task = await edit(task.id, t => { giveUp(t, 'Ended without a result; the sender is told.') }) ?? task
+      if (item.request?.pill && task && (jobOpen(task) || resultOwed(task))) await pillToChat(paths, item.botId, item.request.pill.id)
       if (item.room && item.unaddressed && !deps.closing?.() && !stopped.has(channel) && task?.state !== 'stopped') await deps.heardBy?.(item, !!task && task.state !== 'failed' && task.close?.key !== `${task.id}:pass`).catch(error => flog('room', error))
       if (task?.state === 'waiting' && forPerson(task)) {
         await park(paths, item.botId, item.id, task.id)
@@ -809,6 +813,7 @@ export function taskRunner(deps: {
       }
       stopped.delete(at)
       current.set(at, item)
+      if (!item.room) pillTurn(botId, item.request?.pill?.id)
       channels.add(at)
       deps.broadcast({ type: 'bot:working', channel: at, working: true })
       if (item.room) deps.broadcast({ type: 'bot:working', channel: botChannel(item.room), working: true, guest: true })
@@ -817,6 +822,7 @@ export function taskRunner(deps: {
       for (const one of watching) one.started()
       void run(item).then(() => undefined, (error: unknown) => { flog('tasks', error); return error ?? new Error('The turn failed.') }).then(failure => {
         current.delete(at)
+        if (!item.room) pillTurn(botId)
         if (at !== channel) { channels.delete(at); deps.broadcast({ type: 'bot:working', channel: at, working: false }) }
         if (item.room && !channels.has(botChannel(item.room)) && ![...current.values()].some(one => one.room === item.room)) deps.broadcast({ type: 'bot:working', channel: botChannel(item.room), working: false, guest: true })
         for (const one of watching) one.ended(failure)
@@ -846,9 +852,9 @@ export function taskRunner(deps: {
     const botId = request.botId, channel = botChannel(botId), guest = options.room && options.room !== botId ? options.room : undefined, at = place(guest ?? botId, botId).channel
     if (request.channel && request.channel !== at) throw new Error('The conversation channel does not match.')
     const refused: Accepted = { queued: false, started: Promise.resolve(), done: Promise.resolve() }
-    if (!guest && !request.attachments?.length && stopAsked(request.message)) { await deps.stop(channel, request.message.trim()); return refused }
+    if (!guest && !request.attachments?.length && stopAsked(request.message)) { await deps.stop(channel, request.message.trim(), request.pill?.id); return refused }
     const stopsBefore = stops.get(at) ?? 0
-    const added = await enqueue(paths, { ...(options.id ? { id: options.id } : {}), botId, kind, text: request.message, ...(request.turn ? { turn: request.turn } : {}), ...(guest ? { room: guest } : {}), ...(options.after ? { after: options.after } : {}), ...(guest && options.unaddressed ? { unaddressed: true as const } : {}), request: { ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.context ? { context: request.context } : {}), ...(request.re ? { re: request.re } : {}) } })
+    const added = await enqueue(paths, { ...(options.id ? { id: options.id } : {}), botId, kind, text: request.message, ...(request.turn ? { turn: request.turn } : {}), ...(guest ? { room: guest } : {}), ...(options.after ? { after: options.after } : {}), ...(guest && options.unaddressed ? { unaddressed: true as const } : {}), request: { ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.context ? { context: request.context } : {}), ...(request.re ? { re: request.re } : {}), ...(request.pill ? { pill: request.pill } : {}) } })
     if (!added.ok) return refused
     const id = added.item.id
     live.set(id, request)
@@ -859,7 +865,7 @@ export function taskRunner(deps: {
     const settled = (): void => { accepting.delete(id); settle() }
     const accepted = await queuedAfter(botId, id, watch(id)).catch((error: unknown) => { settled(); throw error })
     if (accepted.queued) live.delete(id)
-    const row = kind === 'user' && !guest ? appendBotTurn(paths, botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: added.item.createdAt, ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(request.re ? { re: request.re } : {}), ...(accepted.queued ? { ...(options.aside ? { aside: true } : {}), inbox: id } : {}), key: inboxTurnKey(id) }) : Promise.resolve(undefined)
+    const row = kind === 'user' && !guest ? appendBotTurn(paths, botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: added.item.createdAt, ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(request.re ? { re: request.re } : {}), ...(accepted.queued ? { ...(options.aside ? { aside: true } : {}), inbox: id } : {}), ...(request.pill ? { pill: request.pill.id } : {}), key: inboxTurnKey(id) }) : Promise.resolve(undefined)
     await (accepted.queued ? row : row.catch((error: unknown) => { flog('inbox', error) })).finally(settled)
     if (!accepted.queued) return accepted
     inboxChanged(botId)

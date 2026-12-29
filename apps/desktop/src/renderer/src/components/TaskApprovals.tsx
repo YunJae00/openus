@@ -18,7 +18,8 @@ export function TaskApprovals({ botId, shown }: { botId: string; shown?: RoomSho
   useEffect(() => {
     let live = true
     const load = () => void api.tasksList().then((tasks) => {
-      if (live) setHeld({ botId, task: tasks.filter((one) => one.botId === botId).at(-1) ?? null })
+      const last = tasks.filter((one) => one.botId === botId).at(-1)
+      if (live) setHeld({ botId, task: last && !last.pill ? last : null })
     }).catch(() => undefined)
     load()
     const off = api.onEvent((event) => { if (event.type === 'tasks:changed') load() })

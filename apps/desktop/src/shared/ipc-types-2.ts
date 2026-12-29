@@ -19,7 +19,9 @@ export interface PendingWorkDto {
 
 export interface BrowserTabDto { id: string; url: string; title?: string; active: boolean; loading: boolean }
 
-export type EngramEvent =
+export type EngramEvent = EventBody & { pillTurn?: true }
+
+type EventBody =
   | { type: 'room:changed'; room: string; added?: string }
   | { type: 'room:window'; rooms: string[] }
   | { type: 'room:pick'; room: string }
