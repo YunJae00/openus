@@ -4,7 +4,11 @@ const seen = vi.hoisted(() => ({ away: false }))
 vi.mock('react', () => ({ useRef: () => held, useLayoutEffect: (effect: () => void) => effect(), useEffect: () => undefined, useState: () => [seen.away, (next: boolean) => { seen.away = next }], useCallback: (run: () => void) => run }))
 import { useStickToBottom } from '../src/renderer/src/lib/useStickToBottom.js'
 afterEach(() => { held.current = undefined; seen.away = false; vi.unstubAllGlobals() })
-const tokens = () => { vi.stubGlobal('document', { documentElement: {} }); vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (name: string) => name === '--ease' ? 'cubic-bezier(0.2, 0.8, 0.2, 1)' : '220ms' })) }
+const tokens = () => {
+  vi.stubGlobal('document', { documentElement: {} })
+  vi.stubGlobal('getComputedStyle', (node?: { lift?: number }) => ({ transform: node?.lift ? `matrix(1, 0, 0, 1, 0, ${node.lift})` : 'none', getPropertyValue: (name: string) => name === '--ease' ? 'cubic-bezier(0.2, 0.8, 0.2, 1)' : '220ms' }))
+  vi.stubGlobal('DOMMatrixReadOnly', class { m42: number; constructor(text: string) { this.m42 = Number(/, (-?[\d.]+)\)$/.exec(text)?.[1] ?? 0) } })
+}
 
 it('returns to a new user turn even if its reply already ended, while preserving readers on other updates, and says when the reader is away from the foot', () => {
   const events = new Map<string, () => void>()
@@ -128,7 +132,7 @@ it('follows a new answer card only until its top reaches the top of the thread, 
   vi.stubGlobal('cancelAnimationFrame', () => { paint = undefined })
   vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   vi.stubGlobal('MutationObserver', class { observe = vi.fn(); disconnect = vi.fn() })
-  const row = (kind: string, offset: number) => ({ offset, matches: (selector: string) => selector === kind, getBoundingClientRect: () => ({ top: offset - list.scrollTop }) })
+  const row = (kind: string, offset: number, lift = 0) => ({ offset, lift, matches: (selector: string) => selector === kind, getBoundingClientRect: () => ({ top: offset + lift - list.scrollTop }) })
   const rows: ReturnType<typeof row>[] = [row('.bubble-turn.mine', 100), row('.bubble-msg.assistant', 160)]
   const list = {
     scrollTop: 0, scrollHeight: 400, clientHeight: 300, children: [], querySelectorAll: () => rows,
@@ -153,11 +157,12 @@ it('follows a new answer card only until its top reaches the top of the thread, 
   expect(seen.away).toBe(false)
 
   const answered = [...asked, { role: 'assistant', streaming: true }]
-  rows.push(row('.bubble-msg.assistant', 2020))
+  rows.push(row('.bubble-msg.assistant', 2020, 4))
   list.scrollHeight = 2400
   useStickToBottom(ref, answered, 'four')
   paint!(performance.now() + 300)
-  expect(list.scrollTop).toBe(2020)
+  expect(list.scrollTop, 'a card still sliding in stops the thread where the card will rest').toBe(2020)
+  rows.at(-1)!.lift = 0
   expect(seen.away).toBe(true)
   paint = undefined
   list.scrollHeight = 3200

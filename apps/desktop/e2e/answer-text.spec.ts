@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault } from 'core'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, sendEngramEvent, settleAnimations, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -75,6 +75,7 @@ test('an answer card is finished text: <br> breaks lines, a files-only answer ha
     const channel = `bot-${bot.id}`
     await thread.evaluate(node => { node.scrollTop = node.scrollHeight })
     await expect.poll(() => thread.evaluate(node => new Promise<number>(done => requestAnimationFrame(() => done(node.scrollHeight - node.clientHeight - node.scrollTop))))).toBe(0)
+    await page.addStyleTag({ content: '.bubble-turn.arrived > .bubble-msg { animation-duration: 3s !important; }' })
     await sendEngramEvent(app, { type: 'bot:working', channel, working: true })
     for (let from = 0; from < LONG.length; from += 40) await sendEngramEvent(app, { type: 'chat:token', channel, text: LONG.slice(from, from + 40) })
     const arriving = cards.filter({ hasText: '서울 행사 1번은' })
@@ -84,6 +85,8 @@ test('an answer card is finished text: <br> breaks lines, a files-only answer ha
       return { top: Math.round(card.getBoundingClientRect().top - node.getBoundingClientRect().top), foot: Math.round(node.scrollHeight - node.clientHeight - node.scrollTop) }
     })
     await expect.poll(async () => (await place()).top, 'the long card stops when its top reaches the top of the thread').toBe(0)
+    await settleAnimations(arriving)
+    expect((await place()).top, 'the card that stopped while it was still coming in sits at the top once it is in').toBe(0)
     expect((await place()).foot).toBeGreaterThan(200)
     await windowPng(app, page, join(SHOTS, 'long-arrival.png'))
     await appendBotTurn(paths, bot.id, { role: 'assistant', text: LONG, at: new Date().toISOString() })

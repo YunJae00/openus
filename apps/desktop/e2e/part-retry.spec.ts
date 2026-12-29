@@ -12,7 +12,7 @@ const CAUSE = '웹 페이지를 열 수 없었어요.'
 test('a handed-out part that could not open a page says why once in both rooms, and sending it again takes the item away while the bot works and brings its answer under the request', async () => {
   const world = await peerWorld('e2e-part-retry', ['하람', '도경'], {
     하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: BRIEF })], [{ say: '도경이 웹 페이지를 열지 못해서 못 알아왔어요.' }], [{ say: '도경이 알아왔어요. 수리점은 열 시에 열어요.' }]],
-    도경: [[{ tool: 'open_page', args: { url: 'http://127.0.0.1:9/hours' } }], [{ wait: 2500 }, handBack('성산 자전거 수리점은 열 시에 열어요.', 'https://bike.example/hours')]],
+    도경: [[{ tool: 'open_page', args: { url: 'http://127.0.0.1:9/hours' } }], [{ tool: 'hand_back', args: { items: [], status: 'nothing' } }], [{ wait: 2500 }, handBack('성산 자전거 수리점은 열 시에 열어요.', 'https://bike.example/hours')]],
   })
   app = await world.launch()
   const { 하람: sender, 도경: receiver } = world.bots

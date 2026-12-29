@@ -3,7 +3,7 @@ import { changeRooms, newRoom } from 'core'
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { windowPng } from './navigation.js'
-import { assign, flicker, NO_ERROR, peerWorld, say, visibleRows, watchRows } from './peer-world.js'
+import { assign, flicker, jobs, NO_ERROR, peerWorld, say, visibleRows, watchRows } from './peer-world.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/people-ux/shots/impl/', import.meta.url))
@@ -36,7 +36,7 @@ test('asked through one member, it answers for itself and names the others, and 
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
 })
 
-test('the row for work handed over reads how its part ended while the asking bot still writes the result, and stays as it is when the result lands', async () => {
+test('work handed over that came back in part draws no card: the room holds only the first line while the asking bot writes the result, which lands under it', async () => {
   const world = await peerWorld('e2e-people-owed', ['test', 'Openus'], {
     test: [[{ say: 'Openus한테 배편 찾아오라고 할게요.' }, assign({ who: 'Openus', brief: '내일 묵호 배편' })], [{ wait: 6000 }, { say: '묵호 첫 배는 여덟 시 반에 떠요. [운항표](https://ferry.example/mukho)' }]],
     Openus: [[{ tool: 'hand_back', args: { items: [{ text: '묵호 첫 배 08:30', sources: ['https://ferry.example/mukho'] }], status: 'partial' } }]],
@@ -45,11 +45,16 @@ test('the row for work handed over reads how its part ended while the asking bot
   const asker = world.bots['test']!
   const page = await say(app, asker, '@Openus 내일 묵호 배편 찾아오라고 해줘')
   const rows = watchRows(page)
-  await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@Openus 내일 묵호 배편 찾아오라고 해줘', '봇:Openus한테 배편 찾아오라고 할게요.', '항목:Openus·일부만 했어요'])
+  await expect.poll(async () => (await jobs(world.paths, asker)).flatMap(job => (job.team?.members ?? []).map(m => m.handBack?.status)), { timeout: 20_000 }).toEqual(['partial'])
+  await expect.poll(() => visibleRows(page)).toEqual(['나:@Openus 내일 묵호 배편 찾아오라고 해줘', '봇:Openus한테 배편 찾아오라고 할게요.'])
+  await expect(page.getByTestId('bots-typing')).toHaveText('test 입력 중')
   await page.waitForTimeout(3000)
-  expect(await visibleRows(page)).toEqual(['나:@Openus 내일 묵호 배편 찾아오라고 해줘', '봇:Openus한테 배편 찾아오라고 할게요.', '항목:Openus·일부만 했어요'])
+  expect(await visibleRows(page)).toEqual(['나:@Openus 내일 묵호 배편 찾아오라고 해줘', '봇:Openus한테 배편 찾아오라고 할게요.'])
+  await expect(page.locator('[data-testid=job-card], [data-testid=job-row]')).toHaveCount(0)
   await shot(page, 'delegation-still-working')
-  await expect.poll(() => visibleRows(page), { timeout: 30_000 }).toEqual(['나:@Openus 내일 묵호 배편 찾아오라고 해줘', '봇:Openus한테 배편 찾아오라고 할게요.', '항목:Openus·일부만 했어요', '봇:묵호 첫 배는 여덟 시 반에 떠요. 운항표'])
+  await expect.poll(() => visibleRows(page), { timeout: 30_000 }).toEqual(['나:@Openus 내일 묵호 배편 찾아오라고 해줘', '봇:Openus한테 배편 찾아오라고 할게요.', '봇:묵호 첫 배는 여덟 시 반에 떠요. 운항표'])
+  await expect(page.locator('[data-testid=job-card], [data-testid=job-row]')).toHaveCount(0)
+  await expect(page.getByTestId('bots-typing')).toHaveCount(0)
   await shot(page, 'delegation-result')
   expect(flicker(await rows())).toEqual([])
   await expect(page.locator(NO_ERROR)).toHaveCount(0)

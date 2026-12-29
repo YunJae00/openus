@@ -43,7 +43,8 @@ test('search with + to its right is the top row of the list, my face and name si
   const me = page.getByTestId('list-me')
   await expect(page.locator('.list-head').getByTestId('list-search')).toBeVisible()
   await expect(page.locator('.list-head').getByTestId('list-plus')).toBeVisible()
-  await expect(page.locator('.list-foot button')).toHaveCount(2)
+  await expect(page.locator('.list-foot button')).toHaveCount(3)
+  expect(await page.locator('.list-foot button').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid')))).toEqual(['list-me', 'list-voice', 'list-settings'])
   await expect(page.locator('.list-foot').getByTestId('list-me')).toBeVisible()
   const [search, plus, face, gear, rowsBox] = await Promise.all([page.locator('.list-head .list-search').boundingBox(), page.getByTestId('list-plus').boundingBox(), me.boundingBox(), page.getByTestId('list-settings').boundingBox(), page.locator('.list-panel').boundingBox()])
   expect(Math.abs((search!.y + search!.height / 2) - (plus!.y + plus!.height / 2))).toBeLessThanOrEqual(1)
@@ -85,6 +86,7 @@ test('no control in the head rows sits under the window buttons, wide, at the na
   const world = await peerWorld('e2e-list-inset', ['미르'], {})
   app = await world.launch()
   const page = await listWindow(app)
+  await mkdir(SHOTS, { recursive: true })
   for (const [width, shot] of [[1040, 'B6-2-win-head-wide'], [560, ''], [480, 'B6-3-win-head-narrow']] as const) {
     await windowSize(app, page, width, 640)
     await expect(page.getByTestId('main-room')).toHaveCount(width < 560 ? 0 : 1)

@@ -107,3 +107,28 @@ it('a part cut for time finishes in its own turn: no second answer is started fo
     expect(source.match(/partWrote\(/g)).toHaveLength(1)
   }
 })
+
+it('a part that passed its work on to another bot waits for that reply: only a part that started nothing is told that nothing is handed back', async () => {
+  const asker = (delivered: boolean): AgentTool => ({ name: 'ask_teammate', effect: 'act', acts: true, description: '', argsSchema: {}, run: async () => JSON.stringify(delivered ? { delivered: true, to: '한결' } : { delivered: false, reason: 'hop' }) })
+  const part = (ask?: AgentTool) => { const made = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief: '마을 축제 날짜 알아보기', lookup: true as const }, goal: '마을 축제 날짜 알아보기', language: 'Korean', board: '', window: TEAM_ANSWER_MS, hop: 1 }, [], ask ? [ask] : []); made.begin(); return made }
+  const idle = part(), passed = part(asker(true)), refused = part(asker(false))
+  expect(passed.limits.owed()).toContain('"handedBack":false')
+  for (const one of [passed, refused]) await one.tools.find(tool => tool.name === 'ask_teammate')!.run({ who: '한결', question: '축제가 언제예요?' }, { task: '마을 축제 날짜 알아보기' })
+  expect(idle.limits.owed()).toContain('"handedBack":false')
+  expect(refused.limits.owed()).toContain('"handedBack":false')
+  expect(passed.limits.owed()).toBeUndefined()
+  for (const one of [idle, passed, refused]) one.end()
+})
+
+it('a part whose only page read threw has looked: its hand-back with nothing found is taken and it is not sent to look again', async () => {
+  const down: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => { throw new Error('the page did not open') } }
+  const part = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief: '읍내 약국 여는 시간 알아보기', lookup: true as const }, goal: '읍내 약국 여는 시간 알아보기', language: 'Korean', board: '', window: TEAM_ANSWER_MS, hop: 1 }, [down], [])
+  part.begin()
+  expect(part.limits.owed()).toContain('"handedBack":false')
+  await expect(part.tools.find(tool => tool.name === 'open_page')!.run({ url: 'https://pharmacy.example/hours' }, { task: '읍내 약국 여는 시간 알아보기' })).rejects.toThrow('the page did not open')
+  const said = JSON.parse(await part.tools.find(tool => tool.name === 'hand_back')!.run({ items: [], status: 'nothing' }, { task: '읍내 약국 여는 시간 알아보기' })) as { keepLooking?: boolean; reason?: string }
+  expect(said).toMatchObject({ accepted: false, keepLooking: true })
+  expect(said.reason).toBeUndefined()
+  expect(part.limits.owed()).toBeUndefined()
+  part.end()
+})

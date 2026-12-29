@@ -57,6 +57,7 @@
 
 .answer-actions { position: fixed; position-anchor: var(--copy-anchor); bottom: calc(anchor(bottom) + 2px); left: calc(anchor(right) + 4px); display: flex; align-items: center; gap: 6px; color: var(--text-3); font: var(--t-caption); opacity: 0; transition: opacity var(--motion) var(--ease); }
 .bubble-msg.assistant:hover .answer-actions, .answer-actions:focus-within { opacity: 1; }
+@container conversation (max-width: 560px) { .answer-actions { left: auto; right: anchor(right); border-radius: var(--radius-row); background: var(--fill-card); } }
 .answer-actions button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: var(--radius-row); }
 .answer-actions button:hover { background: var(--fill-control); color: var(--text); }
 .answer-sites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }

@@ -101,6 +101,8 @@ test('a reload keeps every chat, a new bot shows its room in the same window wit
   await expect(long.locator('.answer-code pre')).toContainText('    run()')
   await long.getByRole('button', { name: 'Copy code', exact: true }).click()
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('if ready:\n    run()\n')
+  const fits = await long.locator('.answer-actions').last().evaluate(node => { const box = node.getBoundingClientRect(), row = node.closest('.bubble-turn')!.getBoundingClientRect(); return box.left >= row.left && box.right <= row.right })
+  expect(fits, 'the copy button of an answer as wide as a narrow room stays inside its row').toBe(true)
   await long.getByRole('button', { name: 'Copy answer', exact: true }).last().click()
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toContain('if ready:\n    run()')
   const copied = await app.evaluate(({ clipboard }) => ({ text: clipboard.readText(), html: clipboard.readHTML() }))

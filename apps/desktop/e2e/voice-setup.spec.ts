@@ -101,13 +101,14 @@ test('Settings shows what is missing with its button, the shortcut, and the deci
   if (!address || typeof address === 'string') throw new Error('The owned gateway did not open')
   try {
     const { live, allowed, profile } = await launch('ready')
-    await allowed({ accessibility: false })
+    const [off, line] = process.platform === 'darwin' ? ['accessibility', "'손쉬운 사용'을 켜 주시면 이어서 할게요."] : ['microphone', '마이크를 쓸 수 있게 허용해 주세요.']
+    await allowed({ [off!]: false })
     const page = await openSettings(live)
     const group = page.getByTestId('settings-voice')
     await expect(group.getByRole('heading')).toHaveText('컴퓨터 사용')
-    await expect(group.getByTestId('settings-voice-status')).toContainText("'손쉬운 사용'을 켜 주시면 이어서 할게요.")
+    await expect(group.getByTestId('settings-voice-status')).toContainText(line!)
     await expect(group.getByTestId('settings-voice-fix')).toHaveText('설정 열기')
-    await allowed({ accessibility: true })
+    await allowed({ [off!]: true })
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(group.getByTestId('settings-voice-status')).toContainText('준비됐어요')
     await expect(group.getByTestId('settings-voice-fix')).toHaveCount(0)

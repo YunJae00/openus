@@ -26,7 +26,8 @@ test('in a group the picker lists the room first, moves with wrap, Tab puts the 
   const input = page.getByTestId('bots-input')
   await input.fill('@가람 오늘 업무 목록 묶어줘')
   await input.press('Enter')
-  await expect(page.getByText('가람이 길게 볼게요.')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('bots-typing')).toHaveText('가람 입력 중', { timeout: 20_000 })
+  await expect(page.getByText('가람이 길게 볼게요.')).toHaveCount(0)
   await input.fill('')
   await input.pressSequentially('@')
   await expect(page.getByTestId('mention-head').first()).toHaveText('이 방')
@@ -46,7 +47,7 @@ test('in a group the picker lists the room first, moves with wrap, Tab puts the 
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('mention-list')).toHaveCount(0)
   await expect(page.locator('.bubble-stop')).toBeVisible()
-  await expect(page.getByText('가람 끝났어요.')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('가람이 길게 볼게요.가람 끝났어요.')).toBeVisible({ timeout: 30_000 })
 })
 
 test('Korean typed after @ filters the list, Enter while composing neither picks nor sends, and a leading consonant finds the name', async () => {

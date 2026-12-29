@@ -56,7 +56,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
       passed = reply()
       const cardTop = (): number => {
         const card = reply()
-        return card ? Math.max(0, offset(card)) : Infinity
+        return card ? Math.max(0, offset(card) - new DOMMatrixReadOnly(getComputedStyle(card).transform).m42) : Infinity
       }
       const target = () => Math.min(bottom(), cardTop())
       const mark = (next: boolean) => { if (next === shownAway) return; shownAway = next; setAway(next) }

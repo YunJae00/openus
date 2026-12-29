@@ -89,7 +89,7 @@ test('three parts with their own labels go to three bots, a later one with a lab
 test('seven named parts for one job: six parts are made and the tool result gives the seventh as refused for the open limit', async () => {
   const names = ['도경', '은솔', '채윤', '지후', '서우', '나은', '로운']
   const world = await peerWorld('e2e-peer-open', ['하람', ...names], {
-    하람: [[{ say: '일곱 명한테 나눠 맡길게요.' }, assign(...names.slice(0, 4).map(who => ({ who, brief: `${who} 구역 가로등 점검` }))), assign(...names.slice(4).map(who => ({ who, brief: `${who} 구역 가로등 점검` })))], [{ say: '여섯 구역 점검이 끝났어요.' }]],
+    하람: [[{ say: '일곱 명한테 나눠 맡길게요.' }, assign(...names.slice(0, 4).map(who => ({ who, brief: `${who} 구역 가로등 점검` }))), assign(...names.slice(4).map(who => ({ who, brief: `${who} 구역 가로등 점검` })))], [{ say: '여섯 구역 점검이 끝났어요.' }], [{ say: '여섯 구역 점검이 끝났어요.' }]],
     ...Object.fromEntries(names.map(name => [name, [[{ say: '점검해 볼게요.' }, { wait: 4000 }, handBack(`${name} 구역은 이상 없어요.`)]]])),
   })
   app = await world.launch()

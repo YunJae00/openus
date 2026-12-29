@@ -61,7 +61,7 @@ async function room(app: ElectronApplication, id: string): Promise<Page> {
         const style = getComputedStyle(node)
         if (node.dataset['motion'] === 'enter') probe.entered.push({ name: style.animationName, duration: style.animationDuration })
         for (const card of node.querySelectorAll<HTMLElement>('.decision-card[data-motion="enter"]')) probe.entered.push({ name: getComputedStyle(card).animationName, duration: getComputedStyle(card).animationDuration })
-        if (node.dataset['motion'] !== 'exit' || met.has(node)) continue
+        if (node.dataset['motion'] !== 'exit' || !node.closest('.decision-motion') || met.has(node)) continue
         met.add(node)
         const button = node.querySelector('button')
         button?.focus()

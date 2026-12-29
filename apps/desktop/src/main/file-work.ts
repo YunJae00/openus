@@ -244,7 +244,8 @@ export async function placeLabels(places: readonly (readonly [path: string, labe
     return value
   }
   const hide = (text: string): string => table.reduce((told, [root, label]) => told.replace(new RegExp(`${literal(root)}(?:(${literal(sep)})|(?![\\p{L}\\p{N}_-]))`, 'gu'), (_, cut?: string) => cut ? label && `${label}/` : label || '.'), text)
-  const hidden = (value: unknown, place: boolean): unknown => typeof value === 'string' ? place ? hide(value) : value
+  const placed = (value: string): string => { const told = hide(value); return isAbsolute(told) ? told : told.split(sep).join('/') }
+  const hidden = (value: unknown, place: boolean): unknown => typeof value === 'string' ? place ? placed(value) : value
     : Array.isArray(value) ? value.map(one => hidden(one, place))
     : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, hidden(inner, PLACE_FACTS.includes(key))])) : value
   return {

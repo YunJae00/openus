@@ -1,7 +1,7 @@
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { changeLinks, inboxFile, invitesIn, listTasks, openItems, readBotTranscript, readFriends, readLinks, readRooms, type Bot, type VaultPaths } from 'core'
 import { readdir, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ask, assign, handBack, jobs, NO_ERROR, peerWorld, room, say, visibleRows, type Turns } from './peer-world.js'
 import { dueNow } from './inbox-world.js'
@@ -610,6 +610,7 @@ async function queueAll(app: ElectronApplication, w: Awaited<ReturnType<typeof w
 
 test('13. with a held step, an owed result, another bot\'s request and a schedule queued, the person\'s message runs first, then the result, the request and the schedule', async () => {
   const w = await world('e2e-reg-order', ['하람', '다온', '은솔'], ORDER)
+  await writeFile(join(w.mock, 'default.md'), JSON.stringify({ wants: '우산 있는 곳', kind: 'question' }))
   const app = await w.start()
   const theirs = await queueAll(app, w)
   await expect.poll(async () => inOrder(at(await room(w.paths, w.bots['다온']!), ...ORDER_MARKS)), { timeout: 90_000 }).toBe(true)

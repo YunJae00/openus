@@ -1,4 +1,4 @@
-import { HAND_BACK_MS, LATE_CEILING_MS, TEAM_ANSWER_MS, checkedSearch, handBackTool, handedText, keepNames, keepSources, loadBots, LOOKUP_TOOLS, memberTask, partAsk, peerPersona, skipWalls, teammateOf, withNotes, wordsBack, type AgentTool, type AgentToolContext, type HandBack, type Persona, type VaultPaths } from 'core'
+import { HAND_BACK_MS, LATE_CEILING_MS, TEAM_ANSWER_MS, checkedSearch, handBackTool, handedText, keepNames, keepSources, loadBots, LOOKUP_TOOLS, memberTask, partAsk, peerPersona, skipWalls, teammateOf, whatStarted, withNotes, wordsBack, type AgentTool, type AgentToolContext, type HandBack, type Persona, type VaultPaths } from 'core'
 import type { PeerTurn } from './task-runner.js'
 import { roleMenu } from './tool-kit.js'
 
@@ -45,7 +45,7 @@ export interface PeerWork { tools: AgentTool[]; limits: { owed(): string | undef
 export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[], scale = 1, notes: () => string[] = () => []): PeerWork {
   const round = new AbortController(), sources = new Set<string>(), names = new Set<string>(), titles = new Map<string, string>(), finish = finishClock(sources)
   const windowMs = Math.max(peer.window, MIN_PART_MS) * scale
-  let ready: HandBack | undefined, given: HandBack | undefined, words = '', ceiling: ReturnType<typeof setTimeout> | undefined, late = false, begun = false, worked = false, due = Date.now() + windowMs
+  let ready: HandBack | undefined, given: HandBack | undefined, words = '', ceiling: ReturnType<typeof setTimeout> | undefined, late = false, begun = false, worked = false, passedOn = false, due = Date.now() + windowMs
   const overdue = (): void => { late = true; round.abort() }
   const arm = (ms: number): void => { clearTimeout(ceiling); ceiling = setTimeout(overdue, ms) }
   arm(windowMs + LATE_CEILING_MS * scale)
@@ -53,9 +53,11 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
   const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => partAsk(peer.part), { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles, !!peer.part.lookup)
   const handBack = handBackTool(peer.part, left, (back, done, wrote) => { if (back) given = back; if (done) { ready = back; words = wrote || words; round.abort() } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup, landed: notes, refused: text => { words = text || words } })
-  const owed = (): string | undefined => ready || given && (worked || given.items.length) || Date.now() >= due || finish.now.aborted || (peer.part.lookup ? sources.size > 0 && left() < REPORT_ROUND_MS : worked) ? undefined : NOT_BACK
+  const tried = (tool: AgentTool): AgentTool => ({ ...tool, run: (args, context) => { worked = true; return tool.run(args, context) }, ...(tool.runRich ? { runRich: (args, context) => { worked = true; return tool.runRich!(args, context) } } : {}) })
+  const asks = asking.map((tool): AgentTool => ({ ...tool, run: async (args, context) => { const out = await tool.run(args, context); passedOn ||= whatStarted(out).started; return out } }))
+  const owed = (): string | undefined => ready || passedOn || given && (worked || given.items.length) || Date.now() >= due || finish.now.aborted || (peer.part.lookup ? sources.size > 0 && left() < REPORT_ROUND_MS : worked) ? undefined : NOT_BACK
   return {
-    tools: [...own.map(tool => withNotes(keepNames(reads.find(one => one.name === tool.name) ?? tool, names), () => { worked = true; return notes() })), ...asking, handBack],
+    tools: [...own.map(tool => tried(withNotes(keepNames(reads.find(one => one.name === tool.name) ?? tool, names), notes))), ...asks, handBack],
     limits: { owed, ...(peer.part.lookup ? { lookup: true, finishNow: finish.now } : {}) },
     handed: round.signal,
     begin: () => { if (begun) return; begun = true; due = Date.now() + windowMs; if (peer.part.lookup) finish.start(due, scale); arm(windowMs + LATE_CEILING_MS * scale) },

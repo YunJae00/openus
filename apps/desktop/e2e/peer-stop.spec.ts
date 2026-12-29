@@ -83,7 +83,7 @@ test('a stop word while a bot makes a file as its own work and is on a later que
   await expect(page.getByText('멈췄어요.', { exact: true })).toHaveCount(1, { timeout: 3_000 })
   await expect(live).toHaveCount(0, { timeout: 3_000 })
   await expect.poll(parts).toEqual(['stopped released stopped'])
-  expect((await listTasks(world.paths)).map(task => task.state).filter(state => state !== 'stopped')).toEqual([])
+  await expect.poll(async () => (await listTasks(world.paths)).map(task => task.state).filter(state => state !== 'stopped'), { timeout: 3_000 }).toEqual([])
   await expect.poll(() => visibleRows(page)).toEqual(['나:마을 텃밭 배치도 파일로 만들어 줘', '봇:배치도 파일 만들게요.', '나:상추는 언제 심어?', '나:멈춰', '봇:멈췄어요.'])
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
 })
