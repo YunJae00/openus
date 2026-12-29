@@ -1524,7 +1524,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, language: spokenIn(savedHistory, request.message), audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n'), ...(quoted ? { re: quoted.text } : {}) }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const rewriting = !!reporting && !!await keptTurn(paths, view?.id ?? bot.id, resultKey(reporting.id))
-      const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, () => takeNotes(channel))
+      const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, at => [...takeNotes(channel), ...team.owed(at)], (at, back) => void team.picked(at, back))
       peer?.handed.addEventListener('abort', () => closeFollowUps(channel), { once: true })
       const steered: string[] = []
       const appFirst = request.pill && turn && !turn.answers && !awaitsReply(savedHistory.at(-1)) && !recovery && !peer ? everyTool.find(tool => tool.name === USE_APP) : undefined

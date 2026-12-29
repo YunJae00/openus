@@ -283,14 +283,23 @@ export function dismissBotSuggestion(paths: VaultPaths, name: string): Promise<v
 export { UNTITLED_BOT_NAME }
 const TITLE_CHARS = 40
 
-export function titleFromMessage(message: string): string {
-  const line = message.replace(/\s+/g, ' ').trim()
-  const first = (/^.*?[.?!。？！](?=\s|$)/u.exec(line)?.[0] ?? line).replace(/[.?!。？！\s]+$/u, '') || line
-  const chars = Array.from(first)
-  if (chars.length <= TITLE_CHARS) return first || UNTITLED_BOT_NAME
-  const cut = chars.slice(0, TITLE_CHARS).join('')
+const clipped = (text: string, max: number): string => {
+  const chars = Array.from(text)
+  if (chars.length <= max) return text
+  const cut = chars.slice(0, max).join('')
   const space = cut.lastIndexOf(' ')
-  return (space > TITLE_CHARS / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:·-]+$/u, '')
+  return (space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:·-]+$/u, '')
+}
+const firstSentence = (line: string): string => (/^.*?[.?!。？！](?=\s|$)/u.exec(line)?.[0] ?? line).replace(/[.?!。？！\s]+$/u, '') || line
+
+export function titleFromMessage(message: string): string {
+  return clipped(firstSentence(message.replace(/\s+/g, ' ').trim()), TITLE_CHARS) || UNTITLED_BOT_NAME
+}
+
+const PART_NAME_CHARS = 20
+export function nameFromLabel(label: string): string {
+  const line = label.replace(/\s+/g, ' ').trim(), head = firstSentence(line).split(/\s*[,;:([{|]|\s[-–—]\s/u)[0]!.trim()
+  return clipped(head || line, PART_NAME_CHARS)
 }
 
 function freeName(bots: readonly Bot[], name: string, self?: Bot): string {

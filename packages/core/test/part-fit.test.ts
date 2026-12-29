@@ -180,3 +180,26 @@ test('bots are made in the known places only, so a new one has to take the rule 
   const makers = ['packages/core/src', 'apps/desktop/src/main'].flatMap(files).flatMap(file => Array.from(readFileSync(join(root, file), 'utf8').matchAll(/\b(?:createBot|createCustomBot)\(/g), () => file.split('\\').join('/')))
   expect(makers.sort()).toEqual(['apps/desktop/src/main/answer.ts', 'apps/desktop/src/main/ipc.ts', 'apps/desktop/src/main/routine-chat.ts', 'packages/core/src/bot-templates.ts', 'packages/core/src/bots.ts', 'packages/core/src/company-tools.ts', 'packages/core/src/team-tools.ts'])
 })
+
+test('a bot a part makes is named by the head of the row\'s label, or of the new name the row gives, never by a whole sentence, and the part keeps the label', async () => {
+  const d = await desk(), task = job('t1', d.lead, '차 세 가지를 봇들한테 갈라서 살펴줘')
+  const host: AssignHost = { change: async work => work(task, [task]), release: async () => undefined, later: async () => undefined, running: async () => [], ...peerEnds(d.paths, task), said: () => task.goal, job: () => ({ change: async () => undefined, later: async () => undefined }) }
+  const labels = ['보리차 끓이는 법, 물 양과 시간', '옥수수차와 결명자차를 오래 두고 마시는 방법', '감잎차: 우리는 온도', '감잎차: 두는 기간', '둥굴레차']
+  const out = JSON.parse(await assignTool(d.paths, host, () => undefined).run({ ask: task.goal, newBots: 'a bot per tea', parts: labels.map(covers => covers === '둥굴레차' ? { who: '둥굴레차 끓이는 법과 두는 곳, 그리고 마시는 때까지 살피는 봇', covers } : { covers }) }, { task: '' }) as string) as Facts
+  const names = ['보리차 끓이는 법', '옥수수차와 결명자차를 오래 두고', '감잎차: 우리는 온도', '감잎차: 두는 기간', '둥굴레차 끓이는 법과 두는 곳']
+  expect(out.started).toEqual(names.map((who, at) => ({ who, part: labels[at] })))
+  expect(names.every(name => [...name].length <= 20)).toBe(true)
+  expect((await loadBots(d.paths)).filter(bot => bot.id !== d.lead.id).map(bot => [bot.name, bot.madeFor?.covers])).toEqual(names.map((who, at) => [who, labels[at]]))
+})
+
+test('rows of one call that name one teammate are one part for that teammate with every row\'s words, a row that repeats one of them is refused alone, and a bot that still holds a part from an earlier call gets no second', async () => {
+  const d = await desk()
+  await d.assign(job('t1', d.lead, '마당 꾸미기 봇 하나 만들어서 살펴줘'), [{ who: '마당 조사', covers: '잔디 고르기', brief: '마당에 깔 잔디 종류를 알아봐줘' }])
+  const next = job('t2', d.lead, '거기서 물 주는 법이랑 깎는 때도 이어서 봐줘')
+  const out = await d.assign(next, [{ who: '마당 조사', covers: '물 주기', brief: '잔디 물 주는 간격', want: 2 }, { who: '마당 조사', covers: '깎는 때', brief: '잔디를 언제 깎는지', want: 1 }, { who: '마당 조사', covers: '물 주기', brief: '잔디 물 주는 간격' }])
+  expect(out.started).toEqual([{ who: '마당 조사', part: '물 주기, 깎는 때' }])
+  expect(out.refused).toEqual([{ who: '마당 조사', part: '물 주기', reason: 'same-part', owner: '마당 조사' }])
+  expect(next.team!.members.map(m => [m.role, m.title, m.brief, m.want])).toEqual([['마당 조사', '물 주기, 깎는 때', '물 주기\n잔디 물 주는 간격\n깎는 때\n잔디를 언제 깎는지', 3]])
+  expect((await loadBots(d.paths)).map(bot => bot.name).sort()).toEqual(['마당 조사', '바다'])
+  expect((await d.assign(next, [{ who: '마당 조사', covers: '비료', brief: '잔디 비료' }])).refused).toEqual([{ who: '마당 조사', part: '비료', reason: 'has-part', owner: '마당 조사' }])
+})

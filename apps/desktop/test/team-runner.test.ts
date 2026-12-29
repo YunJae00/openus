@@ -1061,7 +1061,8 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
       if (ownPart(turn.prompt).includes('도서관 주소')) await other
       return found('찾았어요.', 'https://library.example/hours')
     })
-    expect(facts(await w.assign({ ask: '동네 도서관 두 곳', parts: [{ who: '지민', brief: '시립 도서관 개관 시간' }, { who: '지민', brief: '구립 도서관 휴관일' }, { who: '서연', brief: '구립 도서관 주소' }] })).refused).toEqual([{ who: '지민', part: '구립 도서관 휴관일', reason: 'has-part', owner: '지민' }])
+    expect(facts(await w.assign({ ask: '동네 도서관 두 곳', parts: [{ who: '지민', brief: '시립 도서관 개관 시간' }, { who: '서연', brief: '구립 도서관 주소' }] })).refused).toBeUndefined()
+    expect(facts(await w.assign({ ask: '동네 도서관 두 곳', parts: [{ who: '서연', brief: '구립 도서관 휴관일' }] })).refused).toEqual([{ who: '서연', part: '구립 도서관 휴관일', reason: 'has-part', owner: '서연' }])
     const open = async () => (await openItems(w.paths, w.kim.id)).map(item => [item.kind, item.id])
     const marker = async () => (await readBotTranscript(w.paths, 'b1')).find(turn => turn.sent?.to?.id === w.kim.id)?.sent
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'working']))
@@ -1189,6 +1190,43 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
     expect(heard).toEqual([{ accepted: false, landed: [expect.stringMatching(/지민.*식혜를 골랐어요/s)], reason: expect.any(String) }, expect.objectContaining({ accepted: true })])
     expect((await w.members()).map(m => m.result)).toEqual(['식혜를 골랐어요.', '수정과를 골랐어요.'])
+  })
+
+  it('of two asked for the same one thing, a hand-back that comes while the first one\'s turn has not ended yet is given the first one\'s pick all the same', async () => {
+    fakeClock(2_000)
+    let end!: () => void, took!: () => void
+    const ending = new Promise<void>(resolve => { end = resolve }), taken = new Promise<void>(resolve => { took = resolve }), heard: Record<string, unknown>[] = []
+    const w = await staffed(async turn => {
+      const send = async (text: string) => JSON.parse(await use(turn.tools, 'hand_back', { items: [{ text, sources: ['https://snack.example/list'] }], status: 'done' }))
+      if (turn.role === '지민') { await send('약과를 골랐어요.'); took(); await ending; return '' }
+      await taken
+      await new Promise(resolve => setTimeout(resolve, 30))
+      heard.push(await send('약과를 골랐어요.'), await send('강정을 골랐어요.'))
+      end()
+      return ''
+    }, {}, 5)
+    const part = (who: string) => ({ who, covers: '제사상 과자 하나', brief: '제사상에 올릴 과자 하나 고르기', make: true })
+    expect(facts(await w.assign({ ask: '제사상 과자 각자 하나씩', parts: [part('지민'), part('서연')] })).started).toHaveLength(2)
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
+    expect(heard).toEqual([{ accepted: false, landed: [expect.stringMatching(/지민.*약과를 골랐어요/s)], reason: expect.any(String) }, expect.objectContaining({ accepted: true })])
+    expect((await w.members()).map(m => m.result)).toEqual(['약과를 골랐어요.', '강정을 골랐어요.'])
+  })
+
+  it('a helper that read a page and ends its turn on words is asked once to hand its part back, as a named teammate is, and what it then hands back is its result', async () => {
+    const prompts: string[] = []
+    const w = await staffed(async turn => {
+      prompts.push(turn.prompt)
+      if (prompts.length === 1) { await use(turn.tools, 'open_page', { url: 'https://orchard.example/hours' }); return { answer: '과수원은 아홉 시에 열어요.' } }
+      await use(turn.tools, 'hand_back', { items: [{ text: '과수원은 아홉 시에 열고 다섯 시에 닫아요.', sources: ['https://orchard.example/hours'] }], status: 'done' })
+      return ''
+    })
+    const menu = w.kit.toolsFor
+    w.kit.toolsFor = async lane => [...await menu(lane), { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => 'page "사과 과수원"\n문 여는 시간 안내' }]
+    await w.assign({ ask: '과수원 여는 시간', newBots: 'none', parts: [{ covers: '여는 시간', brief: '사과 과수원 문 여는 시간' }] })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('nothing of your part is handed back')
+    expect((await w.members())[0]).toMatchObject({ handBack: { status: 'done', items: [{ text: '과수원은 아홉 시에 열고 다섯 시에 닫아요.' }] } })
   })
 
   it('a part taken off alone leaves the rest of the handed-off work to finish into the one result', async () => {

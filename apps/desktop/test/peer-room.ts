@@ -26,7 +26,7 @@ export function teamRunner(deps: Deps): Team {
     if (!task || !member || !kit) { live.delete(key); return team.peerBack(job, part, { state: 'failed' }) }
     deps.memberStarted?.(job, part)
     const peer = { at: key, from: send.from, part: member, goal: task.goal, board: jobBoard(task, part), window: partWindowMs(task, member), hop: peerThread(send.task, part).hop }
-    const work = peerWork(peer, await kit.toolsFor(`bot-${send.to.id}`), await team.asking(`bot-${send.to.id}`), scale, () => notes.get(key)?.splice(0) ?? []), { persona, task: brief } = await peerJob(paths, send.to.id, peer)
+    const work = peerWork(peer, await kit.toolsFor(`bot-${send.to.id}`), await team.asking(`bot-${send.to.id}`), scale, at => [...notes.get(key)?.splice(0) ?? [], ...team.owed(at)], (at, back) => void team.picked(at, back)), { persona, task: brief } = await peerJob(paths, send.to.id, peer)
     const step = (prompt: string, tools: typeof work.tools, signal: AbortSignal) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
       signal, persona, session: send.to.id, guided: kit.guided, role: 'teammate',
       onStart: () => work.begin(), onStep: line => deps.step(`bot-${send.to.id}`, line),
@@ -47,7 +47,7 @@ export function teamRunner(deps: Deps): Team {
   }
   const team: Team = realTeam({
     ...deps,
-    peers: deps.peers ?? { reads: () => false, brief: async () => undefined, drop: async () => undefined, note: (job, part, line) => { const key = `${job}/${part}`; if (live.has(key)) notes.set(key, [...(notes.get(key) ?? []), line]) } },
+    peers: deps.peers ?? { reads: () => false, brief: async () => undefined, drop: async () => undefined, note: (job, part, line) => { const key = `${job}/${part}`; if (live.has(key)) notes.set(key, [...(notes.get(key) ?? []), line]); return live.has(key) } },
     changed: () => { deps.changed(); void stillOpen() },
     sendPeer: deps.sendPeer ?? (async (send): Promise<EnqueueResult> => {
       const sent = await sendPeer(paths, send)

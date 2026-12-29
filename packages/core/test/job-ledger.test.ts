@@ -530,6 +530,21 @@ describe('the job board a part works from', () => {
     expect(jobBoard(board, 'a')).toContain('- mate b (fares) [still working]')
   })
 
+  it('a part that starts after a mate with the same label has handed back reads on the board that the mate\'s pick is taken, and a part with another label does not', () => {
+    const picked = found('a', { title: 'one snack each', handBack: { items: [{ text: 'Honey cookies', sources: ['https://snack.example/a'] }], status: 'done' } })
+    const late = part('b', 'hired', { title: ' One Snack Each' }), other = part('c', 'hired', { title: 'drinks' }), empty = part('d', 'working', { title: 'one snack each' })
+    const shared = job([picked, late, other, empty])
+    expect(jobBoard(shared, 'b').split('\n').slice(3)).toEqual([`- mate a (one snack each) [done]: Honey cookies | sources: [snack.example](https://snack.example/a) ${SAME_ASK}`, '- mate c (drinks) [still working]', '- mate d (one snack each) [still working]'])
+    expect(jobBoard(shared, 'c')).not.toContain(SAME_ASK)
+    expect(jobBoard(shared)).not.toContain(SAME_ASK)
+  })
+
+  it('a speaker reads that its own share at work has no pick or result yet, and of another\'s share at work nothing more', () => {
+    const room = job([part('a', 'working', { title: 'one snack each' }), part('b', 'working', { title: 'one snack each' })], { room: 'g-1' })
+    expect(jobFacts([room], 'g-1', NOW, undefined, 'bot-a').split('\n')[1]).toContain('you (one snack each) [still working, it has no pick or result yet]; mate b (one snack each) [still working]')
+    expect(jobFacts([room], 'g-1', NOW).split('\n')[1]).not.toContain('no pick')
+  })
+
   it('carries no id, session key or path of any part', () => {
     const text = [jobBoard(board), landedLine(board, harbor, fares), jobFacts([board], 'lead', NOW)].join('\n')
     for (const m of board.team!.members) { expect(text).not.toContain(m.sessionKey); if (m.botId) expect(text).not.toContain(m.botId) }

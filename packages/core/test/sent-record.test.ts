@@ -31,7 +31,8 @@ async function desk() {
 
 test('assign stores one marker and the receiver\'s by-attributed brief, and two parts for one bot stay one marker', async () => {
   const o = await desk()
-  expect(JSON.parse(await o.assign({ ask: '숙소', parts: [{ who: '지민', brief: '2월 2일 숙소' }, { who: '지민', brief: '2월 6일 숙소' }] })).refused).toEqual([{ who: '지민', part: '2월 6일 숙소', reason: 'has-part', owner: '지민' }])
+  expect(JSON.parse(await o.assign({ ask: '숙소', parts: [{ who: '지민', brief: '2월 2일 숙소' }, { who: '지민', brief: '2월 4일 숙소' }] }))).toMatchObject({ started: [{ who: '지민' }] })
+  expect(JSON.parse(await o.assign({ ask: '숙소', parts: [{ who: '지민', brief: '2월 6일 숙소' }] })).refused).toEqual([{ who: '지민', part: '2월 6일 숙소', reason: 'has-part', owner: '지민' }])
   o.task.team!.members[0]!.state = 'done'
   await o.assign({ ask: '숙소', parts: [{ who: '지민', brief: '2월 6일 숙소' }] })
   const marker = (await readBotTranscript(o.paths, o.lead.id)).filter(turn => turn.sent)
@@ -40,7 +41,7 @@ test('assign stores one marker and the receiver\'s by-attributed brief, and two 
   expect(marker[0]!.sent!.parts).toHaveLength(2)
   const briefs = await readBotTranscript(o.paths, o.kim.id)
   expect(briefs.map(turn => [turn.role, turn.text, turn.by?.name, turn.job, turn.part])).toEqual([
-    ['user', '2월 2일 숙소', '엔그램', 't1', 'm1'],
+    ['user', '2월 2일 숙소\n2월 4일 숙소', '엔그램', 't1', 'm1'],
     ['user', '2월 6일 숙소', '엔그램', 't1', 'm2'],
   ])
   expect(briefs.map(turn => turn.key)).toEqual([briefKey('t1', 'm1'), briefKey('t1', 'm2')])

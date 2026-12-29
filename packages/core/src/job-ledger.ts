@@ -227,9 +227,10 @@ const boardLine = (task: Parts, m: TeamMember, state: boolean, back = true): str
 export function jobBoard(task: DelegatedTask, exceptPart?: string): string {
   const parts = jobParts(task).filter(m => m.id !== exceptPart), card = askCard(task.team), ask = card && fold(card) !== fold(task.goal) ? card : ''
   if (!parts.length && !ask) return ''
-  const giver = task.team?.members.find(m => m.id === exceptPart)?.givenBy?.part
-  return ['The job board, from live state:', ...(ask ? [`Ask card: ${ask}`] : []), ...(parts.length ? ['The other parts, each theirs to cover:', ...parts.map(m => `- ${boardLine(task, m, true, m.id !== giver)}`)] : [])].join('\n')
+  const mine = task.team?.members.find(m => m.id === exceptPart), giver = mine?.givenBy?.part, same = (m: TeamMember): boolean => !!mine?.title && fold(mine.title) === fold(m.title ?? '') && !!m.handBack?.items.length
+  return ['The job board, from live state:', ...(ask ? [`Ask card: ${ask}`] : []), ...(parts.length ? ['The other parts, each theirs to cover:', ...parts.map(m => `- ${boardLine(task, m, true, m.id !== giver)}${same(m) ? ` ${SAME_ASK}` : ''}`)] : [])].join('\n')
 }
+const NOT_YET = 'it has no pick or result yet'
 export const SAME_ASK = 'It was asked for the same as you. If your pick is the one it has, hand back a different one.'
 export const landedLine = (task: Parts, m: TeamMember, to: TeamMember): string => `Landed on the job board: ${boardLine(task, m, false)}${m.title && fold(m.title) === fold(to.title ?? '') ? `\n${SAME_ASK}` : ''}`
 
@@ -239,11 +240,12 @@ export const openJobsOf = (tasks: readonly DelegatedTask[], room: string): Deleg
 export const openJobOf = (tasks: readonly DelegatedTask[], room: string): DelegatedTask | undefined => openJobsOf(tasks, room)[0]
 
 export function jobFacts(tasks: readonly DelegatedTask[], room: string, now = new Date(), doing: (taskId: string, part: string) => string | undefined = () => undefined, reader = ''): string {
-  const named = (task: DelegatedTask, m: TeamMember): string => tagText({ ...partTag(task, m), ...(reader && (m.self ? task.botId : m.botId) === reader ? { name: 'you' } : {}) })
+  const yours = (task: DelegatedTask, m: TeamMember): boolean => !!reader && (m.self ? task.botId : m.botId) === reader
+  const named = (task: DelegatedTask, m: TeamMember): string => tagText({ ...partTag(task, m), ...(yours(task, m) ? { name: 'you' } : {}) })
   const jobs = tasks.filter(task => jobRoom(task) === room && jobParts(task).length)
   const live = jobs.filter(task => !ENDED[task.state])
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
-  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => { const step = atWork(m) ? doing(task.id, m.id) : undefined; return `${named(task, m)} [${fateTag(m)}${step ? `, now on ${JSON.stringify(step.slice(0, 100))}` : ''}]` }).join('; ')}`
+  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => { const step = atWork(m) ? doing(task.id, m.id) : undefined; return `${named(task, m)} [${fateTag(m)}${yours(task, m) && atWork(m) ? `, ${NOT_YET}` : ''}${step ? `, now on ${JSON.stringify(step.slice(0, 100))}` : ''}]` }).join('; ')}`
   const board = (task: DelegatedTask): string[] => jobParts(task).filter(m => m.title || found(m)).map(m => { const has = found(m); return `  ${named(task, m)}${has ? `: ${has}` : ''}` })
   const lines = [...live.flatMap(task => [line(task), ...board(task)]), ...ended.map(line)]
   return lines.length ? ['Work handed out in this chat, from live state:', ...lines].join('\n') : ''

@@ -884,7 +884,7 @@ export function taskRunner(deps: {
         if (mine) { delete mine.want; delete mine.period; Object.assign(mine, { brief: part.brief, title: part.title, ...(part.want ? { want: part.want } : {}), ...(part.period ? { period: part.period } : {}) }) }
         for (const [channel, item] of current) if (serves(item, job, part.id)) void followUp(channel, line)
       },
-      note(job: string, part: string, line: string): void { for (const [channel, item] of current) if (serves(item, job, part)) leaveNote(channel, line) },
+      note: (job: string, part: string, line: string): boolean => [...current].filter(([, item]) => serves(item, job, part)).map(([channel]) => leaveNote(channel, line)).some(Boolean),
       drop: (job: string, parts: readonly string[]): Promise<void> => unchain([job], parts),
     },
     activeChannels: (): string[] => [...channels].filter(channel => !claiming.has(channel) && (current.has(channel) || ![...current.keys()].some(at => placeOf(at)!.botId === placeOf(channel)!.botId))),
