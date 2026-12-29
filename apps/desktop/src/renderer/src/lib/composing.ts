@@ -21,9 +21,6 @@ export function useComposingGuard(): {
       return held.current || keyIsComposing(event.nativeEvent)
     },
     onCompositionStart() { held.current = true },
-    onCompositionEnd() {
-      held.current = true
-      requestAnimationFrame(() => { held.current = false })
-    },
+    onCompositionEnd() { held.current = false },
   }
 }

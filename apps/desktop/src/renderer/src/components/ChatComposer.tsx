@@ -70,6 +70,7 @@ export const ChatComposer = memo(
     const handles = roster.map(handleOf), chipped = mentionChips(value, roster).some(part => part.one)
     const listId = useId(), optionId = (index: number) => `${listId}-option-${index}`
     useEffect(() => { if (listed) onMentionOpen?.() }, [listed])
+    useLayoutEffect(() => { if (listed) document.getElementById(optionId(chosen))?.scrollIntoView({ block: 'nearest' }) }, [listed, chosen])
     useImperativeHandle(ref, () => inputRef.current!)
     useAutoGrow(inputRef, value)
     useLayoutEffect(() => {

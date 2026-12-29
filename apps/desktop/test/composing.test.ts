@@ -1,5 +1,7 @@
+import { createElement, type KeyboardEvent } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { enterSends, keyIsComposing } from '../src/renderer/src/lib/composing.js'
+import { enterSends, keyIsComposing, useComposingGuard } from '../src/renderer/src/lib/composing.js'
 
 const key = (over: Partial<{ key: string; shiftKey: boolean; repeat: boolean; isComposing: boolean; keyCode: number }> = {}) => ({
   key: over.key ?? 'Enter', shiftKey: over.shiftKey ?? false, repeat: over.repeat ?? false,
@@ -18,4 +20,16 @@ it('Enter sends a line, and composition, a held syllable, or a repeated press do
   expect(enterSends(key({ isComposing: true }))).toBe(false)
   expect(enterSends(key({ keyCode: 229, key: 'Enter' }))).toBe(false)
   expect(enterSends(key({ key: 'Process', keyCode: 229 }))).toBe(false)
+})
+
+it('the Enter an input method passes on right after it commits a syllable is taken at once, and the Enter it used up to commit is not', () => {
+  let guard!: ReturnType<typeof useComposingGuard>
+  renderToStaticMarkup(createElement(() => { guard = useComposingGuard(); return null }))
+  const press = (native: { isComposing?: boolean; key?: string; keyCode?: number }) => guard.blocks({ nativeEvent: native } as unknown as KeyboardEvent)
+  guard.onCompositionStart()
+  expect(press({ key: 'Enter', keyCode: 13 })).toBe(true)
+  expect(press({ key: 'Process', keyCode: 229, isComposing: true })).toBe(true)
+  guard.onCompositionEnd()
+  expect(press({ key: 'Enter', keyCode: 13 })).toBe(false)
+  expect(press({ key: 'Enter', keyCode: 229 })).toBe(true)
 })

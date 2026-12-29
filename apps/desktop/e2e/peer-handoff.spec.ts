@@ -47,7 +47,7 @@ test('work handed to a busy bot waits its turn, its request line says so, then i
   const theirs = await say(app, receiver!, '어제 회의록 어디 있지?')
   await expect(theirs.locator('.bubble-stop')).toBeVisible()
   const mine = await say(app, sender!, '합정역 꽃집 몇 시에 닫는지 도경한테 물어봐 줘')
-  await expect(theirs.getByTestId('sent-quiet')).toHaveText('하던 일 끝나면 볼게요', { timeout: 20_000 })
+  await expect(theirs.getByTestId('request-line').getByTestId('sent-quiet')).toHaveText('하던 일 끝나면 볼게요', { timeout: 20_000 })
   await expect(mine.getByTestId('bots-typing')).toHaveCount(0)
   expect((await openItems(world.paths, receiver!.id)).map(item => `${item.kind}:${item.state}`)).toEqual(['user:claimed', 'bot:queued'])
   await expect(mine.getByTestId('bots-typing')).toHaveText('도경 작업 중', { timeout: 30_000 })

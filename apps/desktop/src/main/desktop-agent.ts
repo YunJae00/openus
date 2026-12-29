@@ -1,5 +1,5 @@
 import type { DesktopActionContext } from './desktop-opt-in.js'
-import type { showWorkPreview } from './work-preview.js'
+import type { lookUnseen, showWorkPreview } from './work-preview.js'
 import type { DesktopNodeDto, DesktopObservationDto, QuietObservationDto } from '../shared/desktop.js'
 import { clickSettled, observationKey, quietKey, scrollPages, settle, STILL_CHANGING } from './desktop-settle.js'
 import { desktopTools, heldForPerson, LEFT_FOR_PERSON, liveDocumentTools, quietDesktopTools, sent, typedFor, typedUnsent, type AgentTool, type DesktopAction, type ToolOutcome } from 'core'
@@ -26,6 +26,7 @@ export interface DeskPort {
   volume: NonNullable<Parameters<typeof systemVolumeTool>[0]>
   permissionState: AgentTool['run']
   showWorkPreview: typeof showWorkPreview
+  lookUnseen: typeof lookUnseen
   permissionFailure: typeof permissionFailure
   retryOnPermission: typeof retryOnPermission
   permissionDenied: typeof permissionDenied

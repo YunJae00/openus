@@ -16,6 +16,7 @@ export interface UseAppInputs {
   plan: DeskPlanner
   workdir: EngineCwd
   observation(snapshot: string): DeskObservation | undefined
+  unseen(): { seen(): void; end(worked: boolean): void }
   windows: DeskLoopInputs['windows']
   blocked<T>(error: unknown, context: { task?: string; signal?: AbortSignal }, again: () => Promise<T>): Promise<T>
   readable?(): Promise<boolean>
@@ -39,6 +40,8 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
       const app = typeof args['app'] === 'string' && args['app'].trim() ? args['app'].trim().slice(0, 80) : undefined
       if (!goal || goal.length > 600 || Object.keys(args).some(key => key !== 'goal' && key !== 'app')) return 'use_app takes goal and an optional app name.'
       if (!inputs.available()) return HELPER_MISSING
+      const quiet = inputs.unseen()
+      let worked = false
       const result = await withModelCallContext(currentModelCallContext() ?? { channel: inputs.channel, purpose: 'task' }, () => deskLoop({
         goal, ...app ? { app } : {}, tools: inputs.tools, context,
         plan: async (prompt, signal, heard) => extractJson(await inputs.plan(prompt, signal, heard)),
@@ -47,8 +50,8 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
           if (session.error) throw new Error(session.error)
           return extractJson(session.answer)
         } } : {},
-        observation: inputs.observation, windows: async () => { const listed = await inputs.windows().catch((error: unknown) => { if (context.entry) throw error; return inputs.blocked(error, context, inputs.windows) }); return !inputs.readable || await inputs.readable() ? listed : listed.map(one => ({ name: one.name })) }, said: inputs.said, sound: inputs.sound, step: (kind, app) => inputs.step(`desk_${kind}: ${app}`), skills: inputs.skills,
-      }))
+        observation: inputs.observation, windows: async () => { const listed = await inputs.windows().catch((error: unknown) => { if (context.entry) throw error; return inputs.blocked(error, context, inputs.windows) }); return !inputs.readable || await inputs.readable() ? listed : listed.map(one => ({ name: one.name })) }, said: inputs.said, sound: inputs.sound, step: (kind, app) => { worked = true; quiet.seen(); inputs.step(`desk_${kind}: ${app}`) }, skills: inputs.skills,
+      })).finally(() => quiet.end(worked))
       inputs.ended(result)
       if (result.status === 'interrupted') await inputs.heardOut(context.signal ?? new AbortController().signal)
       return JSON.stringify(inputs.language ? { ...result, personWritesIn: inputs.language } : result)

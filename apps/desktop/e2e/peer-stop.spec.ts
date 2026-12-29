@@ -30,7 +30,7 @@ test('a stop word in the room that handed work to two bots stops both within thr
   expect(await visibleRows(mine)).toEqual(['나:망원시장 과일이랑 생선 값을 도경, 은솔한테 나눠 알아봐 줘', '봇:도경, 은솔한테 나눠 맡길게요.', '나:멈춰', '봇:멈췄어요.'])
   for (const page of [theirs, others]) {
     await expect.poll(() => visibleRows(page)).toEqual(['기록:하람이 맡긴 일'])
-    await expect(page.getByTestId('sent-quiet')).toHaveText('멈췄어요')
+    await expect(page.getByTestId('request-line').getByTestId('sent-quiet')).toHaveText('멈췄어요')
   }
   await expect(list.locator('[data-working]')).toHaveCount(0, { timeout: 10_000 })
   for (const page of [mine, theirs, others]) await expect(page.locator(NO_ERROR)).toHaveCount(0)

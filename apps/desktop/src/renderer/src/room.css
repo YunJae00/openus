@@ -77,9 +77,7 @@ button.room-chip:hover { background: var(--fill-control); }
 .sent-brief { margin: var(--space-1) 0 0 calc(20px + var(--space-2)); padding: var(--space-2) var(--space-3); border-radius: var(--radius-bubble); background: var(--fill-card); color: var(--text-2); font: var(--t-caption); }
 .sent-brief p { margin: 0; white-space: pre-wrap; }
 .sent-brief p + p { margin-top: var(--space-1); }
-.sent-quiet { align-self: flex-start; margin: var(--space-1) 0 0; color: var(--text-3); font: var(--t-caption); }
 .card-line { align-self: flex-start; margin: 0 0 var(--space-2); color: var(--text-3); font: var(--t-caption); }
-.sent-quiet.arrived { animation: enter-up var(--motion-slow) var(--ease); }
 .bubble-msg.user { transition: opacity var(--motion) var(--ease); }
 .bubble-msg.user.waiting { opacity: 0.7; }
 .inbox-note { align-self: flex-end; margin: var(--space-1) 0 0; color: var(--text-3); font: var(--t-caption); }
@@ -253,6 +251,7 @@ button.room-chip:hover { background: var(--fill-control); }
 .room-lines { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-left: var(--avatar-gutter); color: var(--text-3); font: var(--t-caption); }
 .room-waiting { color: var(--text); font: var(--t-caption); }
 .mention-item { display: contents; }
+.mention-head + button { scroll-margin-top: 28px; }
 .mention-head { flex: none; padding: var(--space-2) var(--space-2) 2px; color: var(--text-3); font: var(--t-caption); }
 .mention-none { flex: none; display: flex; align-items: center; height: var(--control); padding: 0 var(--space-2); color: var(--text-2); font: var(--t-secondary); }
 .invite-card { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 320px; }

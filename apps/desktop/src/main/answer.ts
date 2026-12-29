@@ -18,6 +18,7 @@ import type { MakeJob, teamRunner } from './team-runner.js'
 import { partStep } from './turn-state.js'
 import { flog } from './flog.js'
 import { inCallerSlot } from './worker-pool.js'
+import { currentModelCallContext, withModelCallContext } from './model-call-metrics.js'
 
 type LoopOptions = NonNullable<Parameters<typeof runBot>[2]>
 
@@ -258,7 +259,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       const jobs = await Promise.all(sofar.map(one => one.job)), last = jobs.at(-1)
       if (!last) return undefined
       const messages = sofar.filter((_, at) => jobs[at]?.id === last.id).flatMap(one => one.said), first = jobs.find(job => job?.id === last.id)!
-      const read = await inCallerSlot(() => collectResult(engine, { prompt: jobChangePrompt(last, { messages, language, ...(before ? { before } : {}) }), tier: MODEL_TIER.lead, jsonSchema: jobChangeSchema(last), workdir: engineCwd(paths), ...(signal ? { signal } : {}) }))
+      const read = await withModelCallContext(currentModelCallContext() ?? { channel, purpose: 'task' }, () => inCallerSlot(() => collectResult(engine, { prompt: jobChangePrompt(last, { messages, language, ...(before ? { before } : {}) }), tier: MODEL_TIER.lead, jsonSchema: jobChangeSchema(last), workdir: engineCwd(paths), ...(signal ? { signal } : {}) })))
       const reading = { first, last, change: readJobChange(extractJson(read), last) }
       const now = reading.change.off.length && changes.length === turn && steerNow && !pass && !signal?.aborted ? (await listTasks(paths)).find(job => job.id === last.id) : undefined
       for (const args of now ? jobChangeCalls({ off: reading.change.off, swap: [], add: [], condition: '' }, { ...reading, now, apart: false }) : []) { takenOff.add(String(args['off'])); onStep?.(`steer: ${Object.values(args)[0]}`); await steerNow!.run(args, { task: message, ...(signal ? { signal } : {}) }) }

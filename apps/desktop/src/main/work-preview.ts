@@ -41,6 +41,21 @@ export function setWorkPreviewVisible(lane: string, showing: boolean): void {
   if (!visible.size) { clearInterval(polling); polling = undefined }
 }
 const streaming = new Set<string>()
+const unseen = new Set<string>()
+export function lookUnseen(lane: string): { seen(): void; end(worked: boolean): void } {
+  const before = desktopBinding(lane)
+  unseen.add(lane)
+  return {
+    seen() {
+      const now = unseen.delete(lane) && desktopBinding(lane)
+      if (now) showWorkPreview(now)
+    },
+    end(worked) {
+      unseen.delete(lane)
+      if (!worked && desktopBinding(lane) !== before) releaseDesktop(lane)
+    },
+  }
+}
 const streamOwners = new Map<string, DesktopBinding>()
 const preemptions = new Map<string, number>()
 const lastSuccess = new Map<string, number>()
@@ -53,7 +68,7 @@ export function setWorkPreviewStream(lane: string, live: boolean): void {
   if (typeof lane !== 'string' || typeof live !== 'boolean') throw new Error('Choose a valid chat and stream state.')
   const binding = desktopBinding(lane)
   if (live) {
-    if (quitting || !binding?.readable || binding.stopped || binding.host.closed || keptOut(binding.name)) return
+    if (quitting || unseen.has(lane) || !binding?.readable || binding.stopped || binding.host.closed || keptOut(binding.name)) return
     hookPreviewEvents()
     streaming.add(lane); streamOwners.set(lane, binding)
     for (const [id, frame] of entries) if (frame.lane === lane) {
@@ -135,7 +150,7 @@ export function officeWorkPreview(lane: string, op: string): () => void {
   return () => { entry.current = false; publish() }
 }
 export function showWorkPreview(binding: DesktopBinding, working = true): void {
-  if (quitting || keptOut(binding.name) || desktopBinding(binding.lane) !== binding || binding.host.closed || binding.stopped || !binding.readable) return
+  if (quitting || unseen.has(binding.lane) || keptOut(binding.name) || desktopBinding(binding.lane) !== binding || binding.host.closed || binding.stopped || !binding.readable) return
   hookPreviewEvents()
   if (working && !active.has(binding.lane)) retry.reset(binding.lane)
   if (working) active.add(binding.lane)

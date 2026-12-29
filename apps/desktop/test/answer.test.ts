@@ -16,6 +16,9 @@ import type { VaultPaths } from '../../../packages/core/src/vault.js'
 import { changeRooms, newRoom } from '../../../packages/core/src/group-rooms.js'
 import { calendarLine } from '../../../packages/core/src/team-hire-tools.js'
 import { appTurn, continuationPrompt, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
+import { AsyncResource } from 'node:async_hooks'
+import { gateModelCalls, modelTaskScope } from '../src/main/model-call-gate.js'
+import { withModelCallContext } from '../src/main/model-call-metrics.js'
 import { fakeClock } from './helpers/fake-clock.js'
 import { ownWork } from './helpers/own-work.js'
 
@@ -856,6 +859,19 @@ describe('a change of an open job and the line about it are one call, and a repl
     expect(got.prompts).toHaveLength(1)
     expect(got.done.result!.answer).toBe('네, 알겠어요.')
     expect(got.shown).toBe('네, 알겠어요.')
+  })
+
+  it('a reading of words taken inside a tool call, where a vendor session has lost the turn\'s own context, is made as part of the turn and never waits for the turn that waits for it', async () => {
+    const typed = ['분갈이 흙도 같이 알아봐 줄래'], reads: string[] = [], outside = new AsyncResource('tool-call')
+    const look: AgentTool = { name: 'search_web', description: 'searches', argsSchema: { type: 'object' }, acts: false, run: async () => 'results' }
+    const engine = gateModelCalls({ ...fake(async job => { job.onReset?.('search_web'); await outside.runInAsyncScope(() => job.tools.find(tool => tool.name === 'search_web')!.run({}, { task: '' })); job.onToken?.('흙도 같이 볼게요.'); return '흙도 같이 볼게요.' }), id: 'gated-reading', run: async function* (call) { reads.push(call.prompt); yield { type: 'result', text: '{"off":[],"swap":[],"condition":null}' } } } as Engine)
+    const world = await openWorld(await temp(), engine)
+    const part = { id: 'm1', title: '화분', role: 'helper', brief: '화분 고르기', background: true, state: 'working', parentId: null, depth: 1, sessionKey: 'part-m1', hiredAt: new Date().toISOString() }
+    await writeFile(join(world.paths.cache, 'tasks.json'), JSON.stringify({ version: 2, tasks: [{ id: 't-pots', goal: '베란다 화분 고르기', botId: world.botId, state: 'waiting', turns: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), approvals: [], log: [], awaitingEmployees: true, team: { members: [part], ask: '화분', hires: 1, maxHires: 8, maxDepth: 2, big: false } }] }))
+    const done = await modelTaskScope(() => withModelCallContext({ channel: `bot-${world.botId}`, purpose: 'task' }, () => answer(world, '화분은 어디까지 봤어?', { tools: [look, steer([])], takeSteer: () => typed.splice(0) })))
+    expect(typed).toEqual([])
+    expect(reads.filter(prompt => prompt.includes('분갈이 흙도 같이 알아봐 줄래'))).toHaveLength(1)
+    expect(done.result!.answer).toBe('흙도 같이 볼게요.')
   })
 
   it('words read while the turn runs get no round after the reply either', async () => {

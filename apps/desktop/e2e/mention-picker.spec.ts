@@ -19,7 +19,7 @@ const options = (page: Page) => page.getByTestId('mention-option')
 const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/dogfood-157/shots/', import.meta.url))
 const ENGLISH_RUN = /\b[A-Za-z]+(?:\s+[A-Za-z]+){3,}\b/
 
-test('in a group the picker lists the room first, moves with wrap, Tab puts the name in with the caret after the space, and Esc closes it without stopping the turn that runs', async () => {
+test('in a group the picker lists the room first, moves with wrap and keeps the chosen name in view, Tab puts the name in with the caret after the space, and Esc closes it without stopping the turn that runs', async () => {
   const { world, id } = await groupOf('e2e-mention-keys', { 가람: [[{ say: '가람이 길게 볼게요.' }, { wait: 8000 }, { say: '가람 끝났어요.' }]] })
   app = await world.launch()
   const page = await roomWindow(app, id)
@@ -35,6 +35,16 @@ test('in a group the picker lists the room first, moves with wrap, Tab puts the 
   await expect(options(page).nth(0)).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('ArrowUp')
   await expect(options(page).last()).toHaveAttribute('aria-selected', 'true')
+  await expect(options(page).last()).toBeInViewport({ ratio: 1 })
+  await expect(options(page).first()).not.toBeInViewport()
+  await page.keyboard.press('ArrowDown')
+  await expect(options(page).first()).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId('mention-head').first()).toBeInViewport({ ratio: 1 })
+  for (let at = 1; at < 7; at++) {
+    await page.keyboard.press('ArrowDown')
+    await expect(options(page).nth(at)).toHaveAttribute('aria-selected', 'true')
+    await expect(options(page).nth(at)).toBeInViewport({ ratio: 1 })
+  }
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await expect(options(page).nth(1)).toHaveAttribute('aria-selected', 'true')
@@ -53,7 +63,7 @@ test('in a group the picker lists the room first, moves with wrap, Tab puts the 
   await expect(page.getByText('가람이 길게 볼게요.가람 끝났어요.')).toBeVisible({ timeout: 30_000 })
 })
 
-test('Korean typed after @ filters the list, Enter while composing neither picks nor sends, and a leading consonant finds the name', async () => {
+test('Korean typed after @ filters the list, the Enter that only commits the syllable neither picks nor sends, the Enter the input method passes on right after it picks, and a leading consonant finds the name', async () => {
   const { world, id } = await groupOf('e2e-mention-ime', {})
   app = await world.launch()
   const page = await roomWindow(app, id)
@@ -67,7 +77,11 @@ test('Korean typed after @ filters the list, Enter while composing neither picks
     return (node as HTMLTextAreaElement).value
   })
   expect(kept).toBe('@서')
-  await input.evaluate(node => { node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '서' })) })
+  await input.evaluate(node => {
+    node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '서' }))
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }))
+  })
+  await expect(input).toHaveValue('@서연 ')
   expect(await readBotTranscript(world.paths, id)).toEqual([])
   await input.fill('@ㅅ')
   await expect(options(page).filter({ hasText: '서연' })).toHaveCount(1)

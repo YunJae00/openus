@@ -528,11 +528,11 @@ test('11. a member picked with the keyboard under Korean composition answers, a 
   await input.evaluate(node => {
     node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }))
     node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, keyCode: 229, bubbles: true, cancelable: true }))
+    const held = (node as HTMLTextAreaElement).value
     node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '가' }))
-  })
-  await expect(input).toHaveValue('@가')
-  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
-  await page.keyboard.press('Enter')
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }))
+    return held
+  }).then(held => expect(held).toBe('@가'))
   await expect(input).toHaveValue('@가람 ')
   await input.pressSequentially('점심 뭐 먹지?')
   await input.press('Enter')

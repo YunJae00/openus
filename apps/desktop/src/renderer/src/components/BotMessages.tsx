@@ -51,7 +51,7 @@ function QuoteLine({ quote }: { quote: Quote }) {
 
 const FOOT = -Infinity
 
-function RequestLine({ message: m, speaker, lang, arrived, part }: { message: BotMessage; speaker: Speaker; lang: ThreadLang; arrived: boolean; part: RoomPartDto | undefined }) {
+function RequestLine({ message: m, speaker, lang, arrived, part, note }: { message: BotMessage; speaker: Speaker; lang: ThreadLang; arrived: boolean; part: RoomPartDto | undefined; note: ReturnType<typeof partNote> }) {
   const tt = threadT(lang), end = partEnd(part)
   return <div className={`request-line${arrived ? ' arrived' : ''}`} data-testid="request-line" {...(m.key ? { 'data-turn': m.key } : {})}>
     <div className="request-chip">
@@ -60,6 +60,7 @@ function RequestLine({ message: m, speaker, lang, arrived, part }: { message: Bo
     </div>
     <div className="sent-brief" data-testid="request-brief"><p>{m.text}</p></div>
     {part?.result && <div className="bubble-msg assistant" data-testid="request-answer"><StreamingAnswer text={part.result} done /></div>}
+    {note && <p className="request-outcome" role="status" data-testid="sent-quiet">{tt(note)}</p>}
     {end && <p className="request-outcome" role="status"><span data-testid="request-outcome">{tt(end)}</span>{part?.retry && <button type="button" className="text-button" data-testid="request-retry" onClick={() => void api.retryPart(m.job!, part.id).catch(() => undefined)}>{tt('request.retry')}</button>}</p>}
   </div>
 }
@@ -177,7 +178,7 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages: show
       if (m.role === 'user' && m.by) {
         const known = bots.find(bot => bot.id === m.by!.id), note = partNote(m, jobs)
         before = m
-        return <Fragment key={firstKey + i}><RequestLine message={m} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} part={partOf(m, jobs)} />{note && <p className="sent-quiet" role="status" data-testid="sent-quiet">{threadT(lang)(note)}</p>}</Fragment>
+        return <RequestLine key={firstKey + i} message={m} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} part={partOf(m, jobs)} note={note} />
       }
       if (m.heard) return <HeardLine key={firstKey + i} heard={m.heard} turn={m.key} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} />
       if (m.card) return <ApprovalRow key={firstKey + i} mark={m.card} t={threadT(lang)} arrived={arrivedAt(open.current, firstKey + i)} />

@@ -41,6 +41,7 @@ export function scriptedDesk(apps: ScriptedApp[] = [], acted: (action: ScriptedA
     volume: async () => notHere(),
     permissionState: async () => NOT_HERE,
     showWorkPreview: () => {},
+    lookUnseen: () => ({ seen: () => {}, end: () => {} }),
     permissionFailure: async (error, _lane, options) => desktopFailure(error, options),
     retryOnPermission: async (_lane, error) => { throw error },
     permissionDenied: () => false,
