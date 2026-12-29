@@ -5,7 +5,7 @@ import { ProcessClient } from './process-client.js'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
-import type { Browser, BrowserContext, Page } from 'playwright-core'
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
 import { flog } from './flog.js'
 import { heldWindow } from './held-window.js'
 
@@ -130,7 +130,6 @@ async function startNativeBrowser(parent: BrowserWindow, where: NativeHome): Pro
   try {
     await helper.ready
     process.env['PW_CHROMIUM_ATTACH_TO_OTHER'] = '1'
-    const { chromium } = await import('playwright-core')
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15000 })
     const context = browser.contexts()[0]
     if (!context) throw new Error('Embedded browser has no context')

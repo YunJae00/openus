@@ -13,6 +13,8 @@ vi.mock('../src/main/memory-plan.js', () => ({ reserveRoom: () => () => {} }))
 vi.mock('../src/main/stalled-scripts.js', () => ({ watchStalledScripts: () => {} }))
 vi.mock('../src/main/page-downloads.js', () => ({ watchDownloads: () => () => {}, takeDownloads: () => [] }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
+const library = vi.hoisted(() => ({ loads: 0 }))
+vi.mock('playwright-core', () => { library.loads++; return { chromium: {} } })
 import { agentBrowserRunning, closeAgentBrowser, initAgentBrowser, lanePage, openLaneAhead, startAgentBrowser } from '../src/main/agent-browser.js'
 
 const memory = { free: 8e9 }
@@ -37,6 +39,15 @@ it('starts the browser once when none runs, and the idle rule that exists closes
   await vi.advanceTimersByTimeAsync(1)
   expect(native.close).toHaveBeenCalledOnce()
   expect(agentBrowserRunning()).toBe(false)
+})
+
+it('has the library that drives the browser loaded with the app, so a start on the person\'s message loads nothing while the turn runs', async () => {
+  expect(library.loads).toBe(1)
+  native.open.mockResolvedValue(context())
+  startAgentBrowser()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(native.open).toHaveBeenCalledOnce()
+  expect(library.loads).toBe(1)
 })
 
 it('starts nothing and opens no page when no browser is installed', async () => {

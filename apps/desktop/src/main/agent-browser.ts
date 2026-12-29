@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { chromium } from 'playwright-core'
 import { flog } from './flog.js'
 import { watchStalledScripts } from './stalled-scripts.js'
 import { markAgentProfile } from './agent-profile.js'
@@ -361,7 +362,6 @@ async function ensureContext(): Promise<Ctx> {
     const executablePath = await findChrome()
     if (!executablePath) throw new Error('no Chrome-family browser found — install Google Chrome to run web errands')
     const found = performance.now()
-    const { chromium } = await import('playwright-core')
     await hostOf().importSession?.(executablePath).catch(() => undefined)
     const profileDir = hostOf().profileDir
     await markAgentProfile(profileDir).catch(() => undefined)
