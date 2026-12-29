@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomJobs: async () => ({ jobs: [] }) } }))
-import { countsUnread, jobFacts, listRows, listTasks } from 'core'
+import { countsUnread, jobFacts, listRows, listTasks, partKey, type ListPart } from 'core'
 import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
 import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 import { cardRows, roomActivity, type RoomWork } from '../src/renderer/src/lib/sentTurn.js'
@@ -196,7 +196,7 @@ describe('the step a part is on', () => {
 })
 
 describe('a request another bot left in a room', () => {
-  it('is no arrival for the person: no unread count, no notification, and the list row reads the caption instead of the brief', () => {
+  it('is no arrival for the person: no unread count, no notification, and the list row reads what its part is about or how it ended, never the brief', () => {
     const request = { role: 'user' as const, text: '아랫밭 물꼬 막힌 데 찾아봐 줘', at: at(5), by: { id: 'b-lead', name: '솔매' } }
     expect(countsUnread(request)).toBe(false)
     expect(turnArrival('b-여울', request)).toBeUndefined()
@@ -204,6 +204,17 @@ describe('a request another bot left in a room', () => {
     expect(row.unread).toBe(0)
     expect(rowLine(row)).toBe(t('request.from', { name: '솔매' }))
     expect(rowLine(row)).not.toContain('물꼬')
+    const told = { ...request, job: 't-둑', part: 'm1' }
+    const line = (part: ListPart, working = false): string => { const one = listRows({ bots: [{ id: 'b-여울', name: '여울', createdAt: at(0), turns: [told] }], friends: [], circle: [], working: working ? ['b-여울'] : [], parts: { [partKey('t-둑', 'm1')]: part }, seen: {}, since: at(0) }).people[0]!.rows[0]!; expect(one.unread).toBe(0); return rowLine(one) }
+    expect(line({ covers: '아랫밭 물꼬', state: 'queued' })).toBe('아랫밭 물꼬')
+    expect(line({ covers: '아랫밭 물꼬', state: 'running' }, true)).toBe('아랫밭 물꼬')
+    expect(line({ covers: '아랫밭 물꼬', state: 'done', back: '둑 아래 [수문 그림](https://ditch.example/gate)에서 막혔어요.\n\n[ditch.example](https://ditch.example/)' })).toBe('둑 아래 수문 그림에서 막혔어요.')
+    expect(line({ covers: '아랫밭 물꼬', state: 'partial', back: '윗둑만 봤어요.' })).toBe('윗둑만 봤어요.')
+    expect(line({ covers: '아랫밭 물꼬', state: 'done', nothing: true })).toBe(t('request.nothing'))
+    expect(line({ covers: '아랫밭 물꼬', state: 'failed', cause: 'offline' })).toBe(t('cause.offline'))
+    expect(line({ covers: '아랫밭 물꼬', state: 'failed' })).toBe(t('cause.other'))
+    expect(line({ covers: '아랫밭 물꼬', state: 'stopped' })).toBe(t('inbox.stopped'))
+    expect(line({ covers: '', state: 'running' }, true)).toBe(t('request.from', { name: '솔매' }))
     const answered = listRows({ bots: [{ id: 'b-여울', name: '여울', createdAt: at(0), turns: [request, { role: 'assistant', text: '물꼬는 둑 아래에서 막혔어요.', at: at(9) }] }], friends: [], circle: [], working: [], seen: {}, since: at(0) }).people[0]!.rows[0]!
     expect(answered.unread).toBe(1)
   })

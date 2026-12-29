@@ -121,7 +121,7 @@ test('a member asked in the group to hand work over shows no card there and no b
   await expect.poll(() => lines(world.paths, id), { timeout: 20_000 }).toEqual(['나>@가람 꽃집 여는 시각은 라온이 맡아 줘', '→라온', '가람>라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
   expect(await readBotTranscript(world.paths, world.bots['가람']!.id)).toEqual([])
   const theirs = await roomWindow(app, world.bots['라온']!.id)
-  await expect.poll(() => visibleRows(theirs)).toEqual(['기록:가람이 맡긴 일', '봇:동네 꽃집은 아홉 시에 열어요.'])
+  await expect.poll(() => visibleRows(theirs)).toEqual(['기록:가람이 맡긴 일', '봇:동네 꽃집은 아홉 시에 열어요. found.example'])
 })
 
 test('a stop word during a round of three ends it with one stop line and nothing more arrives', async () => {

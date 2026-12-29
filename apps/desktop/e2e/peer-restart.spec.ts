@@ -32,7 +32,7 @@ test('a request that was being worked on when the app closed keeps one request l
   await theirs.waitForTimeout(2_000)
   await expect.poll(async () => (await room(world.paths, sender!)).filter(line => line === '도경이 번호를 찾아왔어요.')).toHaveLength(1)
   await expect.poll(() => room(world.paths, receiver!), { timeout: 20_000 }).toEqual(['하람>연남동 열쇠 가게 전화번호 찾기'])
-  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:열쇠 가게 번호는 02-555-0100이에요.'])
+  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:열쇠 가게 번호는 02-555-0100이에요. found.example'])
   await expect.poll(async () => (await jobs(world.paths, sender!))[0], { timeout: 20_000 }).toMatchObject({ state: 'done' })
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)
 })
@@ -51,7 +51,7 @@ test('after the app is opened again a bot that did handed work answers the perso
   const theirs = await say(app, receiver!, '아까 그 가격 다시 알려 줘')
   await expect(theirs.getByText('아까 그 인쇄소는 100장에 12,000원이었어요.')).toBeVisible({ timeout: 60_000 })
   await expect.poll(() => room(world.paths, receiver!), { timeout: 30_000 }).toEqual(['하람>서교동 인쇄소 명함 가격 알아보기', '나>아까 그 가격 다시 알려 줘', '아까 그 인쇄소는 100장에 12,000원이었어요.'])
-  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:명함 100장에 12,000원이에요.', '나:아까 그 가격 다시 알려 줘', '봇:아까 그 인쇄소는 100장에 12,000원이었어요.'])
+  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:명함 100장에 12,000원이에요. found.example', '나:아까 그 가격 다시 알려 줘', '봇:아까 그 인쇄소는 100장에 12,000원이었어요.'])
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)
 })
 

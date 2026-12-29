@@ -146,7 +146,7 @@ test('a part that handed back keeps its words for the item whatever they begin w
   expect((await readBotTranscript(o.paths, o.kim.id)).map(turn => [turn.role, turn.text])).toEqual([['user', brief]])
   expect((await readBotTranscript(o.paths, o.lead.id)).find(turn => turn.sent)!.sent!.state).toBe('done')
   releaseMember(m, at)
-  expect(handBackText(m)).toBe(words)
+  expect(handBackText(m)).toBe(`${words}\n\n[status.example](https://status.example/billing)`)
   const lost = { ...m, id: 'm9', handBack: undefined, state: 'failed', ended: 'stopped', result: 'the lead stopped before it handed back' } as TeamMember
   expect(handBackText(lost)).toBe('')
   releaseMember(lost, at)
@@ -161,4 +161,24 @@ test('a friend\'s bot\'s answer to my bot ends the item and is never copied into
   await notePartEnd(o.paths, done, 'm1')
   expect((await readBotTranscript(o.paths, room)).map(turn => [turn.role, turn.text, turn.key])).toEqual([['user', '다음 주 회의실 비어?', briefKey('t1', 'm1')]])
   expect((await readBotTranscript(o.paths, o.lead.id))[0]!.sent).toMatchObject({ to: { id: room, name: '별이' }, state: 'done' })
+})
+
+test('a hand-back is drawn in the room as the bot\'s lines: one paragraph an item, each source a link, no date in brackets', () => {
+  const base = { id: 'm1', parentId: null, depth: 1, role: '가람', brief: '', background: true, state: 'done', sessionKey: 's', hiredAt: at } as TeamMember
+  const items = [
+    { text: 'Oboe reeds are back in stock at https://reeds.example/oboe, two per order.', sources: ['https://reeds.example/oboe', 'https://reeds.example/'], titles: { 'https://reeds.example/oboe': 'Oboe reeds', 'https://reeds.example/': 'Reed shop' }, date: 'as shown on the page, 2026-12-28' },
+    { text: 'The lane pool opens at six, see [the timetable](https://pool.example/hours).', sources: ['https://pool.example/hours', 'lane-notes.md'], date: '2026-12-20' },
+    { text: 'Prices are at https://reeds.example/oboe/prices only.', sources: ['https://reeds.example/oboe'] },
+  ]
+  const drawn = handBackText({ ...base, result: items.map(item => `${item.text} (${item.date})`).join('\n'), handBack: { status: 'done', items } })
+  expect(drawn.split('\n\n')).toEqual([
+    'Oboe reeds are back in stock at [Oboe reeds](https://reeds.example/oboe), two per order.',
+    '[Reed shop](https://reeds.example/)',
+    'The lane pool opens at six, see [the timetable](https://pool.example/hours).',
+    '[pool.example](https://pool.example/hours), lane-notes.md',
+    'Prices are at https://reeds.example/oboe/prices only.',
+    '[reeds.example](https://reeds.example/oboe)',
+  ])
+  expect(drawn).not.toMatch(/2026-12/)
+  expect(handBackText({ ...base, result: 'Made the chart.' })).toBe('Made the chart.')
 })

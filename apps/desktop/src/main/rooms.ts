@@ -1,5 +1,5 @@
 import { placeOf, roomOfChannel } from '../shared/place.js'
-import { isGroupRoom, readRooms, readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, openItems, turnKey, readBotTurnsWithUnanswered, type ListPal, type ListRows, type VaultPaths } from 'core'
+import { cardParts, handBackText, isGroupRoom, partCause, partFact, partKey, partTag, partView, readRooms, readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, openItems, turnKey, readBotTurnsWithUnanswered, type ListPal, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
 import { waitingRooms } from '../shared/task-waits.js'
@@ -58,6 +58,7 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
     groups,
     working: [...working, ...groups.filter(one => one.speaking !== undefined).map(one => one.room)],
     queued,
+    parts: Object.fromEntries(tasks.flatMap(task => cardParts(task).map(m => { const covers = partTag(task, m).covers, back = handBackText(m), cause = partCause(m); return [partKey(task.id, m.id), { covers, state: partView(m), ...(back ? { back } : {}), ...(partFact(m).as === 'nothing' ? { nothing: true as const } : {}), ...(cause ? { cause } : {}) }] }))),
     steps: { ...ownSteps(tasks), ...Object.fromEntries([...workSoFar].flatMap(([lane, lines]) => { const step = lines.filter(isStep).at(-1); const room = lane.includes('~') ? undefined : roomOfChannel(lane); return room && step ? [[room, step]] : [] })) },
     waiting: [...new Set([...held.flatMap(lane => { const at = placeOf(lane); return at ? [at.botId] : [] }), ...waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), friend: true, turns: one.turns }))], tasks, gates)])],
     seen: Object.fromEntries(seen.seen),

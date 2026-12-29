@@ -41,10 +41,10 @@ test('a finished handoff leaves no item in the asking room, and the log line sho
   const theirs = await open(list, receiver!)
   const line = theirs.getByTestId('request-line')
   await expect(line).toHaveCount(1)
-  await expect(line.getByTestId('request-answer')).toHaveText('연남 세탁소는 일요일에 쉬어요.')
+  await expect(line.getByTestId('request-answer')).toHaveText('연남 세탁소는 일요일에 쉬어요. laundry.example')
   await expect(line.getByTestId('request-outcome')).toHaveCount(0)
   await expect.poll(() => inView(line)).toBe(true)
-  expect((await visibleRows(theirs)).slice(-2)).toEqual(['기록:하람이 맡긴 일', '봇:연남 세탁소는 일요일에 쉬어요.'])
+  expect((await visibleRows(theirs)).slice(-2)).toEqual(['기록:하람이 맡긴 일', '봇:연남 세탁소는 일요일에 쉬어요. laundry.example'])
   await expect(line.locator('button:not(.answer-actions button)')).toHaveCount(0)
   const there = list.url()
   await expect(theirs.getByTestId('request-brief').locator('p')).toHaveText(['연남동 세탁소 문 닫는 날 찾기'])
@@ -93,7 +93,7 @@ test('work handed to a bot removed earlier brings it back with its earlier talk 
   await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:누리는 이제 팀에서 빼줘', '봇:누리는 뺄게요.', '나:을지로 인쇄소 견적 누리한테 알아봐 달라고 해', '봇:누리한테 맡길게요.', '봇:누리가 찾아왔어요.'])
   await expect.poll(() => room(world.paths, gone), { timeout: 30_000 }).toEqual(['나>지난달 전단지 몇 장 뽑았지?', '오백 장 뽑았어요.', '하람>을지로 인쇄소 견적 찾기'])
   const theirs = await open(list, gone)
-  await expect.poll(() => visibleRows(theirs)).toEqual(['나:지난달 전단지 몇 장 뽑았지?', '봇:오백 장 뽑았어요.', '기록:하람이 맡긴 일', '봇:을지로 인쇄소는 명함 백 장에 만 원이에요.'])
+  await expect.poll(() => visibleRows(theirs)).toEqual(['나:지난달 전단지 몇 장 뽑았지?', '봇:오백 장 뽑았어요.', '기록:하람이 맡긴 일', '봇:을지로 인쇄소는 명함 백 장에 만 원이에요. found.example'])
 })
 
 test('under reduced motion a handed-out part goes from waiting to working to done with no animation or transition: a caption in the teammate\'s room while it waits, one status line naming the bot while it works, and nothing left but the result', async () => {

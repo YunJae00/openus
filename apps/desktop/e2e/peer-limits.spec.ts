@@ -118,6 +118,6 @@ test('the first bot is handed work like any other: its room keeps one request li
   await expect(mine.getByTestId('job-card')).toHaveCount(0)
   await expect(theirs.getByTestId('request-brief').locator('p')).toHaveText(['내일 아침 버스 첫차 시간 알아보기'])
   await expect.poll(() => room(world.paths, primary), { timeout: 20_000 }).toEqual(['하람>내일 아침 버스 첫차 시간 알아보기'])
-  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:첫차는 5시 10분에 떠나요.'])
+  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:첫차는 5시 10분에 떠나요. found.example'])
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)
 })

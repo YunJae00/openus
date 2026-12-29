@@ -2,13 +2,16 @@ import type { BotAvatar } from './bots.js'
 import { scriptLanguage } from './task-proposal.js'
 import { friendAsk } from './friend-room.js'
 import { messageWords } from './attached-names.js'
+import type { PartViewState } from './job-ledger.js'
+import type { PartCause } from './part-cause.js'
 
-export interface ListTurn { id?: string; role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string }; turn?: string; work?: string[]; attachments?: string[] }
+export interface ListTurn { id?: string; role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string }; turn?: string; work?: string[]; attachments?: string[]; job?: string; part?: string }
+export interface ListPart { covers: string; state: PartViewState; back?: string; nothing?: true; cause?: PartCause }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListPal { friend: string; owner: string; connected: boolean }
 export interface ListGroup { room: string; name: string; members: readonly string[]; createdAt: string; speaking?: string; live?: readonly string[]; turns: readonly ListTurn[] }
-export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; groups?: readonly ListGroup[]; working: readonly string[]; waiting?: readonly string[]; queued?: Readonly<Record<string, number>>; steps?: Readonly<Record<string, string>>; seen: Readonly<Record<string, readonly string[]>>; since: string }
+export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; groups?: readonly ListGroup[]; working: readonly string[]; waiting?: readonly string[]; queued?: Readonly<Record<string, number>>; steps?: Readonly<Record<string, string>>; parts?: Readonly<Record<string, ListPart>>; seen: Readonly<Record<string, readonly string[]>>; since: string }
 
 export interface ListRow {
   room: string
@@ -24,6 +27,7 @@ export interface ListRow {
   queued?: number
   from?: string
   request?: true
+  part?: ListPart
   saying?: string
   step?: string
   failed?: true
@@ -43,6 +47,7 @@ export interface ListRows { people: ListSection[]; chats: ListRow[] }
 
 const LINE_CHARS = 120
 
+export const partKey = (job: string, part: string): string => `${job}/${part}`
 export const turnKey = (turn: ListTurn): string => JSON.stringify([turn.at, turn.role, turn.text])
 export const countsUnread = (turn: ListTurn): boolean => !turn.progress && !turn.error && !!turn.text.trim() && turn.role === 'assistant'
 const LINE_SCAN = 40
@@ -62,6 +67,7 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
   const mark = input.seen[room], known = new Set(mark)
   const upTo = Math.max(-1, ...turns.map((turn, at) => known.has(turnKey(turn)) ? at : -1))
   const fresh = mark === undefined ? turns.filter(turn => turn.at > input.since) : turns.filter((turn, at) => at > upTo && !(turn.id && known.has(turn.id)))
+  const request = last?.by && last.role === 'user', part = request && last.job && last.part ? input.parts?.[partKey(last.job, last.part)] : undefined
   const asked = [...said].reverse().find(turn => turn.role === 'user' && turn.text.trim())?.text ?? said[0]?.text ?? ''
   return {
     room, kind, name,
@@ -69,7 +75,8 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
     lang: scriptLanguage(asked) === 'Korean' ? 'ko' : 'en',
     mine: last?.role === 'user' && !last.by,
     ...(last?.by ? { from: last.by.name } : {}),
-    ...(last?.by && last.role === 'user' ? { request: true as const } : {}),
+    ...(request ? { request: true as const } : {}),
+    ...(part ? { part: { ...part, ...(part.back ? { back: lineOf(part.back) } : {}) } } : {}),
     ...last ? { at: last.at } : {},
     unread: fresh.filter(countsUnread).length,
     working,

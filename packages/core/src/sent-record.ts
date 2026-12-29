@@ -1,6 +1,6 @@
 import { appendBotTurn, keptTurn, replaceBotTurn, type BotTurn, type SentState } from './bots.js'
 import { CUT_SHORT } from './company-tools.js'
-import { handedFrom, listTasks, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
+import { handedFrom, listTasks, shownItem, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
 import { partView, type PartViewState } from './job-ledger.js'
 import { friendRoom } from './friend-room.js'
 import type { VaultPaths } from './vault.js'
@@ -30,7 +30,8 @@ export function sentState(states: readonly PartViewState[]): SentState {
 }
 
 export function handBackText(m: TeamMember): string {
-  return (m.state === 'done' || m.state === 'released') && !m.ended ? (m.result ?? '').replace(CUT_SHORT, '').trim() : ''
+  if ((m.state !== 'done' && m.state !== 'released') || m.ended) return ''
+  return m.handBack?.items.length ? m.handBack.items.map(shownItem).join('\n\n') : (m.result ?? '').replace(CUT_SHORT, '').trim()
 }
 
 export const shownBrief = (brief: string): string => handedFrom(brief)?.brief || brief

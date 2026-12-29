@@ -555,7 +555,7 @@ app.whenReady().then(async () => {
   })
   if (process.platform === 'darwin') app.setAboutPanelOptions({ applicationName: 'Openus' })
   const menuLang = await uiLang()
-  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(appMenu(key => tIn(menuLang, key))) : null)
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(appMenu(key => tIn(menuLang, key), app.isPackaged)) : null)
   if (!isDev) {
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       callback({

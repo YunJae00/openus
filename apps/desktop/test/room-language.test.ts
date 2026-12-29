@@ -164,9 +164,20 @@ describe('app text comes from the catalog', () => {
     expect(source('main/index.ts')).not.toMatch(/label: ['`"]/)
     const labels: string[] = []
     const walk = (items: ReturnType<typeof appMenu>): void => { for (const item of items) { if (item.type !== 'separator') labels.push(item.label ?? ''); if (Array.isArray(item.submenu)) walk(item.submenu) } }
-    walk(appMenu(key => (ko as Record<string, string>)[key]!))
+    walk(appMenu(key => (ko as Record<string, string>)[key]!, false))
     expect(labels.length).toBeGreaterThan(20)
     for (const label of labels) expect(label === 'Openus' || /[가-힣]/.test(label), label).toBe(true)
+  })
+
+  it('a packaged app has no reload and no developer tools in its menu; a dev run keeps them', () => {
+    const roles = (packaged: boolean): string[] => { const found: string[] = []; const walk = (items: ReturnType<typeof appMenu>): void => { for (const item of items) { if (item.role) found.push(item.role); if (Array.isArray(item.submenu)) walk(item.submenu) } }; walk(appMenu(key => key, packaged)); return found }
+    const tools = ['reload', 'forceReload', 'toggleDevTools']
+    expect(roles(false)).toEqual(expect.arrayContaining(tools))
+    expect(roles(true).filter(role => tools.includes(role))).toEqual([])
+    expect(roles(false).filter(role => !tools.includes(role))).toEqual(roles(true))
+    const view = appMenu(key => key, true).find(one => one.label === 'menu.view')!.submenu as ReturnType<typeof appMenu>
+    expect(view[0]!.type).not.toBe('separator')
+    expect(source('main/index.ts')).toContain('appMenu(key => tIn(menuLang, key), app.isPackaged)')
   })
 
   it('every error the main process throws for the sign-in, install and connection screens carries a catalog key', () => {

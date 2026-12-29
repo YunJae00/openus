@@ -82,7 +82,7 @@ export { runBot, runToolSession, ANSWER_NOW, HAND_OVER_NOW, COMMANDS_ALLOWED, RE
 export { sessionShape } from './agent-session-shape.js'
 export { promptFor, GREETING, HANDED_BACK, HELPER_PERSONA, friendPersona, type Persona, MODEL_TIER, SESSION_BASE, UTILITY_BASE, BUILD_TOOL, PLAN_RULE, type PromptContext, type ModelRole, type Tier } from './prompt.js'
 export { addUnread, dropUnread, noteAction, noteDone, notePlan, latestRecord, noteTurn, readableRecord, resumeText, JOB_STOPPED, TURN_INTERRUPTED, TURN_STARTED, type JobPlan, type JobRecord } from './job-record.js'
-export { listRows, lineOf, turnKey, countsUnread, type ListBot, type ListFriend, type ListInput, type ListPal, type ListRow, type ListRows, type ListSection, type ListTurn } from './list-rows.js'
+export { listRows, lineOf, partKey, turnKey, countsUnread, type ListBot, type ListFriend, type ListInput, type ListPal, type ListPart, type ListRow, type ListRows, type ListSection, type ListTurn } from './list-rows.js'
 export { recordBotSites } from './bots.js'
 export { isUntitledBotName } from './untitled-bot.js'
 export { botTools, choosesFirst, toRetrievedNote, type BotToolDeps } from './bot-tools.js'

@@ -41,6 +41,18 @@ export function sourceLink(source: string, titles?: Titles): string {
   const title = Array.from((titles?.[address] ?? '').replace(/[[\]|\s]+/g, ' ').trim()).slice(0, LINK_TITLE_CHARS).join('').trim()
   return `[${title || (URL.canParse(address) ? new URL(address).hostname.replace(/^www\./, '') : address)}](${lettersOf(address)})`
 }
+export function shownItem(item: HandBackItem): string {
+  const forms = item.sources.flatMap(source => { const address = sourceAddress(source); return address === source ? [...new Set([address, lettersOf(address)])].map(form => ({ form, source })) : [] }).sort((a, b) => b.form.length - a.form.length)
+  const inText = new Set<string>()
+  const text = forms.length ? item.text.replace(new RegExp(`(\\]\\()?(${forms.map(one => one.form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\w/%=&?#-])`, 'g'), (found: string, linked: string | undefined, form: string) => {
+    if (linked) return found
+    const { source } = forms.find(one => one.form === form)!
+    inText.add(source)
+    return sourceLink(source, item.titles)
+  }) : item.text
+  const rest = [...new Set(item.sources)].filter(source => !inText.has(source)).map(source => sourceLink(source, item.titles))
+  return rest.length ? `${text.trim()}\n\n${rest.join(', ')}` : text.trim()
+}
 export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string; own?: { covers: string; brief: string } }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; own?: true; self?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; peer?: { inbox: string; taskId?: string; note?: true }; state: MemberState; result?: string; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; cause?: PartCause; failing?: string; attempts?: { by: string; ended: PartReason }[]; helper?: true; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; askedAt?: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; ask?: string; told?: string[]; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }
 export const TEAM_MAX_HIRES = 6
