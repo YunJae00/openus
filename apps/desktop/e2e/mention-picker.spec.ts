@@ -20,7 +20,7 @@ const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/dogfood-157/s
 const ENGLISH_RUN = /\b[A-Za-z]+(?:\s+[A-Za-z]+){3,}\b/
 
 test('in a group the picker lists the room first, moves with wrap and keeps the chosen name in view, Tab puts the name in with the caret after the space, and Esc closes it without stopping the turn that runs', async () => {
-  const { world, id } = await groupOf('e2e-mention-keys', { 가람: [[{ say: '가람이 길게 볼게요.' }, { wait: 8000 }, { say: '가람 끝났어요.' }]] })
+  const { world, id } = await groupOf('e2e-mention-keys', { 가람: [[{ say: '가람이 길게 볼게요.' }, { wait: 25_000 }, { say: '가람 끝났어요.' }]] })
   app = await world.launch()
   const page = await roomWindow(app, id)
   const input = page.getByTestId('bots-input')
@@ -60,7 +60,7 @@ test('in a group the picker lists the room first, moves with wrap and keeps the 
   await expect(page.locator('.bubble-stop')).toHaveCount(0)
   await input.fill('')
   await expect(page.locator('.bubble-stop')).toBeVisible()
-  await expect(page.getByText('가람이 길게 볼게요.가람 끝났어요.')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('가람이 길게 볼게요.가람 끝났어요.')).toBeVisible({ timeout: 60_000 })
 })
 
 test('Korean typed after @ filters the list, the Enter that only commits the syllable neither picks nor sends, the Enter the input method passes on right after it picks, and a leading consonant finds the name', async () => {

@@ -228,7 +228,7 @@ test('8a2. a friend\'s bot named with @ in my bot\'s own room is asked by that b
   const mine = await say(shopApp, shop.bots['하람']!, '친구 초대 링크 만들어 줘')
   await expect.poll(async () => (await links(shop.paths, shop.bots['하람']!)).length, { timeout: 30_000 }).toBeGreaterThan(0)
   const invite = (await links(shop.paths, shop.bots['하람']!))[0]!
-  const palApp = await pal.start({ 도담: [[{ tool: 'friend', args: { accept: invite } }, { say: '받았어요.' }], [{ wait: 4000 }, { say: '다음 달 수업은 두 자리 남았어요.' }]] }, loop)
+  const palApp = await pal.start({ 도담: [[{ tool: 'friend', args: { accept: invite } }, { say: '받았어요.' }], [{ wait: 12_000 }, { say: '다음 달 수업은 두 자리 남았어요.' }]] }, loop)
   await say(palApp, pal.bots['도담']!, `이 초대 받아 줘 ${invite}`)
   await expect.poll(async () => (await links(pal.paths, pal.bots['도담']!)).length, { timeout: 30_000 }).toBeGreaterThan(0)
   const reply = (await links(pal.paths, pal.bots['도담']!)).at(-1)!

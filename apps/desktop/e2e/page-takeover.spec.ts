@@ -29,7 +29,7 @@ test('a page the person takes over stays theirs past any still pause, and the bo
     })
     const haneul = world.bots['하늘']!
     await rm(join(world.mock, 'default.md'))
-    await writeFile(join(world.mock, 'default.json'), JSON.stringify({ say: null, vision: false, done: false, actions: [{ do: 'set', id: null, name: 'Name', role: null, text: 'Haneul', reader: 'app', key: null, app: null }] }))
+    await writeFile(join(world.mock, 'default.json'), JSON.stringify({ say: null, vision: false, done: false, actions: [{ do: 'set', id: null, name: 'Name', role: 'input:text', text: 'Haneul', reader: 'app', key: null, app: null }, { do: 'press', id: null, name: 'Booked', role: 'button', text: null, reader: null, key: null, app: null }] }))
     app = await world.launch(undefined, { ENGRAM_BROWSER_EXTERNAL: '1' })
     const pane = await roomWindow(app, haneul.id, 60_000)
     await windowSize(app, pane, 1400, 900)

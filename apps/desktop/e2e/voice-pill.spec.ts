@@ -40,7 +40,7 @@ async function launch(script: (lead: string) => unknown, extra: Record<string, s
   const pill = async (): Promise<Page> => {
     await expect.poll(shown).toBe(true)
     const page = live.windows().find(window => window.url().endsWith('#voice'))!
-    await expect(page.getByTestId('voice-pill')).toBeVisible()
+    await expect(page.getByTestId('voice-pill')).toHaveAttribute('data-state', 'listening')
     return page
   }
   const said = async () => (await readBotTranscript(paths, lead.id)).filter(turn => !turn.progress).map(turn => `${turn.role}:${turn.text}`)

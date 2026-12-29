@@ -1,18 +1,18 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { initVault } from 'core'
+import { initVault, readBotTranscript, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openSettings, sendEngramEvent, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
-let app: ElectronApplication, page: Page, popup: Page
+let app: ElectronApplication, page: Page, popup: Page, paths: VaultPaths
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 test.describe.configure({ mode: 'serial' })
 test.beforeAll(async () => {
   await mkdir(tmp, { recursive: true })
   const vault = await mkdtemp(join(tmp, 'quick-bot-vault-')), responses = await mkdtemp(join(tmp, 'quick-bot-responses-'))
-  await initVault(vault, { git: false })
+  paths = await initVault(vault, { git: false })
   const profile = await mkdtemp(join(tmp, 'quick-bot-data-'))
   await writeFile(join(profile, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   await writeFile(join(responses, 'default.md'), 'Your quick Bot is ready. No external changes were made.')
@@ -34,15 +34,16 @@ async function openPopup() {
 async function primaryId() {
   return page.evaluate(() => window.engram.botsList().then(bots => bots.find(bot => bot.primary)!.id))
 }
-async function transcriptHas(id: string, text: string) {
-  await expect.poll(() => page.evaluate(({ id, text }) => window.engram.botTranscript(id).then(turns => turns.some(turn => turn.role === 'user' && turn.text === text)), { id, text })).toBe(true)
+async function onPillOnly(id: string, text: string) {
+  await expect.poll(async () => (await readBotTranscript(paths, id)).some(turn => turn.role === 'user' && turn.text === text && typeof turn.pill === 'string')).toBe(true)
+  expect(await page.evaluate(({ id, text }) => window.engram.botTranscript(id).then(turns => turns.some(turn => turn.text === text)), { id, text })).toBe(false)
 }
 async function answeredAndIdle(id: string, text: string) {
-  await expect.poll(() => page.evaluate(async ({ id, text }) => {
-    const turns = await window.engram.botTranscript(id)
+  await expect.poll(async () => {
+    const turns = await readBotTranscript(paths, id)
     const asked = turns.map(turn => turn.role === 'user' && turn.text === text).lastIndexOf(true)
-    return asked >= 0 && turns.slice(asked + 1).some(turn => turn.role === 'assistant') && !(await window.engram.chatActive()).includes(`bot-${id}`)
-  }, { id, text }), { timeout: 60_000 }).toBe(true)
+    return asked >= 0 && turns.slice(asked + 1).some(turn => turn.role === 'assistant' && typeof turn.pill === 'string') && !(await page.evaluate(() => window.engram.chatActive())).includes(`bot-${id}`)
+  }, { timeout: 60_000 }).toBe(true)
 }
 
 test('Developers entry points are hidden without removing stored preferences', async () => {
@@ -115,7 +116,7 @@ test('the pill has no menu and no attach control, and a click on its line opens 
   await expect.poll(visible).toBe(false)
 })
 
-test('invalid input creates nothing; Enter sends to the primary bot, raises no room window and the answer shows on the pill', async () => {
+test('invalid input creates nothing; Enter sends to the primary bot, raises no room window, the answer shows on the pill and the chat draws none of it', async () => {
   const id = await primaryId()
   const initial = await page.evaluate(() => window.engram.botsList().then(bots => bots.length))
   await openPopup()
@@ -126,7 +127,7 @@ test('invalid input creates nothing; Enter sends to the primary bot, raises no r
   const windows = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(window => `${window.webContents.getURL().split('#')[1] ?? ''}:${window.isVisible()}`).sort())
   await popup.getByTestId('voice-input').fill('Say hello from my quick Bot')
   await popup.getByTestId('voice-input').press('Enter')
-  await transcriptHas(id, 'Say hello from my quick Bot')
+  await onPillOnly(id, 'Say hello from my quick Bot')
   await expect(popup.getByTestId('voice-input')).toHaveValue('')
   await expect(popup.getByTestId('voice-pill')).toHaveAttribute('data-state', 'answer', { timeout: 60_000 })
   await expect(popup.getByTestId('voice-line')).toContainText('Your quick Bot is ready.')
@@ -135,8 +136,9 @@ test('invalid input creates nothing; Enter sends to the primary bot, raises no r
   expect(await page.evaluate(() => window.engram.botsList().then(bots => bots.length))).toBe(initial)
   const room = await roomWindow(app, id)
   await expect(room.getByTestId('room-head').locator('svg:not(.avatar > [data-art] svg)')).toHaveCount(0)
-  await expect(room.getByTestId('bots-thread').getByText('Say hello from my quick Bot', { exact: true })).toBeVisible()
   await answeredAndIdle(id, 'Say hello from my quick Bot')
+  await expect(room.getByTestId('bots-thread').getByText('Say hello from my quick Bot', { exact: true })).toHaveCount(0)
+  await expect(room.getByTestId('bots-thread')).not.toContainText('Your quick Bot is ready.')
   await popup.getByTestId('voice-input').press('Escape')
   await expect.poll(visible).toBe(false)
 })
@@ -149,7 +151,7 @@ test('a pill send keeps the primary chat draft', async () => {
   await openPopup()
   await popup.getByTestId('voice-input').fill('Second quick message')
   await popup.getByTestId('voice-input').press('Enter')
-  await transcriptHas(id, 'Second quick message')
+  await onPillOnly(id, 'Second quick message')
   await expect(room.getByTestId('bots-input')).toHaveValue('Unsent primary draft')
   expect(await page.evaluate(() => window.engram.botsList().then(bots => bots.length))).toBe(initial)
   await answeredAndIdle(id, 'Second quick message')
