@@ -264,6 +264,7 @@ describe('ChatGPT with its own tools', () => {
 
   it('keeps the shell and file edits on and everything else that acts on its own off', () => {
     expect(RUNTIME_TOOLS_OFF).toContain('features.shell_tool=false')
+    for (const list of [RUNTIME_TOOLS_OFF, NATIVE_TOOLS_OFF]) expect(list, 'no session is told of the skills in the person\'s own Codex folder').toContain('skills.include_instructions=false')
     expect(NATIVE_TOOLS_OFF).not.toContain('features.shell_tool=false')
     expect(NATIVE_TOOLS_OFF).not.toContain('features.unified_exec=false')
     expect(NATIVE_TOOLS_OFF).not.toContain('include_apply_patch_tool=false')

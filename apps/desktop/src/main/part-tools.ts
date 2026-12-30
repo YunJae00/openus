@@ -22,7 +22,7 @@ export const MIN_PART_MS = TEAM_ANSWER_MS / 2
 
 export const PROGRESS_MS = 15_000
 const CLOSING_MS = 90_000
-export interface FinishClock { now: AbortSignal; at(): number; left(): number; moved(): number; start(due: number, scale?: number): void; read(): void; stop(): void }
+export interface FinishClock { now: AbortSignal; at(): number; left(): number; moved(): number; start(due: number, scale?: number): void; read(): void; more(): void; stop(): void }
 const closing = new Set<string>()
 export const partClosing = (at: string): boolean => closing.has(at)
 export const partHome = (at: string): void => { closing.delete(at) }
@@ -40,6 +40,7 @@ export function finishClock(sources: ReadonlySet<string>, part?: string): Finish
   return {
     now: now.signal, at: () => at, left: () => at - Date.now(), moved: () => at === Infinity ? 0 : Math.max(0, at - first), read,
     start: (due, scale = 1) => { clearTimeout(timer); window = PROGRESS_MS * scale; at = first = Math.max(Date.now(), Math.floor(due - HAND_BACK_MS * scale)); last = first + (LATE_CEILING_MS - CLOSING_MS) * scale; timer = setTimeout(wake, at - Date.now()) },
+    more: () => { if (now.signal.aborted || Date.now() + window <= at) return; grewAt = Date.now(); clearTimeout(timer); wake() },
     stop: () => clearTimeout(timer),
   }
 }
@@ -65,7 +66,7 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
   const left = (): number => Math.min(finish.left(), due + finish.moved() - Date.now()) / scale
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
   const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => partAsk(peer.part), { searchDue: () => Math.min(finish.at(), due + finish.moved()), read: finish.read }, sources, titles, !!peer.part.lookup, () => peer.ask ?? peer.goal)
-  const handBack = handBackTool(peer.part, left, (back, done, wrote) => { if (back) given = back; if (done) { ready = back; words = wrote || words; round.abort(); if (back) picked(peer.at, back) } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup, landed: () => notes(peer.at), refused: text => { words = text || words }, early: () => { early = true } })
+  const handBack = handBackTool(peer.part, left, (back, done, wrote) => { if (back) given = back; if (done) { ready = back; words = wrote || words; round.abort(); if (back) picked(peer.at, back) } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup, landed: () => notes(peer.at), refused: text => { words = text || words }, found: () => sources.size, early: fresh => { early = true; if (fresh) finish.more() } })
   const tried = (tool: AgentTool): AgentTool => ({ ...tool, run: (args, context) => { worked = true; early = false; return tool.run(args, context) }, ...(tool.runRich ? { runRich: (args, context) => { worked = true; early = false; return tool.runRich!(args, context) } } : {}) })
   const asks = asking.map((tool): AgentTool => ({ ...tool, run: async (args, context) => { const out = await tool.run(args, context); passedOn ||= whatStarted(out).started; return out } }))
   const goesOn = (): boolean => { const on = early && !ready && !finish.now.aborted && Date.now() < due + finish.moved(); early = false; return on }

@@ -1054,7 +1054,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/group-rooms.ts": {
-      "prose": 996,
+      "prose": 1075,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-change.ts": {
@@ -1142,7 +1142,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/team-hire-tools.ts": {
-      "prose": 1041,
+      "prose": 1334,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/team-tools.ts": {

@@ -107,7 +107,7 @@ const SINCE_CHARS = 1200
 
 export const stillToAnswer = (items: readonly Pick<InboxItem, 'botId' | 'room' | 'kind' | 'state'>[], room: string, self: string): string[] => [...new Set(items.filter(item => item.room === room && item.kind === 'user' && item.state === 'queued' && item.botId !== self).map(item => item.botId))]
 
-const OPEN_MESSAGE = 'Looking for something to do together: your whole reply is an idea you picked yourself: its first sentence already names one particular thing to do together now with its reason, then at most one more, ending on a statement and with no @ in it, since the idea is for everyone here. Call no tool for it, ask nothing, and write nothing about how you chose it.'
+const OPEN_MESSAGE = 'Only when the person\'s message asks what all of you could do together: your whole reply is one thing you picked yourself, its first sentence already naming that particular thing to do together now with its reason, then at most one more, ending on a statement and with no @ in it; call no tool for it, ask nothing, and write nothing about how you chose it. Any other message gets its answer alone, with nothing proposed to do after it.'
 
 export function roomNote(room: RoomView, speaker: string, said: readonly { name: string; text: string }[], addressed = false, next: readonly string[] = [], since: readonly { name?: string; text: string }[] = []): string {
   const others = room.members.filter(bot => bot.id !== speaker).map(bot => bot.name.trim()), me = room.members.find(bot => bot.id === speaker)?.name.trim()

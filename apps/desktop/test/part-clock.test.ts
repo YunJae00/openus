@@ -156,6 +156,38 @@ it('a part whose early partial was returned and which then ends its turn with no
   looked.end()
 })
 
+it('a part whose partial hand-back is returned gets the progress window anew from that moment, a second return with no new page read since gives no more time, and a part not yet at its first moment is not moved', async () => {
+  const pages = new Set<string>(['https://orchard.example/cabins']), clock = finishClock(pages), start = Date.now()
+  clock.start(start + TEAM_ANSWER_MS)
+  const first = clock.at()
+  clock.more()
+  expect(clock.at(), 'the first moment is further off than a window, so nothing moves').toBe(first)
+  await vi.advanceTimersByTimeAsync(first - start - 2_000)
+  clock.more()
+  expect(clock.at()).toBe(Date.now() + PROGRESS_MS)
+  await vi.advanceTimersByTimeAsync(PROGRESS_MS - 1)
+  expect(clock.now.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(clock.now.aborted).toBe(true)
+  clock.stop()
+
+  const brief = '과수원 오두막 요금과 이틀 걷기 일정 짜기'
+  const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => 'Cabins from 64,000 won a night.' }
+  const part = peerWork({ at: 'j1/p2', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', window: TEAM_ANSWER_MS, hop: 1 }, [page], [])
+  part.begin()
+  const call = (name: string, args: Record<string, unknown>) => part.tools.find(tool => tool.name === name)!.run(args, { task: brief })
+  const early = { items: [{ text: '오두막은 1박 64,000원부터예요.', sources: ['https://orchard.example/cabins'] }], status: 'partial' }
+  await call('open_page', { url: 'https://orchard.example/cabins' })
+  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS - HAND_BACK_MS - 1_000)
+  expect(JSON.parse(await call('hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
+  await vi.advanceTimersByTimeAsync(PROGRESS_MS - 7_000)
+  expect(part.limits.finishNow?.aborted, 'the return gave a window of its own').toBe(false)
+  expect(JSON.parse(await call('hand_back', early)).reason).toContain('again with no new page or address read since')
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(JSON.parse(await call('hand_back', early)), 'no round fits any more').toMatchObject({ accepted: true, status: 'partial' })
+  part.end()
+})
+
 it('a part that keeps finding new pages is not told to hand back at the first moment: it goes on while each new page comes inside the progress window, is told once the window passes with nothing new, and a part that only reads the same page again is told at the first moment', async () => {
   const pages = new Set<string>(), clock = finishClock(pages), start = Date.now()
   clock.start(start + TEAM_ANSWER_MS)

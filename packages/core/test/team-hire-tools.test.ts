@@ -517,6 +517,23 @@ describe('team hire tools', () => {
     expect(JSON.parse(await make().run({ items, status: 'done' }, { task: '' }))).toMatchObject({ accepted: true, status: 'done' })
   })
 
+  it('a partial sent again with no new page read since is returned again while a round fits and says so; a new page makes the next one a first return, and with no round left it is taken', async () => {
+    const received: boolean[] = [], fresh: boolean[] = []
+    let left = 20_000, found = 3
+    const tool = handBackTool({ brief: 'Orchard cabin rates and a two-day walk plan' }, () => left, (_back, ready) => received.push(ready), new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => found, early: one => fresh.push(one) })
+    const send = async () => JSON.parse(await tool.run({ items: [{ text: 'Cabin 64,000 won a night; walk plan not written yet', sources: ['https://orchard.example/cabins'] }], status: 'partial' }, { task: '' })) as { accepted: boolean; keepLooking?: boolean; reason?: string }
+    expect((await send()).reason).toContain('while the part still has time')
+    const again = await send()
+    expect(again).toMatchObject({ accepted: false, keepLooking: true })
+    expect(again.reason).toContain('again with no new page or address read since')
+    found++
+    expect((await send()).reason).toContain('while the part still has time')
+    expect(fresh).toEqual([true, false, true])
+    left = 4_000
+    expect(await send()).toMatchObject({ accepted: true, status: 'partial' })
+    expect(received).toEqual([false, false, false, true])
+  })
+
   it('the job tree names the bot\'s own part as its own work and shows no part id', async () => {
     const own = { id: 'm7', parentId: null, depth: 1, role: 'helper', brief: 'Run the tide script in /srv/harbor', title: 'Run the tide script in /srv/har…', own: true, state: 'done', result: 'exit 0', background: true } as unknown as TeamMember
     const tree = teamTree({ members: [own], hires: 1, maxHires: 6, maxDepth: 2, big: false })
