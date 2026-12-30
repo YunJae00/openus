@@ -64,7 +64,7 @@ test.describe.serial('naming bots and my profile', () => {
     const sheet = page.getByTestId('profile-sheet')
     await expect(sheet.getByTestId('profile-name')).toHaveText('Juniper')
     await expect(sheet.locator('input, textarea, select, [contenteditable], [data-testid=bot-rename]')).toHaveCount(0)
-    await sheet.getByTestId('profile-chat').click()
+    await expect(sheet.getByTestId('profile-chat')).toHaveCount(0)
     await expect(head().locator('.room-chip')).toHaveText('Juniper')
   })
 

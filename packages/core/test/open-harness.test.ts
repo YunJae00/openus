@@ -20,7 +20,8 @@ describe('opening a page never changes where search_web searches', () => {
     const task = '무릎 보호대 추천해줘'
     await tools.find(one => one.name === 'open_page')!.run({ url: 'https://shop.example/search?keyword=무릎+보호대' }, { task })
     await tools.find(one => one.name === 'search_web')!.run({ query: '등산 스틱 추천' }, { task: '등산 스틱 추천해줘' })
-    expect(fetched.at(-1)).toMatch(/^https:\/\/search\.naver\.com\/search\.naver\?query=/)
+    expect(fetched[1]).toMatch(/^https:\/\/search\.naver\.com\/search\.naver\?query=/)
+    expect(fetched.slice(1).map(url => new URL(url).host), 'the shop is never searched; a results page with nothing of the words sends the search to the other search page').toEqual(['search.naver.com', 'www.bing.com'])
   })
 })
 

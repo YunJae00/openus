@@ -60,7 +60,7 @@ function RoomHead({ row, faces, naming, children }: { row: ListRow | undefined; 
         {faces ?? (row && <span className="room-face"><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={botState(row)} away={row.connected === false} />{row.kind === 'bot' && screen && <ScreenMark />}</span>)}
         <strong>{row?.name ?? ''}</strong>
       </Chip>}
-    {profile && row && <ProfileSheet row={row} onClose={() => setProfile(false)} onChat={() => setProfile(false)} />}
+    {profile && row && <ProfileSheet row={row} onClose={() => setProfile(false)} />}
     {row?.kind === 'friend' && <small data-testid="room-status">{[t('list.friendBots', { owner: row.owner ?? '' }), t(row.connected ? 'room.friendOn' : 'room.friendOff'), ...!row.connected && row.seen ? [t('room.friendSeen', { time: rowTime(row.seen) })] : []].join(' · ')}</small>}
     {children}
   </header>
@@ -257,7 +257,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
         <BotComposer botId={room} initialDraft={draft} busy={caps.stop && speaking} placeholder={caps.asks ? t('room.friendPlaceholder', { name: row?.name ?? '' }) : t('bots.placeholder')} notice={notice} activity={roomActivity(threadT(lang), messages, work, group ? undefined : self ?? { id: room, name: '' }, named)} {...caps.mentions ? { roster, onMentionOpen: poke } : {}} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       {caps.panel && (about && row?.kind === 'bot'
-        ? <BotPanel row={row} messages={messages} mode={narrow ? 'sheet' : 'docked'} screen={screen && <PreviewCard key={previewSlot(screen, lane)} frame={screen} busy={busy} lang={lang} lane={lane} />} onClose={closeAbout} onChat={() => { closeAbout(); zone.current?.querySelector('textarea')?.focus() }} onFile={href => { openFile(room, href); closeAbout() }} />
+        ? <BotPanel row={row} messages={messages} mode={narrow ? 'sheet' : 'docked'} screen={screen && <PreviewCard key={previewSlot(screen, lane)} frame={screen} busy={busy} lang={lang} lane={lane} />} onClose={closeAbout} onFile={href => { openFile(room, href); closeAbout() }} />
         : <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} seats={screens} onSeat={seat} narrow={narrow} /></ChatFiles.Provider>)}
       {caps.panel && <WebPane key={lane} channel={lane} busy={busy} onStop={stop} toolbar={<SeatTabs seats={screens} lane={lane} lang={lang} onSeat={seat} />} />}
     </section>

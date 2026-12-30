@@ -353,6 +353,7 @@ export const en = {
   'bots.typingNow': 'is typing',
   'bots.atWork': 'is working',
   'bots.andOthers': '{name} and {n} more',
+  'bots.partsDone': '{done} of {all} done',
   'bubble.unfold': 'Show all',
   'bots.stepFindProcedure': 'Checking for a job it was shown',
   'bots.stepSearchMemory': 'Looking back over earlier talks',

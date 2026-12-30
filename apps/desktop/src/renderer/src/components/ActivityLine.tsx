@@ -8,6 +8,7 @@ export function ActivityLine({ now }: { now: Activity | null }) {
       <span className="activity-dots" aria-hidden="true"><i /><i /><i /></span>
       {now.names && <b className="activity-names" data-testid="activity-names">{now.names}</b>}{' '}
       <span className="activity-label" data-testid="activity-label">{now.label}</span>
+      {now.progress && <span className="activity-progress" data-testid="activity-progress">· {now.progress}</span>}
     </p>}
   </div>
 }

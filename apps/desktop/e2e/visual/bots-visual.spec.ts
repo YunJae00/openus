@@ -133,7 +133,7 @@ test.describe('visual', () => {
     await capture('profile-sheet', async list => {
       await list.getByTestId(`list-row-${CHAT_ID}`).locator('button').click({ button: 'right' })
       await expect(list.getByTestId('profile-sheet')).toBeVisible()
-      await expect(list.getByTestId('profile-chat')).toBeVisible()
+      await expect(list.getByTestId('profile-chat')).toHaveCount(0)
       await expect(list.getByTestId('avatar-picker')).toHaveCount(0)
       return list
     })

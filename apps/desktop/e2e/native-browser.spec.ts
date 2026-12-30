@@ -284,7 +284,7 @@ test('right-clicking a list row while the live browser is open shows only the pr
   await row.locator('button').click({ button: 'right' })
   const sheet = list.getByTestId('profile-sheet')
   await expect(sheet).toBeVisible()
-  await expect(sheet.getByTestId('profile-chat')).toBeVisible()
+  await expect(sheet.getByTestId('profile-chat')).toHaveCount(0)
   await expect(list.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0)
   await expect(list.locator('.sidebar-menu, .sidebar-folder-head')).toHaveCount(0)
   await sheet.press('Escape')

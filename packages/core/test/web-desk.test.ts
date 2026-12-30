@@ -113,3 +113,21 @@ it('tries a results page a second time and then another search page before it sa
   expect(asked).toHaveLength(3)
   expect(failed).toContain('did not run')
 })
+
+it('takes a search whose results page holds nothing of the words to the other search page, starts the next search there, and says nothing came back only when neither holds them', async () => {
+  const asked: string[] = []
+  const junk = { title: 'results', text: `${'weather greeting recipe '.repeat(30)}`, links: [{ text: 'A recipe for a greeting card', url: 'https://cards.example/recipe' }] }
+  const good = { title: 'results', text: `${'lighthouse keeper roster '.repeat(30)}`, links: [{ text: 'Lighthouse keeper roster for June', url: 'https://coast.example/roster' }] }
+  const tool = (fetchPage: (url: string) => Promise<unknown>) => navigationTools({ courier: { fetchPage }, guided: false } as unknown as BotToolDeps).find(one => one.name === 'search_web')!
+  const context = { task: 'lighthouse keeper roster', steps: [], read: '' } as never
+  const moved = tool(async url => { asked.push(new URL(url).host); return { url, ...(new URL(url).host === 'www.bing.com' ? junk : good) } })
+  expect(await moved.run({ query: 'lighthouse keeper roster' }, context)).toContain('https://coast.example/roster')
+  expect(asked).toEqual(['www.bing.com', 'search.naver.com'])
+  asked.length = 0
+  expect(await moved.run({ query: 'lighthouse keeper roster June' }, context)).toContain('https://coast.example/roster')
+  expect(asked).toEqual(['search.naver.com'])
+  asked.length = 0
+  const neither = tool(async url => { asked.push(new URL(url).host); return { url, ...junk } })
+  expect(await neither.run({ query: 'lighthouse keeper roster' }, context)).toContain('nothing that came back has anything to do with "lighthouse keeper roster"')
+  expect(asked).toEqual(['www.bing.com', 'search.naver.com'])
+})

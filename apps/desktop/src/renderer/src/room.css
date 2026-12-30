@@ -118,6 +118,7 @@ button.room-chip:hover { background: var(--fill-control); }
 .activity-dots i:nth-child(3) { animation-delay: calc(2 * var(--motion)); }
 .activity-names { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text-2); font-weight: 600; text-overflow: ellipsis; }
 .activity-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.activity-progress { flex: none; }
 .chat-write { position: relative; display: flex; flex-direction: column; gap: var(--space-1); padding: 6px; border: 1px solid var(--line); border-radius: var(--radius-composer); background: var(--bg-raised); transition: border-color var(--motion) var(--ease), box-shadow var(--motion) var(--ease); }
 .chat-write:has(textarea:focus-visible) { border-color: var(--accent); }
 .chat-write textarea { width: 100%; min-width: 0; min-height: var(--control); max-height: min(200px, 28vh); padding: var(--space-1) 6px; overflow-y: auto; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text); font: var(--t-chat); letter-spacing: -0.01em; resize: none; field-sizing: content; }

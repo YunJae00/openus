@@ -150,7 +150,7 @@ it('the period of a news search is the model\'s period argument, never words of 
   await tool.run({ query: '도예 공방 신규 클래스', kind: 'news', period: 'week' }, { task: '도예 공방 신규 클래스 소식 찾아줘', steps: [], read: '' } as never)
   await tool.run({ query: '도예 공방 신규 클래스 뉴스' }, { task: '요즘 도예 공방 뉴스 알려줘', steps: [], read: '' } as never)
   await tool.run({ query: '도예 공방 신규 클래스', kind: 'news', period: 'fortnight' }, { task: '도예 공방 소식', steps: [], read: '' } as never)
-  expect(asked.map(url => [new URL(url).searchParams.get('where'), new URL(url).searchParams.get('nso')])).toEqual([['news', 'so:r,p:1w,a:all'], ['news', 'so:r,p:1y,a:all'], [null, null], ['news', null]])
+  expect(asked.filter(url => new URL(url).host === 'search.naver.com').map(url => [new URL(url).searchParams.get('where'), new URL(url).searchParams.get('nso')])).toEqual([['news', 'so:r,p:1w,a:all'], ['news', 'so:r,p:1y,a:all'], [null, null], ['news', null]])
   const template = 'https://search.naver.com/search.naver?query={q}'
   expect(new URL(newsTemplate(template, 'week').replace('{q}', 'x')).searchParams.get('nso')).toBe('so:r,p:1w,a:all')
   expect(new URL(newsTemplate(template, 'month').replace('{q}', 'x')).searchParams.get('nso')).toBe('so:r,p:1m,a:all')

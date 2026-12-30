@@ -34,7 +34,7 @@ it('a routine reads when it runs, whether it is paused and how its last run ende
 
 const panel = (states: unknown[], props: Partial<Parameters<typeof BotPanel>[0]> = {}) => {
   held.states = states
-  return renderToStaticMarkup(createElement(BotPanel, { row, messages: [], mode: 'docked', onClose: () => undefined, onChat: () => undefined, onFile: () => undefined, ...props }))
+  return renderToStaticMarkup(createElement(BotPanel, { row, messages: [], mode: 'docked', onClose: () => undefined, onFile: () => undefined, ...props }))
 }
 const items = (html: string, id: string) => [...(html.split(`data-testid="${id}"`)[1]!.split('</section>')[0]!.matchAll(/<li[^>]*>(.*?)<\/li>/g))].map(one => one[1]!.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|').replace(/^\||\|$/g, ''))
 const UUID = '0f8fad5b-d9cb-469f-a165-70867728950e'
@@ -49,6 +49,7 @@ it('the activity tab shows who the bot is, its screen, its routines and what it 
   expect(html).toContain('<h2 data-testid="profile-name">Potter</h2>')
   expect(html).toContain('<p class="profile-note" data-testid="profile-role">Runs the kiln</p>')
   expect(html).not.toContain('ran out of time')
+  expect(html, 'the panel sits beside that bot\'s chat, so it has no button that only opens the chat').not.toContain('profile-chat')
   expect([...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(one => one[1])).toEqual(['Activity', 'Library'])
   expect(html).toContain('data-testid="panel-tab-activity" aria-selected="true"')
   expect(items(html, 'profile-facts')).toEqual(['Glazes twice before firing', 'Wraps parcels in newspaper'])
@@ -61,7 +62,7 @@ it('the activity tab shows who the bot is, its screen, its routines and what it 
   expect(html.split('data-testid="profile-screen"')[1]).toContain('Not using a screen right now.')
   expect(html).not.toMatch(editable)
   expect(html).not.toContain('bot-rename')
-  expect(html.match(/<button/g)).toHaveLength(4)
+  expect(html.match(/<button/g)).toHaveLength(3)
   const working = panel([about, 'activity'], { screen: createElement('figure', { 'data-testid': 'preview-card' }) })
   expect(working.split('data-testid="profile-screen"')[1]).toContain('data-testid="preview-card"')
   expect(working).not.toContain('Not using a screen right now.')
@@ -98,6 +99,7 @@ it('with nothing kept each part says so, and the sheet left for a friend\'s bot 
   expect(sheet).not.toMatch(editable)
   expect(sheet).not.toContain('bot-rename')
   expect(sheet.match(/<button/g)).toHaveLength(2)
+  expect(renderToStaticMarkup(createElement(ProfileSheet, { row, onClose: () => undefined })), 'opened from the room\'s own head it has no chat button').not.toContain('profile-chat')
 })
 
 it('a file in the library opens the way an answer card opens it, the popup is gone for my own bots, and the name is changed only where a new bot is named', () => {

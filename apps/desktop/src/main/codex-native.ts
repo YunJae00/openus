@@ -11,6 +11,7 @@ const object = (value: unknown): Data => value && typeof value === 'object' && !
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
 const commandOf = (data: Data): string => (Array.isArray(data['commandActions']) ? data['commandActions'] : []).map(action => text(object(action)['command'])).filter(Boolean).join('; ') || text(data['command'])
 const IDLE_MS = 60 * 60_000
+const RUNNING_BEAT_MS = 5_000
 
 export interface CodexRpc {
   initialize(): Promise<void>
@@ -193,7 +194,8 @@ class CodexSession {
 
   private watch(turn: Turn): void {
     clearTimeout(turn.idle)
-    if (turn.settled || turn.stalled || !turn.turnId || turn.running.size || turn.asking) return
+    if (turn.settled || turn.stalled || !turn.turnId) return
+    if (turn.running.size || turn.asking) { turn.idle = setTimeout(() => { if (this.turn === turn && !turn.settled) { turn.job.onProgress?.(); this.watch(turn) } }, RUNNING_BEAT_MS); return }
     turn.idle = setTimeout(() => {
       if (this.turn !== turn || turn.settled || turn.running.size || turn.asking) return
       turn.stalled = true

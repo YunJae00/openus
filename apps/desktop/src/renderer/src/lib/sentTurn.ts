@@ -49,7 +49,8 @@ export function partEnd(part: RoomPartDto | undefined): StringKey | undefined {
   return part?.nothing ? 'request.nothing' : undefined
 }
 
-export interface Activity { names: string; label: string }
+const AT_WORK: ReadonlySet<string> = new Set(['queued', 'running', 'waiting'])
+export interface Activity { names: string; label: string; progress?: string }
 type Doer = { id: string; name: string; lines: readonly string[]; awaiting?: boolean; part?: boolean }
 
 export function activityOf(t: ThreadTranslate, doers: readonly Doer[]): Activity | null {
@@ -67,5 +68,8 @@ export function roomActivity(t: ThreadTranslate, messages: readonly BotMessage[]
   const lead: Doer[] = self && work.busy ? [{ id: self.id, name: self.name.trim(), lines: [...mine ? [`${mine}: `] : [], ...work.workLines], awaiting: work.awaitingModel }] : []
   const speakers = [...messages.flatMap(one => one.role === 'assistant' && one.by && one.streaming ? [one.by] : []), ...work.makers.map(id => ({ id, name: '' }))].map((by): Doer => ({ id: by.id, name: named(by.id, by.name), lines: work.speakers[by.id]?.lines ?? [], awaiting: !!work.speakers[by.id]?.awaiting }))
   const parts = given.filter(one => messages.some(message => message.sent?.job === one.job)).map(({ job, part }): Doer => ({ id: part.receiver?.id ?? `${job}/${part.id}`, name: part.receiver ? named(part.receiver.id, part.receiver.name) : t('sent.helper', { n: part.helper ?? 1 }), lines: part.step ? [`${part.step}: `] : [], part: true }))
-  return activityOf(t, [...lead, ...speakers, ...parts])
+  const now = activityOf(t, [...lead, ...speakers, ...parts])
+  const shares = work.jobs.jobs.filter(job => given.some(one => one.job === job.id) && messages.some(message => message.sent?.job === job.id)).flatMap(job => job.parts.filter(part => !part.own))
+  const ended = shares.filter(part => !AT_WORK.has(part.state)).length
+  return now && shares.length > 1 && ended ? { ...now, progress: t('bots.partsDone', { done: ended, all: shares.length }) } : now
 }

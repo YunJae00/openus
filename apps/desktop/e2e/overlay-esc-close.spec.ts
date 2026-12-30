@@ -183,10 +183,12 @@ test('a wide room and a resize keep one chat with no sidebar', async () => {
   await expect(composer()).toBeVisible()
 })
 
-test('Chat on the profile of a bot that has its own window goes to that one window, closes the sheet and the room composer takes typing', async () => {
+test('the profile of a bot that has its own window opens in that one window with no chat button, and the room composer takes typing once it is closed', async () => {
   await expect(room.locator('.mission-tile')).toHaveCount(0)
   await row().click({ button: 'right' })
-  await room.getByTestId('profile-chat').click()
+  await expect(sheet()).toBeVisible()
+  await expect(room.getByTestId('profile-chat')).toHaveCount(0)
+  await room.getByTestId('panel-close').click()
   await expect(sheet()).toHaveCount(0)
   expect(app.windows().filter(win => win.url().endsWith(`#room/${encodeURIComponent(botId)}`))).toHaveLength(1)
   await expect(row()).not.toHaveAttribute('aria-current', 'true')

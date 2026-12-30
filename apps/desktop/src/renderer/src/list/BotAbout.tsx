@@ -127,7 +127,7 @@ export function useBotPanel(room: string): boolean {
   return useSyncExternalStore(botPanel.subscribe, shown, shown)
 }
 
-export function BotPanel({ row, messages, mode, screen, onClose, onChat, onFile }: { row: ListRow; messages: readonly Filed[]; mode: 'docked' | 'sheet'; screen?: ReactNode; onClose(): void; onChat(): void; onFile(href: string): void }) {
+export function BotPanel({ row, messages, mode, screen, onClose, onFile }: { row: ListRow; messages: readonly Filed[]; mode: 'docked' | 'sheet'; screen?: ReactNode; onClose(): void; onFile(href: string): void }) {
   const [about, setAbout] = useState<BotProfile | null>(null)
   const [tab, setTab] = useState<'activity' | 'library'>('activity')
   useEffect(() => { void api.botProfile(row.room).then(setAbout, () => setAbout(null)) }, [row.room, messages.length])
@@ -143,7 +143,6 @@ export function BotPanel({ row, messages, mode, screen, onClose, onChat, onFile 
         <h2 data-testid="profile-name">{row.name}</h2>
         <p className="profile-line">{t(row.primary ? 'list.lead' : 'list.teammate')}</p>
         {row.role && <p className="profile-note" data-testid="profile-role">{row.role}</p>}
-        <button type="button" className="list-pill tint" data-testid="profile-chat" onClick={onChat}>{t('list.chat')}</button>
         <section className="known" data-testid="profile-screen"><h3>{t('panel.screen')}</h3>{screen ?? <p className="known-none">{t('panel.noScreen')}</p>}</section>
         {about && <>
           <Part heading="profile.routines" none={!about.routines.length} testId="profile-routines">{about.routines.map((routine, at) => {

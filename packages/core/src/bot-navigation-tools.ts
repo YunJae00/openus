@@ -55,6 +55,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
   const slow = new Set<string>()
   const insisted = new Set<string>()
   const read = new Map<string, string>()
+  let unusable: string | undefined
   if (deps.courier) {
     const courier = measuredCourier(deps.courier, deps.onMetric)
     const batch = deps.batchReads !== false
@@ -145,73 +146,82 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
         async run(args, context) {
           const query = str(args, 'query'), started = Date.now()
           if (!query) return 'search_web needs something to look for'
-          const general = (await deps.searchTemplate?.()) || defaultSearchTemplate(query)
+          const usual = defaultSearchTemplate(query)
+          const general = (await deps.searchTemplate?.()) || (usual === unusable ? otherSearchTemplate(usual) ?? usual : usual)
           const news = args['kind'] === 'news', chosen = ['day', 'week', 'month'].find(one => one === args['period']) as Parameters<typeof newsTemplate>[1]
           const asked = `${query} ${context.task ?? ''}`.replace(HOST_TODAY, ' '), asOf = new Date()
           const begun = periodSpans(asked, asOf).filter(span => span.from.getTime() <= asOf.getTime()).sort((a, b) => a.from.getTime() - b.from.getTime())[0]
           const period = news ? begun ? periodSince(begun.from, asOf) : chosen : undefined
-          const template = news ? newsTemplate(general, period) : general
-          const url = searchUrlFor(template, query)
-          if (!url) return 'ASK: That saved search address no longer works — could you paste a fresh results page address?'
-          let page: Awaited<ReturnType<typeof courier.fetchPage>>
-          const wideUrl = period ? searchUrlFor(newsTemplate(general, 'year'), query) : null
-          const wide = async (): Promise<typeof page | null> => wideUrl && wideUrl !== url ? courier.fetchPage(wideUrl, context.signal, true).catch((err: unknown) => { if (context.signal?.aborted) throw err; return null }) : null
-          const count = askedCount(asked), together = !!period && count !== undefined
-          let more: typeof page | null | undefined
-          const elsewhere = otherSearchTemplate(template), spare = elsewhere ? searchUrlFor(news ? newsTemplate(elsewhere, period) : elsewhere, query) : null
-          let opened: { page: typeof page; url: string } | undefined, failure: unknown
-          for (const address of [url, url, ...spare ? [spare] : []]) {
-            try { opened = { page: await courier.fetchPage(address, context.signal, true), url: address }; break } catch (err) {
-              if (context.signal?.aborted) throw err
-              failure = err
+          const none = (text: string) => ({ text, final: false })
+          const first = await searchOn(general, 2), elsewhere = otherSearchTemplate(general)
+          if (first.final || !elsewhere) return first.text
+          const second = await searchOn(elsewhere, 1)
+          if (!second.final) return first.text
+          unusable = general
+          return second.text
+          async function searchOn(general: string, tries: number): Promise<{ text: string; final: boolean }> {
+            const template = news ? newsTemplate(general, period) : general
+            const url = searchUrlFor(template, query)
+            if (!url) return none('ASK: That saved search address no longer works — could you paste a fresh results page address?')
+            let page: Awaited<ReturnType<typeof courier.fetchPage>>
+            const wideUrl = period ? searchUrlFor(newsTemplate(general, 'year'), query) : null
+            const wide = async (): Promise<typeof page | null> => wideUrl && wideUrl !== url ? courier.fetchPage(wideUrl, context.signal, true).catch((err: unknown) => { if (context.signal?.aborted) throw err; return null }) : null
+            const count = askedCount(asked), together = !!period && count !== undefined
+            let more: typeof page | null | undefined
+            let opened: { page: typeof page; url: string } | undefined, failure: unknown
+            for (const address of Array.from({ length: tries }, () => url)) {
+              try { opened = { page: await courier.fetchPage(address, context.signal, true), url: address }; break } catch (err) {
+                if (context.signal?.aborted) throw err
+                failure = err
+              }
             }
+            if (!opened) return none(`the search for "${query}" did not run: the results page could not be loaded, also on a second try and on another search page (${failure instanceof Error ? failure.message.slice(0, 200) : String(failure)}). Nothing was searched, so this says nothing about what exists — open a site that would hold it with open_page`)
+            page = opened.page
+            const from = opened.url
+            if (together && !page.wall) more = await wide()
+            const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(from, context.signal, true), context)
+            if (!passed) return { text: WALL_UNREAD, final: true }
+            page = passed
+            const at = page.url || from, now = new Date()
+            deps.onMetric?.({ kind: 'tool', operation: 'search', at: hostOf(at), query: query.slice(0, 80) })
+            const cap = news ? together ? NEWS_COUNTED_CAP : NEWS_CAP : RESULTS_CAP
+            const list = (from: typeof page, where: string) => searchResults((from.links ?? []).map(link => ({ ...link, url: namedTarget(link.url) ?? link.url })), from.text, query, where, cap, now)
+            const listed = list(page, at), counted = news && count !== undefined
+            const fresh = period ? listed.filter(one => inPeriod(one.date, period, now)) : counted && !/(?:19|20)\d\d/.test(asked) ? listed.filter(one => inPeriod(one.date, 'year', now)) : listed
+            const every = news ? withoutRepeats(fresh, query) : fresh
+            const recent = counted ? [...every.filter(one => resultDay(one.date, now)), ...every.filter(one => !resultDay(one.date, now))] : every
+            let older: typeof listed = []
+            if (period && (together || recent.length < NEWS_FEW)) {
+              if (!together) more = await wide()
+              const have = new Set(recent.map(one => one.url)), day = (one: typeof listed[number]): number => resultDay(one.date, now)?.getTime() ?? 0
+              const rest = (more && !more.wall ? list(more, more.url || wideUrl!) : listed).filter(one => !have.has(one.url) && inPeriod(one.date, 'year', now)).sort((a, b) => day(b) - day(a))
+              older = withoutRepeats([...every, ...rest], query).slice(every.length).map(one => ({ ...one, date: datedWithYear(one.date, now) }))
+            }
+            const picked = [...recent, ...older].slice(0, cap)
+            if (counted) deps.onMetric?.({ kind: 'tool', operation: 'news-pass', ms: Date.now() - started, counts: { pass: 1, recent: recent.length, older: older.length, kept: picked.length } })
+            const behind = await resolveResultLinks(picked.map(one => ({ text: one.title, url: one.url })), at, courier.followRedirect?.bind(courier), context.signal)
+            const links = picked.map((one, index) => ({ ...one, url: behind[index]?.url ?? one.url }))
+            const found = [page.text, ...links.map((one) => `${one.title} ${one.url}`)].join(' ')
+            if (links.length === 0 && !page.text.trim())
+              return none(`the search for "${query}" returned an empty page: no results and no text. The results did not load, which is not the same as nothing existing — search again once in other words, or open a site that would hold it with open_page`)
+            if (!answersTheQuestion(found, query))
+              return none(`nothing that came back has anything to do with "${query}" — search again in other words, or open a site that would hold it; ask the person only if the request does not say what to work on`)
+            if (links.length === 0 && page.text.trim().length < PAGE_TEXT_MIN)
+              return none(`the search for "${query}" came back empty`)
+            return { final: true, text: [
+              `results for "${query}" at ${page.url || from}:`,
+              ...(links.length > 0
+                ? [
+                    `Results, each as title — its own address — what it says — its date. Answer from them when they hold the fact and cite that result's address. When none of them shows it, open the likeliest one${batch ? ' (read_pages for several)' : ''} and answer from that page; a fact is missing only when a page you read lacks it.`,
+                    ...(period && older.length ? [`${recent.length ? `The first ${recent.length} are from the last ${period}; the ones after them are` : `None is from the last ${period}: these are`} older, most recent first, and say their year. Each row is a different event. When the recent ones hold fewer of what the person asked for than the number they asked for, the next most recent older ones fill that number, each with its own date and year.`] : []),
+                    ...(counted ? [`They asked for ${count}: list the ${count} rows that are what they asked for, each with its own article address and its date; a row that only touches the topic (a statistic, a plan, an opinion piece) is not one. When a title does not say enough, open the article${batch ? ' (read_pages)' : ''}. When fewer than ${count} are here, search once more in other words before you answer.`] : []),
+                    ...links.map(one => `- ${[one.title.slice(0, RESULT_TITLE_CAP), one.url, one.snippet, one.date].filter(Boolean).join(' — ')}`),
+                    '',
+                  ]
+                : []),
+              period && fresh.length < listed.length ? '' : calendarDates(context.reading ? passagesFor(page.text, query, RESULTS_PROSE_CAP).text : page.text.slice(0, RESULTS_PROSE_CAP), now, false, /[가-힣]/.test(query) || undefined),
+            ].join('\n') }
           }
-          if (!opened) return `the search for "${query}" did not run: the results page could not be loaded, also on a second try and on another search page (${failure instanceof Error ? failure.message.slice(0, 200) : String(failure)}). Nothing was searched, so this says nothing about what exists — open a site that would hold it with open_page`
-          page = opened.page
-          const from = opened.url
-          if (together && !page.wall) more = await wide()
-          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(from, context.signal, true), context)
-          if (!passed) return WALL_UNREAD
-          page = passed
-          const at = page.url || from, now = new Date()
-          deps.onMetric?.({ kind: 'tool', operation: 'search', at: hostOf(at), query: query.slice(0, 80) })
-          const cap = news ? together ? NEWS_COUNTED_CAP : NEWS_CAP : RESULTS_CAP
-          const list = (from: typeof page, where: string) => searchResults((from.links ?? []).map(link => ({ ...link, url: namedTarget(link.url) ?? link.url })), from.text, query, where, cap, now)
-          const listed = list(page, at), counted = news && count !== undefined
-          const fresh = period ? listed.filter(one => inPeriod(one.date, period, now)) : counted && !/(?:19|20)\d\d/.test(asked) ? listed.filter(one => inPeriod(one.date, 'year', now)) : listed
-          const every = news ? withoutRepeats(fresh, query) : fresh
-          const recent = counted ? [...every.filter(one => resultDay(one.date, now)), ...every.filter(one => !resultDay(one.date, now))] : every
-          let older: typeof listed = []
-          if (period && (together || recent.length < NEWS_FEW)) {
-            if (!together) more = await wide()
-            const have = new Set(recent.map(one => one.url)), day = (one: typeof listed[number]): number => resultDay(one.date, now)?.getTime() ?? 0
-            const rest = (more && !more.wall ? list(more, more.url || wideUrl!) : listed).filter(one => !have.has(one.url) && inPeriod(one.date, 'year', now)).sort((a, b) => day(b) - day(a))
-            older = withoutRepeats([...every, ...rest], query).slice(every.length).map(one => ({ ...one, date: datedWithYear(one.date, now) }))
-          }
-          const picked = [...recent, ...older].slice(0, cap)
-          if (counted) deps.onMetric?.({ kind: 'tool', operation: 'news-pass', ms: Date.now() - started, counts: { pass: 1, recent: recent.length, older: older.length, kept: picked.length } })
-          const behind = await resolveResultLinks(picked.map(one => ({ text: one.title, url: one.url })), at, courier.followRedirect?.bind(courier), context.signal)
-          const links = picked.map((one, index) => ({ ...one, url: behind[index]?.url ?? one.url }))
-          const found = [page.text, ...links.map((one) => `${one.title} ${one.url}`)].join(' ')
-          if (links.length === 0 && !page.text.trim())
-            return `the search for "${query}" returned an empty page: no results and no text. The results did not load, which is not the same as nothing existing — search again once in other words, or open a site that would hold it with open_page`
-          if (!answersTheQuestion(found, query))
-            return `nothing that came back has anything to do with "${query}" — search again in other words, or open a site that would hold it; ask the person only if the request does not say what to work on`
-          if (links.length === 0 && page.text.trim().length < PAGE_TEXT_MIN)
-            return `the search for "${query}" came back empty`
-          return [
-            `results for "${query}" at ${page.url || from}:`,
-            ...(links.length > 0
-              ? [
-                  `Results, each as title — its own address — what it says — its date. Answer from them when they hold the fact and cite that result's address. When none of them shows it, open the likeliest one${batch ? ' (read_pages for several)' : ''} and answer from that page; a fact is missing only when a page you read lacks it.`,
-                  ...(period && older.length ? [`${recent.length ? `The first ${recent.length} are from the last ${period}; the ones after them are` : `None is from the last ${period}: these are`} older, most recent first, and say their year. Each row is a different event. When the recent ones hold fewer of what the person asked for than the number they asked for, the next most recent older ones fill that number, each with its own date and year.`] : []),
-                  ...(counted ? [`They asked for ${count}: list the ${count} rows that are what they asked for, each with its own article address and its date; a row that only touches the topic (a statistic, a plan, an opinion piece) is not one. When a title does not say enough, open the article${batch ? ' (read_pages)' : ''}. When fewer than ${count} are here, search once more in other words before you answer.`] : []),
-                  ...links.map(one => `- ${[one.title.slice(0, RESULT_TITLE_CAP), one.url, one.snippet, one.date].filter(Boolean).join(' — ')}`),
-                  '',
-                ]
-              : []),
-            period && fresh.length < listed.length ? '' : calendarDates(context.reading ? passagesFor(page.text, query, RESULTS_PROSE_CAP).text : page.text.slice(0, RESULTS_PROSE_CAP), now, false, /[가-힣]/.test(query) || undefined),
-          ].join('\n')
         },
       },
       {

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { createBot, loadBots, readBotTranscript } from '../src/bots.js'
 import { isGroupRoom } from '../src/group-shape.js'
-import { changeRooms, generatedName, newRoom, readRooms, roomNote, roomRefusal, roomTurns, roomView, speakers, spoke, latest, stillToAnswer, type GroupRoom } from '../src/group-rooms.js'
+import { changeRooms, generatedName, newRoom, readRooms, roomNote, roomRefusal, roomTurns, sinceSpoke, roomView, speakers, spoke, latest, stillToAnswer, type GroupRoom } from '../src/group-rooms.js'
 import { MEMBER_BLOCKED } from '../src/team-hire-tools.js'
 import { roomTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
@@ -104,6 +104,15 @@ test('a speaker reads the room before the message, and the replies already given
   expect(note).toContain('group room; its members are you, 나래, so each of you means them: what is asked of each, every one of you does whole, whatever your roles. Work asked of each: you hand each of them their share, with yours, in one call that copies that word. A pick asked of each: give yours alone and end your message with @나래, so each gives theirs. Anything else you answer alone; the person who writes there is no member and does none of the work.')
   expect(note).toContain('나래 said "두부랑 파요."')
   expect(note.split('\n').some(line => /^\S+: /.test(line)), 'no line is laid out as a chat log a bot would copy its own name from').toBe(false)
+  const later = [...turns, { role: 'user' as const, text: '@나래 장바구니 세 줄로 적어 줘', at: '6', turn: 't2' }, { role: 'assistant' as const, text: '두부 두 모, 대파 한 단, 달걀 한 판이에요.', at: '7', by: { id: ids['나래']!, name: '나래' }, turn: 't2' }, { role: 'user' as const, text: '@보미 방금 그 장바구니에서 뺄 거 골라 줘', at: '8', turn: 't3' }]
+  const since = sinceSpoke(roomTurns(later, 't3').history, ids['나래']!)
+  expect(since, 'nothing came after its own last message').toEqual([])
+  const missed = sinceSpoke(roomTurns([...later.slice(0, 5), { role: 'assistant' as const, text: '저는 귤이요.', at: '5.5', by: { id: ids['보미']!, name: '보미' }, turn: 't1' }, ...later.slice(5)], 't3').history, ids['보미']!)
+  expect(missed, 'a session that goes on is told what the person and the others wrote after its own last message').toEqual([{ text: '@나래 장바구니 세 줄로 적어 줘' }, { name: '나래', text: '두부 두 모, 대파 한 단, 달걀 한 판이에요.' }])
+  expect(sinceSpoke(roomTurns(later, 't3').history, ids['보미']!), 'a member that has not spoken yet starts a session, which reads the whole room').toEqual([])
+  const caught = roomNote(view, ids['보미']!, [], true, [], missed).split('\n')
+  expect(caught.slice(1, 4)).toEqual(['Said in the room since your last message there, oldest first:', 'The person said "@나래 장바구니 세 줄로 적어 줘"', '나래 said "두부 두 모, 대파 한 단, 달걀 한 판이에요."'])
+  expect(caught.some(line => /^\S+: /.test(line))).toBe(false)
   expect(note).toContain("answer the person's message itself, as yourself, in a short chat message. Say")
   expect(note).toContain("Write @ and a member's name only when the person asked for that member's answer")
   expect(note).not.toContain('Nobody was named')

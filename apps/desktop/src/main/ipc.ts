@@ -23,6 +23,7 @@ import {
   type BotTurn,
   newTurnId,
   roomTurns,
+  sinceSpoke,
   roomNote,
   stillToAnswer,
   startedLines,
@@ -1447,7 +1448,7 @@ export function registerIpc(ctx: VaultContext): Voice {
     if (view && speaker) broadcast({ type: 'chat:token', channel, text: '' })
     const transcript = await readBotTranscript(paths, view ? view.id : bot.id)
     const inRoom = view ? roomTurns(transcript, turn?.room?.turn) : undefined
-    if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? [], !turn.room?.unaddressed, stillToAnswer(await openItems(paths), view.id, bot.id)))
+    if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? [], !turn.room?.unaddressed, stillToAnswer(await openItems(paths), view.id, bot.id), view.group ? sinceSpoke(inRoom?.history ?? [], bot.id) : []))
     const quoted = request.re ? transcript.find(one => one.id === request.re) : undefined
     if (turn && quoted) turn = withContext(turn, replyNote({ ...quoted, text: withAttached(quoted.text, quoted.attachments) }, bot.id))
     const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(one => !one.progress && !one.error && !one.sent && !one.card && !one.inbox && !(turn?.ask && one.key === turn.ask))).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)

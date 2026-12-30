@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { HAND_BACK_MS, LATE_CEILING_MS, TEAM_ANSWER_MS, type AgentTool } from 'core'
 import { readFileSync } from 'node:fs'
-import { finishClock, partWrote, peerWork, PROGRESS_MS } from '../src/main/part-tools.js'
+import { KEPT_LOOKING, finishClock, partWrote, peerWork, PROGRESS_MS } from '../src/main/part-tools.js'
 import { inCallerSlot, WorkerPool } from '../src/main/worker-pool.js'
 
 const rows = (query: string): string => `results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:\n- 결과 — https://a.example/1 — 요약 — 12월 17일`
@@ -131,6 +131,29 @@ it('a part whose only page read threw has looked: its hand-back with nothing fou
   expect(said.reason).toBeUndefined()
   expect(part.limits.owed()).toBeUndefined()
   part.end()
+})
+
+it('a part whose early partial was returned and which then ends its turn with nothing looked up since goes on once in the same session; one that looked again, or was already sent on, is not told twice', async () => {
+  const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => 'Ferry to the island: 07:40 and 13:10, 4,200 won one way.' }
+  const brief = '섬 가는 배 시간과 요금, 하루 일정 짜기'
+  const made = () => { const part = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', window: TEAM_ANSWER_MS, hop: 1 }, [page], []); part.begin(); return part }
+  const call = (part: ReturnType<typeof made>, name: string, args: Record<string, unknown>) => part.tools.find(tool => tool.name === name)!.run(args, { task: brief })
+  const early = { items: [{ text: '배는 07:40, 13:10에 있고 편도 4,200원이에요.', sources: ['https://ferry.example/times'] }], status: 'partial' }
+  const stopped = made()
+  await call(stopped, 'open_page', { url: 'https://ferry.example/times' })
+  const returned = JSON.parse(await call(stopped, 'hand_back', early)) as { accepted: boolean; keepLooking?: boolean; reason: string }
+  expect(returned).toMatchObject({ accepted: false, keepLooking: true })
+  expect(returned.reason).toContain('what it asks you to make from what you read (a plan, a pick, a summary) is yours to write')
+  expect(stopped.limits.owed()).toBe(KEPT_LOOKING)
+  expect(stopped.limits.owed(), 'sent on once, then the part ends with what was kept').toBeUndefined()
+  expect(stopped.back()).toMatchObject({ status: 'partial', items: [{ text: early.items[0]!.text }] })
+  stopped.end()
+  const looked = made()
+  await call(looked, 'open_page', { url: 'https://ferry.example/times' })
+  await call(looked, 'hand_back', early)
+  await call(looked, 'open_page', { url: 'https://ferry.example/fares' })
+  expect(looked.limits.owed(), 'it looked again after the return, so nothing more is owed').toBeUndefined()
+  looked.end()
 })
 
 it('a part that keeps finding new pages is not told to hand back at the first moment: it goes on while each new page comes inside the progress window, is told once the window passes with nothing new, and a part that only reads the same page again is told at the first moment', async () => {

@@ -65,7 +65,7 @@ function Mine() {
     : <section className="shared" data-testid="my-shared"><h3>{t('shared.mine')}</h3><p className="shared-note">{t('shared.none')}</p></section>
 }
 
-export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose(): void; onChat(): void }) {
+export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose(): void; onChat?(): void }) {
   return <Sheet label={t('list.profile')} testId="profile-sheet" onClose={onClose}>
     <div className="profile">
       <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
@@ -75,7 +75,7 @@ export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose()
         <p className="profile-note" data-testid="profile-tells">{t(row.tells === false ? 'list.tellsNothing' : 'list.mayTell')}</p>
         <CanAsk row={row} />
       </>}
-      <button className="list-pill tint" data-testid="profile-chat" onClick={onChat}>{t('list.chat')}</button>
+      {onChat && <button className="list-pill tint" data-testid="profile-chat" onClick={onChat}>{t('list.chat')}</button>}
     </div>
   </Sheet>
 }

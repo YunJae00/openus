@@ -37,7 +37,7 @@ it('searches a default results page until the person\'s own search is learned, a
 
 it('a search goes to the results page its own words fit: a query in Latin letters is not sent to the Korean page because the brief of its part is Korean, a query with Hangul is, and the search page learned from the person still wins', async () => {
   const asked: string[] = [], went: unknown[] = []
-  const run = (query: string, task: string, searchTemplate?: () => Promise<string | null>) => navigationTools({ courier: { fetchPage: async (url: string) => { asked.push(url); return { url, title: '', text: '', links: [] } } }, guided: false, onMetric: (metric: { operation?: string }) => { if (metric.operation === 'search') went.push(metric) }, ...(searchTemplate ? { searchTemplate } : {}) } as unknown as BotToolDeps)
+  const run = (query: string, task: string, searchTemplate?: () => Promise<string | null>) => navigationTools({ courier: { fetchPage: async (url: string) => { asked.push(url); return { url, title: '', text: 'Porto pastel de nata bakeries opening hours 포르투 에그타르트 가게 영업 시간 '.repeat(12), links: [] } } }, guided: false, onMetric: (metric: { operation?: string }) => { if (metric.operation === 'search') went.push(metric) }, ...(searchTemplate ? { searchTemplate } : {}) } as unknown as BotToolDeps)
     .find(tool => tool.name === 'search_web')!.run({ query }, { task, steps: [], read: '' } as never)
   await run('Porto pastel de nata bakeries opening hours', '포르투 에그타르트 가게 영업 시간\n포르투 맛집 조사')
   await run('포르투 에그타르트 가게 영업 시간', 'Find Porto bakery opening hours')

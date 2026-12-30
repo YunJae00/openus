@@ -75,6 +75,7 @@ export const ko1 = {
   'bots.typingNow': '입력 중',
   'bots.atWork': '작업 중',
   'bots.andOthers': '{name} 외 {n}명',
+  'bots.partsDone': '{all}개 중 {done}개 끝남',
   'bubble.unfold': '전체 보기',
   'bots.stepFindProcedure': '배운 작업이 있는지 확인하는 중',
   'bots.stepSearchMemory': '전에 나눈 얘기 살펴보는 중',

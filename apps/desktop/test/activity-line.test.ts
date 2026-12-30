@@ -292,3 +292,10 @@ describe('the live activity line', () => {
     expect(lines(html)).toEqual([])
   })
 })
+
+it('draws how many parts of a job have ended after the label, in its own box that is never the one cut short, and nothing there for a line without a count', () => {
+  const counted = renderToStaticMarkup(createElement(ActivityLine, { now: { names: '마루, 누리', label: '작업 중', progress: '4개 중 2개 끝남' } }))
+  expect(counted).toContain('<span class="activity-progress" data-testid="activity-progress">· 4개 중 2개 끝남</span>')
+  expect(counted.indexOf('activity-label')).toBeLessThan(counted.indexOf('activity-progress'))
+  expect(renderToStaticMarkup(createElement(ActivityLine, { now: { names: '마루', label: '작업 중' } }))).not.toContain('activity-progress')
+})
