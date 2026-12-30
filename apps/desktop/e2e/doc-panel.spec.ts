@@ -76,6 +76,35 @@ test('a document a bot made opens beside the chat, the chat stays usable, and a 
   await expect(cards.nth(1)).toBeFocused()
 })
 
+test('a CSV a bot made opens beside the chat as a table that stays inside the panel', async () => {
+  const world = await peerWorld('e2e-doc-panel-sheet', ['살림'], {})
+  const keeper = world.bots['살림']!
+  const rows = ['품목,수량,단가,메모', '두부,2,"1,800",국산 콩', '대파,1,"2,500","한 단, 흙 묻은 것"', '계란,30,"7,900",', ...Array.from({ length: 24 }, (_, at) => `쌀 ${at + 1}호,${at + 3},"${(at + 11) * 1000}",`)]
+  const sheet = await saveArtifact(join(world.paths.cache, 'artifacts'), '장보기-가격.csv', Buffer.from(rows.join('\n')))
+  await appendBotTurn(world.paths, keeper.id, { role: 'user', text: '장보기 가격표 만들어 줘', at: new Date(Date.now() - 120_000).toISOString() })
+  await appendBotTurn(world.paths, keeper.id, { role: 'assistant', text: '가격표 만들었어요.', at: new Date(Date.now() - 110_000).toISOString(), files: [{ name: '장보기-가격.csv', href: artifactHref(sheet.artifact) }] })
+  app = await world.launch({})
+  await expect((await listWindow(app)).getByTestId('list-window')).toBeVisible()
+  const page = await roomWindow(app, keeper.id)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await windowSize(app, page, 1280, 820)
+
+  const panel = page.getByTestId('work-panel'), table = panel.getByTestId('work-sheet')
+  await page.getByTestId('bots-thread').getByTestId('answer-file').filter({ hasText: '장보기-가격.csv' }).click()
+  await expect(table).toBeVisible()
+  await expect(panel.locator('pre')).toHaveCount(0)
+  expect(await table.locator('th').allInnerTexts()).toEqual(['품목', '수량', '단가', '메모'])
+  expect(await table.locator('tbody tr').nth(1).locator('td').allInnerTexts()).toEqual(['대파', '1', '2,500', '한 단, 흙 묻은 것'])
+  await expect(table.locator('tbody tr')).toHaveCount(27)
+  expect(await table.locator('tbody tr').first().locator('td').nth(2).evaluate(node => getComputedStyle(node).textAlign)).toBe('right')
+  const box = { panel: (await panel.boundingBox())!, table: (await table.boundingBox())! }
+  expect(box.table.x).toBeGreaterThanOrEqual(box.panel.x)
+  expect(box.table.x + box.table.width).toBeLessThanOrEqual(box.panel.x + box.panel.width + 1)
+  await expect(page.locator(NO_ERROR)).toHaveCount(0)
+  await mkdir(SHOTS, { recursive: true })
+  await writeFile(join(SHOTS, 'B12-3-sheet-beside-chat.png'), await windowPng(app, page))
+})
+
 test('a document that is still being read shows placeholder rows in the panel, then its text, and a file that cannot be read shows only the reason', async () => {
   const world = await peerWorld('e2e-doc-panel-loading', ['살림'], {})
   const keeper = world.bots['살림']!

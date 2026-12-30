@@ -512,6 +512,7 @@ export const ko4 = {
   'artifact.loadingNewer': '새 버전 여는 중',
   'artifact.unavailable': '이 파일을 열 수 없어요. 봇에게 확인해 달라고 해 보세요.',
   'artifact.noPreview': '이 파일은 여기서 볼 수 없어요. 폴더에서 열어 주세요.',
+  'artifact.moreRows': '{count}줄이 더 있어요. 폴더에서 열면 모두 볼 수 있어요.',
   'pill.atWork': '{app}에서 일하는 중',
   'pill.using': '컴퓨터에서 일하는 중',
   'pill.mouseYours': '마우스는 그대로 쓰셔도 돼요 · Esc로 멈춤',

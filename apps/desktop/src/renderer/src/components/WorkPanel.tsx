@@ -13,6 +13,7 @@ import { PreviewCard, previewIcon } from './PreviewCard.js'
 import type { PreviewFrame } from './usePreviewFrames.js'
 import { useNewer, type DocTab } from '../lib/docTabs.js'
 import { renderMarkdown } from '../lib/markdown.js'
+import { sheetRows } from '../lib/sheetRows.js'
 import type { ArtifactViewDto } from '../../../shared/types.js'
 import { t } from '../i18n.js'
 import { Avatar, avatarFace } from './Avatar.js'
@@ -132,13 +133,31 @@ function DocView({ id }: { id: string }) {
   return <DocPage shown={shown} read={read} />
 }
 
+const SHEET_ROWS = 500
+const NUMBER = /^[+-]?\d[\d,]*(?:\.\d+)?%?$/
+function Sheet({ rows }: { rows: string[][] }) {
+  const [head, ...body] = rows, wide = Array.from({ length: Math.max(...rows.map(row => row.length)) }, (_, at) => at)
+  return <>
+    <div className="answer-table" data-testid="work-sheet" tabIndex={0}><table>
+      <thead><tr>{wide.map(at => <th key={at} data-cell="short">{head![at] ?? ''}</th>)}</tr></thead>
+      <tbody>{body.slice(0, SHEET_ROWS).map((row, line) => <tr key={line}>{wide.map(at => <td key={at} data-cell="short" data-num={NUMBER.test(row[at] ?? '') ? '' : undefined}>{row[at] ?? ''}</td>)}</tr>)}</tbody>
+    </table></div>
+    {body.length > SHEET_ROWS && <p className="setting-hint" data-testid="work-sheet-more">{t('artifact.moreRows', { count: body.length - SHEET_ROWS })}</p>}
+  </>
+}
+function DocBody({ view }: { view: { name: string; text: string } }) {
+  if (/\.md$/i.test(view.name)) return <div className="bubble-msg-body">{renderMarkdown(view.text)}</div>
+  const rows = /\.[ct]sv$/i.test(view.name) ? sheetRows(view.text, /\.tsv$/i.test(view.name)) : []
+  return rows.length ? <Sheet rows={rows} /> : <pre>{view.text}</pre>
+}
+
 export function DocPage({ shown, read }: { shown: string; read: DocRead | undefined }) {
   const view = read?.view, loading = read?.id !== shown
   return <div className="work-doc" data-testid="work-doc" data-file={shown} aria-busy={loading}>
     {loading && !view && <LoadingRows label={t('artifact.loading')} />}
     {!loading && !view && <p className="computer-error" role="alert">{t('artifact.unavailable')}</p>}
     {view && view.text === null && <p className="setting-hint">{t('artifact.noPreview')}</p>}
-    {view?.text && (/\.md$/i.test(view.name) ? <div className="bubble-msg-body">{renderMarkdown(view.text)}</div> : <pre>{view.text}</pre>)}
+    {view?.text && <DocBody view={{ name: view.name, text: view.text }} />}
     {loading && view && <p className="setting-hint work-doc-newer" role="status"><LoaderCircle size={14} className="spin" aria-hidden />{t('artifact.loadingNewer')}</p>}
   </div>
 }
