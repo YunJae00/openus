@@ -380,12 +380,13 @@ export async function warmCodexCatalog(engines: readonly Engine[], cwd: string):
 export function forgetCodexCatalog(): void { catalogs.clear(); offers.clear() }
 
 export function offeredModel(wanted: string, offered: readonly string[]): string { return offered.includes(wanted) || !offered.length ? wanted : offered[0]! }
+const MODEL_LIST_BYTES = 4 * 1024 * 1024
 const offers = new Map<string, { models: Promise<string[]>; at: number }>()
 function offeredModels(binary: string, env: Record<string, string>): Promise<string[]> {
   const key = JSON.stringify([binary, env['CODEX_HOME'] ?? env['HOME'] ?? env['USERPROFILE'] ?? ''])
   const held = offers.get(key)
   if (held && Date.now() - held.at < CATALOG_MS) return held.models
-  const models = runText(binary, ['debug', 'models'], 10_000, env, { signal: new AbortController().signal }).then(result => listedModels(result.out), () => [])
+  const models = runText(binary, ['debug', 'models'], 10_000, env, { signal: new AbortController().signal }, MODEL_LIST_BYTES).then(result => listedModels(result.out), () => [])
   offers.set(key, { models: held?.models ?? models, at: Date.now() })
   void models.then(() => offers.set(key, { models, at: Date.now() }))
   return held?.models ?? models

@@ -117,7 +117,7 @@ export async function commandsFor(world: World, channel: string, message: string
 export async function makePart(world: World, message: string, job: MakeJob, tools: AgentTool[], native?: NativeTools): Promise<AgentLoopResult> {
   const own: World = { ...world, history: [] }
   delete own.team
-  const ran = await answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onStep: job.onStep, onUsage: job.onUsage, onObservation: job.onObservation, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ build: { what: job.what }, outputs: priorOutputLines(job.resumed?.made ?? []) }) })
+  const ran = await answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onProgress: job.onProgress, onStep: job.onStep, onUsage: job.onUsage, onObservation: job.onObservation, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ build: { what: job.what }, outputs: priorOutputLines(job.resumed?.made ?? []) }) })
   if (!ran.result) throw ran.failure
   return ran.result
 }

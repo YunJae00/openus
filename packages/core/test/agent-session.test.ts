@@ -624,3 +624,10 @@ it('a tool that says what the model is told keeps its own result on the record a
   expect(unwrapped(got)).toBe('{"path":"shelf/glaze-log.md"}')
   expect(result.steps[0]).toMatchObject({ observation: '{"path":"/Volumes/kiln/glaze-log.md"}', told: '{"path":"shelf/glaze-log.md"}' })
 })
+
+it('hands the runtime the caller\'s progress signal, so thinking and a call being written count as signs of life', async () => {
+  let beats = 0
+  const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { job.onProgress?.(); job.onProgress?.(); return { answer: '창고 열쇠는 관리실에 있어요.' } } } as unknown as Engine
+  await runToolSession({ engine, workdir: WORKDIR, tools: [] }, '창고 열쇠 어디 있어?', { onProgress: () => { beats++ } })
+  expect(beats).toBe(2)
+})

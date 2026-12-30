@@ -92,7 +92,7 @@ beforeEach(() => {
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const page = 'https://tide.example/harbor'
 
-async function desk(tag: string, engine: Engine, chained = false) {
+async function desk(tag: string, engine: Engine, chained = false, quiet?: Run) {
   const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(root, { recursive: true })
   const paths = { cache: join(await mkdtemp(join(root, `engram-dispatch-${tag}-`)), '.engram') } as unknown as VaultPaths
@@ -100,7 +100,7 @@ async function desk(tag: string, engine: Engine, chained = false) {
   const created = await createTask(paths, '거문도 등대 개방 시간 알아봐줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   let runs = 0
-  const run: Run = async (deps, prompt, options = {}) => {
+  const run: Run = quiet ?? (async (deps, prompt, options = {}) => {
     if (/하람|이든/.test(options.persona?.who ?? '')) { await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: '첫 배는 아침 일곱 시예요.', sources: [page] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
     runs++
     const job: ToolSessionJob = { workdir: 'C:/harbor' as EngineCwd, system: 'You look up opening hours.', prompt, tools: [], maxCalls: 3, ...(options.signal ? { signal: options.signal } : {}), onStart: () => { world.log.push('signal'); options.onStart?.() }, onToken: text => options.onToken?.(text), onUsage: tokens => options.onUsage?.(tokens) }
@@ -108,7 +108,7 @@ async function desk(tag: string, engine: Engine, chained = false) {
     if (result.error) throw new Error(result.error)
     await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: result.answer, sources: [page] }], status: 'done' }, { task: '' })
     return { answer: '', steps: [], fellBack: false }
-  }
+  })
   const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: ANSWER_MS })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined)] as AgentTool[] }
   const reported: string[] = []
@@ -208,4 +208,18 @@ describe('where the dispatch signal may be sent and what may arm the start watch
     expect(runner.slice(runner.indexOf('async function waitPeer('))).not.toMatch(/stallWatch|\.dispatched\(\)/)
     expect(files.filter(one => /stallWatch\(/.test(one.text)).map(one => one.file).sort()).toEqual(['apps/desktop/src/main/stall-watch.ts', 'apps/desktop/src/main/team-runner.ts'])
   })
+})
+
+it('a part whose model thinks or writes a long call with no word shown, for longer than the silence window, is not ended as stalled', async () => {
+  const silence = Math.ceil(PART_WATCH_MS.silence * ANSWER_MS / TEAM_ANSWER_MS), beat = Math.floor(silence / 3)
+  const w = await desk('thinking', {} as Engine, false, async (deps, _prompt, options = {}) => {
+    options.onStart?.()
+    options.onToken?.('등대 문 여는 시간을 볼게요.')
+    for (let waited = 0; waited < silence * 1.5; waited += beat) { await new Promise(done => setTimeout(done, beat)); options.onProgress?.() }
+    await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: '아침 아홉 시에 열어요.', sources: [page] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
+  })
+  expect(w.spent).toBeGreaterThan(silence)
+  expect(w.one).toMatchObject({ state: 'done' })
+  expect(w.one).not.toHaveProperty('ended')
 })

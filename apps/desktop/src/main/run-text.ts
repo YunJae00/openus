@@ -10,7 +10,7 @@ export interface RunText {
   err: string
 }
 
-export function runText(binary: string, args: string[], timeoutMs: number, env?: Record<string, string>, login?: CloudLoginOptions): Promise<RunText> {
+export function runText(binary: string, args: string[], timeoutMs: number, env?: Record<string, string>, login?: CloudLoginOptions, keep = 65536): Promise<RunText> {
   login?.signal?.throwIfAborted()
   return new Promise((resolve) => {
     let out = ''
@@ -39,8 +39,8 @@ export function runText(binary: string, args: string[], timeoutMs: number, env?:
     login?.signal?.addEventListener('abort', cancel, { once: true })
     const receive = (stream: 'out' | 'err') => (chunk: Buffer): void => {
       const next = (stream === 'out' ? out : err) + chunk.toString()
-      if (stream === 'out') out = next.slice(-65536)
-      else err = next.slice(-65536)
+      if (stream === 'out') out = next.slice(-keep)
+      else err = next.slice(-keep)
       if (login?.onUrl) for (const url of chunk.toString().match(/https:\/\/[\w./?=&%+~:#@!-]+/g) ?? []) login.onUrl(url)
     }
     child.stdout?.on('data', receive('out'))

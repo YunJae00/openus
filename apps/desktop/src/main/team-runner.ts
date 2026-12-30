@@ -34,7 +34,7 @@ export const tellLine = (line: string): string => `The person added this for the
 export interface PeerReach { reads(job: string, part: string): boolean; brief(job: string, part: TeamMember, line: string): Promise<void>; note(job: string, part: string, line: string): boolean; drop(job: string, parts: readonly string[]): Promise<void> }
 
 interface Live { control: AbortController; channel: string; me?: TeamMember; rebriefed?: boolean }
-export interface MakeJob { what: string; lane: string; signal: AbortSignal; tokenBudget: number; onStart(): void; onToken(): void; onStep(line: string): void; onUsage(tokens: number): void; waitingForPerson(): boolean; takeSteer(): string[]; steered(signal: AbortSignal): Promise<void>; onObservation(tool: string, observation: string): Promise<void>; resumed?: Resumed }
+export interface MakeJob { what: string; lane: string; signal: AbortSignal; tokenBudget: number; onStart(): void; onToken(): void; onProgress(): void; onStep(line: string): void; onUsage(tokens: number): void; waitingForPerson(): boolean; takeSteer(): string[]; steered(signal: AbortSignal): Promise<void>; onObservation(tool: string, observation: string): Promise<void>; resumed?: Resumed }
 export interface Resumed { prompt: string; since: number; made: readonly FileCard[] }
 export interface Made { answer: string; files?: FileCard[]; asked?: boolean }
 export interface TurnKit {
@@ -204,6 +204,7 @@ export function teamRunner(deps: {
             onObservation: (tool, observation) => noteSaved(taskId, id, outputCards([{ tool, args: {}, observation }], '')),
             onStart: sent,
             onToken: () => { inTools = 0; heard() },
+            onProgress: heard,
             onStep: line => { acted = true; inTools = 1; heard(); stepped(line); deps.step(leadChannel, line) },
             onUsage: tokens => { inTools = 0; heard(); used += tokens; inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
           }), control.signal)
@@ -244,6 +245,7 @@ export function teamRunner(deps: {
               waitingForPerson: () => waitsForPerson(key), ...steering,
               onStep: line => { heard(); stepped(line) },
               onToken: () => { heard(); begun() },
+              onProgress: heard,
               ...(me.lookup ? { lookup: true, finishNow: finish.now } : {}),
             }).catch((error: unknown): AgentLoopResult => { if (over && !control.signal.aborted) return { answer: '', steps: [], fellBack: false }; throw error }), control.signal)
             if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)

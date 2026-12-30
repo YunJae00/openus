@@ -594,6 +594,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     maxCalls: options.maxCalls ?? (browser ? CALL_CEILING : planned ? 120 : SESSION_MAX_CALLS),
     onToken: (text: string) => { if (!text || closed !== undefined) return; callText += text; spoke = true; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
     onSteerable: (next) => { cutCall = next; if (next) ready(); options.onSteerable?.(next) },
+    ...(options.onProgress ? { onProgress: options.onProgress } : {}),
     onInput: written => { if (!written) writing++; const say = saidFirst(saying, written); if (say === undefined || closed !== undefined) return; saying = ''; if (held) held.push(() => options.onSay?.(say)); else options.onSay?.(say) },
     onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { spoke = false; saying = args[0] ?? ''; if (closed !== undefined || !options.onReset) return; if (held) { held.push(() => options.onReset!(...args)); return } return options.onReset(...args) },
     signal: AbortSignal.any([signal, runEnd.signal]),
