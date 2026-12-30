@@ -56,7 +56,7 @@ test('the search shortcut focuses the field and the typed words go there', async
 })
 
 test('a profile closed in the same moment the search shortcut is pressed leaves the focus in the search field', async () => {
-  await page.getByTestId(`list-row-${garden.id}`).locator('button').click({ button: 'right' })
+  await page.getByTestId('list-section-mine').locator('.list-row').first().locator('button').click({ button: 'right' })
   await expect(page.getByTestId('profile-sheet')).toBeVisible()
   await page.getByTestId('profile-sheet').evaluate(node => {
     node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))

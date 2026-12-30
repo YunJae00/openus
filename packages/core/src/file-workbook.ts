@@ -1,8 +1,8 @@
 import type { AgentTool } from './agent-loop.js'
 import { saveArtifact } from './file-work.js'
+import { workbookValues, type FormulaCell as Cell } from './workbook-formula.js'
 
-type Cell = string | number | boolean | null | { formula: string }
-const FUNCTIONS = new Set(['SUM', 'MIN', 'MAX', 'AVERAGE', 'COUNT', 'COUNTA', 'IF', 'AND', 'OR', 'NOT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'ABS'])
+const FUNCTIONS = new Set(['SUM', 'SUMIF', 'COUNTIF', 'MIN', 'MAX', 'AVERAGE', 'COUNT', 'COUNTA', 'IF', 'AND', 'OR', 'NOT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'ABS'])
 export function validateWorkbookFormula(value: string, sheets: string[] = []): string {
   const formula = value.toUpperCase()
   const local = formula.replace(/'(?:[^']|'')+'!|[A-Z_][A-Z0-9_.]*!/g, reference => {
@@ -10,6 +10,7 @@ export function validateWorkbookFormula(value: string, sheets: string[] = []): s
     if (!sheets.some(sheet => sheet.toUpperCase() === name)) throw new Error('Formula references an unknown or external sheet.')
     return ''
   })
+  if (formula.includes('"')) throw new Error('Text inside a formula is not supported: put the text in a cell and refer to that cell, as in SUMIF(B2:B31,A33,D2:D31).')
   if (!formula || formula.length > 1000 || !/^[A-Z0-9$():,+*/. <>=^%-]+$/.test(local) || formula.startsWith('=')) throw new Error('Use a local formula without a leading = or external references.')
   for (const match of local.matchAll(/([A-Z][A-Z0-9_.]*)\s*\(/g)) if (!FUNCTIONS.has(match[1]!)) throw new Error(`Unsupported formula function: ${match[1]}. Use the live app instead.`)
   return formula
@@ -79,7 +80,7 @@ export function workbookTool(directory: string, assertActive?: () => void): Agen
   ] } } }
   return {
     name: 'file_create_workbook', effect: 'act', acts: true,
-    description: 'Make a new .xlsx without an app: one sheet or up to 10, rows with simple formulas, and charts. At most 10,000 cells; formulas are not evaluated. Returns its link and the first rows read back.',
+    description: 'Make a new .xlsx without an app: one sheet or up to 10, rows with simple formulas, and charts. At most 10,000 cells; formula values are stored. Returns its link and the first rows read back.',
     argsSchema: { type: 'object', additionalProperties: false, properties: {
       name: { type: 'string', maxLength: 120, pattern: '\\.xlsx$', description: 'Plain output filename ending in .xlsx. No directory.' }, sheet: sheetSchema, rows: rowsSchema,
       sheets: { type: 'array', minItems: 1, maxItems: 10, items: { type: 'object', additionalProperties: false, properties: { sheet: sheetSchema, rows: rowsSchema }, required: ['sheet', 'rows'] } },
@@ -117,14 +118,19 @@ export function workbookTool(directory: string, assertActive?: () => void): Agen
       })
       const XLSX = await import('xlsx')
       const workbook = XLSX.utils.book_new()
-      for (const { sheet, rows } of sheets) {
-        const table = XLSX.utils.aoa_to_sheet(rows.map(row => row.map(value => value && typeof value === 'object' ? { t: 'n', f: value.formula } : value)))
+      const valueOf = workbookValues(sheets)
+      for (const [index, { sheet, rows }] of sheets.entries()) {
+        const table = XLSX.utils.aoa_to_sheet(rows.map((row, r) => row.map((value, c) => {
+          if (!value || typeof value !== 'object') return value
+          const v = valueOf(index, r, c)
+          return v === undefined || v === null ? { t: 'n', f: value.formula } : { t: typeof v === 'number' ? 'n' : typeof v === 'boolean' ? 'b' : 's', f: value.formula, v }
+        })))
         XLSX.utils.book_append_sheet(workbook, table, sheet)
       }
       const plain = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer
       const bytes = charts.length ? await withCharts(plain, charts) : plain
       const decodedWorkbook = XLSX.read(bytes, { type: 'buffer', sheetStubs: true })
-      const inspected = sheets.map(({ sheet, rows }) => {
+      const inspected = sheets.map(({ sheet, rows }, index) => {
         const decoded = decodedWorkbook.Sheets[sheet]!
         let formulaCount = 0
         const readback = rows.map((row, r) => row.map((value, c) => {
@@ -132,7 +138,9 @@ export function workbookTool(directory: string, assertActive?: () => void): Agen
           if (value && typeof value === 'object') {
             if (actual?.f !== value.formula) throw new Error('Formula serialization did not match. Nothing was saved.')
             formulaCount++
-            return { formula: actual.f, calculatedValue: 'not verified' }
+            const computed = valueOf(index, r, c) ?? undefined
+            if (computed !== undefined && actual.v !== computed) throw new Error('Formula value serialization did not match. Nothing was saved.')
+            return { formula: actual.f, calculatedValue: computed ?? 'not calculated' }
           }
           if ((actual?.v ?? null) !== value) throw new Error('Cell serialization did not match. Nothing was saved.')
           return value
@@ -142,7 +150,7 @@ export function workbookTool(directory: string, assertActive?: () => void): Agen
       assertActive?.()
       const artifact = await saveArtifact(directory, args['name'], bytes, context.signal)
       return JSON.stringify({ ...artifact, ...(args.sheets === undefined ? inspected[0] : {}), sheets: inspected, ...(charts.length ? { charts: charts.length } : {}),
-        verification: `File bytes and serialized cell values/formulas verified. Formula calculation, formatting and application rendering NOT verified.${charts.length ? ' Charts are stored over their ranges; how they are drawn is not verified.' : ''}` })
+        verification: `File bytes and serialized cell values/formulas verified; each formula's stored value was computed from the cells. Formatting and application rendering NOT verified.${charts.length ? ' Charts are stored over their ranges; how they are drawn is not verified.' : ''}` })
     },
   }
 }

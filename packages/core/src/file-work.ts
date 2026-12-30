@@ -6,6 +6,7 @@ import { FOUND_MAX } from './file-search.js'
 import type { AgentTool, AgentToolContext } from './agent-loop.js'
 import { documentTools, DOCUMENT_BYTES, DOCUMENT_EXTENSIONS } from './document-tools.js'
 import { calculationTool } from './work-calculation.js'
+import { fileTableSums } from './table-sums.js'
 import { extractDocumentText } from './capture/doc-extract.js'
 import { readPackage, validatePackage } from './document-package.js'
 
@@ -280,11 +281,13 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
       const mimeType = IMAGES.get(ext)!
       return { text: JSON.stringify({ path, sha256, bytes: data.length, mimeType, note: 'A picture: a brain that can see receives it with this reading; the text alone has no pixels.' }), image: { data: data.toString('base64'), mimeType } }
     }
-    if (TEXT.has(ext) || SCRIPTS.has(ext)) return { text: JSON.stringify({ path, ...inspect(data, path, offset as number) }) }
+    const sums = offset === 0 ? await fileTableSums(ext, ext === '.csv' || ext === '.tsv' ? textOf(data, path) : data) : []
+    const table = sums.length ? { sums } : {}
+    if (TEXT.has(ext) || SCRIPTS.has(ext)) return { text: JSON.stringify({ path, ...inspect(data, path, offset as number), ...table }) }
     const extracted = await extractDocumentText(path, { unbounded: true, bytes: data, signal: context.signal })
     context.signal?.throwIfAborted()
     if (extracted === null) throw new Error('No readable text could be extracted from this document.')
-    return { text: JSON.stringify({ path, ...inspectText(extracted, sha256, data.length, path, offset as number), extracted: 'text only; layout, pictures and formulas are not included; spreadsheet values may be cached, not recalculated' }) }
+    return { text: JSON.stringify({ path, ...inspectText(extracted, sha256, data.length, path, offset as number), extracted: 'text only; layout, pictures and formulas are not included; spreadsheet values may be cached, not recalculated', ...table }) }
   }
   return [
     calculationTool(options.assertActive),

@@ -1,5 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import type { BotProfile, ProfileRoutine } from 'core'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { FileText, Globe, Image as ImageIcon, Search, X } from 'lucide-react'
+import type { BotProfile, ListRow, ProfileRoutine } from 'core'
+import { Avatar, avatarFace } from '../components/Avatar.js'
+import { ChatAttachment } from '../components/ChatAttachment.js'
+import { useEscape } from '../lib/useEscape.js'
+import { linkedFiles } from '../markdown.js'
 import { api } from '../api.js'
 import { t, uiLocale, type StringKey } from '../i18n.js'
 import { rowTime } from './time.js'
@@ -30,18 +35,124 @@ function Part({ heading, none, testId, children }: { heading: StringKey; none: b
   </section>
 }
 
-export function BotAbout({ id, onFile }: { id: string; onFile(href: string): void }) {
+type Filed = Parameters<typeof linkedFiles>[0][number] & { at?: string; attachments?: string[] }
+export type LibraryKind = 'file' | 'image' | 'page'
+export interface LibraryItem { kind: LibraryKind; name: string; at: string; open: string; from: 'made' | 'sent' | 'web' }
+const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i
+const PAGE = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g
+
+export function libraryItems(messages: readonly Filed[]): LibraryItem[] {
+  const found = new Map<string, LibraryItem>()
+  let at = ''
+  const put = (item: LibraryItem) => { found.delete(item.open); found.set(item.open, item) }
+  for (const message of messages) {
+    at = message.at ?? at
+    for (const id of message.attachments ?? []) put({ kind: IMAGE.test(id) ? 'image' : 'file', name: id.slice(37), at, open: id, from: 'sent' })
+    for (const id of linkedFiles([message]).split('\n').filter(Boolean)) put({ kind: IMAGE.test(id) ? 'image' : 'file', name: id.replace(/^[0-9a-f-]{36}-/i, ''), at, open: id, from: 'made' })
+    if (message.role === 'assistant') for (const link of message.text.matchAll(PAGE)) put({ kind: 'page', name: link[1]!, at, open: link[2]!, from: 'web' })
+  }
+  return [...found.values()].reverse()
+}
+
+export function libraryGroups(items: readonly LibraryItem[], query: string, kind: LibraryKind | 'all'): { date: string; items: LibraryItem[] }[] {
+  const words = query.trim().toLocaleLowerCase(), groups: { date: string; items: LibraryItem[] }[] = []
+  for (const item of items) {
+    if ((kind !== 'all' && item.kind !== kind) || !item.name.toLocaleLowerCase().includes(words)) continue
+    const date = item.at ? new Date(item.at).toLocaleDateString(uiLocale(), { year: 'numeric', month: 'long', day: 'numeric' }) : ''
+    const group = groups.find(one => one.date === date)
+    if (group) group.items.push(item)
+    else groups.push({ date, items: [item] })
+  }
+  return groups
+}
+
+const KINDS: readonly (LibraryKind | 'all')[] = ['all', 'file', 'image', 'page']
+const KIND_ICON = { file: FileText, image: ImageIcon, page: Globe }
+
+function Library({ about, messages, onFile }: { about: BotProfile | null; messages: readonly Filed[]; onFile(href: string): void }) {
+  const [query, setQuery] = useState('')
+  const [kind, setKind] = useState<LibraryKind | 'all'>('all')
+  const [shown, setShown] = useState<string | null>(null)
+  const items = libraryItems(messages)
+  const groups = libraryGroups(items, query, kind)
+  const earlier = (about?.files ?? []).filter(file => !items.some(item => item.open === file.href) && (kind === 'all' || kind === (IMAGE.test(file.name) ? 'image' : 'file')) && file.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  return <div className="library" data-testid="library">
+    <label className="list-search"><Search size={15} aria-hidden /><input type="search" data-testid="library-search" placeholder={t('panel.search')} aria-label={t('panel.search')} value={query} onChange={event => setQuery(event.target.value)} /></label>
+    <div className="library-kinds" role="group" aria-label={t('panel.kind')}>{KINDS.map(one => <button key={one} type="button" className="library-kind" data-testid={`library-kind-${one}`} aria-pressed={kind === one} onClick={() => setKind(one)}>{t(`panel.${one}`)}</button>)}</div>
+    {groups.map(group => <section key={group.date} className="known" data-testid="library-group">
+      <h3>{group.date}</h3>
+      <ul>{group.items.map(item => {
+        const Icon = KIND_ICON[item.kind]
+        return <li key={item.open} data-kind={item.kind}>
+          {item.from === 'web'
+            ? <a className="profile-file" href={item.open} target="_blank" rel="noopener noreferrer"><Icon size={14} aria-hidden />{item.name}</a>
+            : <button type="button" className="profile-file" aria-expanded={item.from === 'sent' ? shown === item.open : undefined} onClick={() => item.from === 'made' ? onFile(item.open) : setShown(shown === item.open ? null : item.open)}><Icon size={14} aria-hidden />{item.name}</button>}
+          {shown === item.open && <ChatAttachment id={item.open} />}
+        </li>
+      })}</ul>
+    </section>)}
+    {earlier.length > 0 && <section className="known" data-testid="profile-files">
+      <h3>{t('profile.files')}</h3>
+      <ul>{earlier.map(file => <li key={file.href}><button type="button" className="profile-file" onClick={() => onFile(file.href)}><FileText size={14} aria-hidden />{file.name}</button></li>)}</ul>
+    </section>}
+    {!groups.length && !earlier.length && <p className="known-none" data-testid="library-none">{t(items.length || about?.files.length ? 'list.noMatches' : 'profile.none')}</p>}
+  </div>
+}
+
+const ASKED = 'engram:open-bot-panel'
+const panels = new Set<string>(), heard = new Set<() => void>()
+const tell = () => { for (const one of heard) one() }
+export const botPanel = {
+  shown: (room: string): boolean => panels.has(room),
+  open(room: string): void { localStorage.setItem(ASKED, room); window.dispatchEvent(new Event(ASKED)) },
+  take(room: string): void {
+    if (localStorage.getItem(ASKED) !== room) return
+    localStorage.removeItem(ASKED)
+    panels.add(room)
+    tell()
+  },
+  close(room: string): void { panels.delete(room); tell() },
+  subscribe(listener: () => void): () => void { heard.add(listener); return () => { heard.delete(listener) } },
+}
+
+export function useBotPanel(room: string): boolean {
+  useEffect(() => {
+    const look = () => botPanel.take(room)
+    look()
+    window.addEventListener('storage', look)
+    window.addEventListener(ASKED, look)
+    return () => { window.removeEventListener('storage', look); window.removeEventListener(ASKED, look) }
+  }, [room])
+  const shown = () => botPanel.shown(room)
+  return useSyncExternalStore(botPanel.subscribe, shown, shown)
+}
+
+export function BotPanel({ row, messages, mode, screen, onClose, onChat, onFile }: { row: ListRow; messages: readonly Filed[]; mode: 'docked' | 'sheet'; screen?: ReactNode; onClose(): void; onChat(): void; onFile(href: string): void }) {
   const [about, setAbout] = useState<BotProfile | null>(null)
-  useEffect(() => { void api.botProfile(id).then(setAbout, () => setAbout(null)) }, [id])
-  if (!about) return null
-  return <>
-    <Part heading="profile.facts" none={!about.facts.length} testId="profile-facts">{about.facts.map(fact => <li key={fact}>{fact}</li>)}</Part>
-    <Part heading="profile.routines" none={!about.routines.length} testId="profile-routines">{about.routines.map((routine, at) => {
-      const state = routineState(routine)
-      return <li key={at} data-paused={routine.paused || undefined}><span>{routine.what}</span><span className="shared-note">{[routineWhen(routine), ...state ? [state] : []].join(' · ')}</span></li>
-    })}</Part>
-    <Part heading="profile.files" none={!about.files.length} testId="profile-files">{about.files.map(file => <li key={file.href}>
-      <button type="button" className="profile-file" onClick={() => onFile(file.href)}>{file.name}</button>
-    </li>)}</Part>
-  </>
+  const [tab, setTab] = useState<'activity' | 'library'>('activity')
+  useEffect(() => { void api.botProfile(row.room).then(setAbout, () => setAbout(null)) }, [row.room, messages.length])
+  useEscape(onClose)
+  return <aside className="work-panel bot-panel" data-testid="profile-sheet" data-mode={mode} aria-label={t('list.profile')}>
+    <header className="work-panel-head">
+      <div className="work-tabs" role="tablist">{(['activity', 'library'] as const).map(one => <button key={one} type="button" role="tab" className="work-tab" data-testid={`panel-tab-${one}`} aria-selected={tab === one} onClick={() => setTab(one)}>{t(`panel.${one}`)}</button>)}</div>
+      <button type="button" className="work-panel-act" data-testid="panel-close" aria-label={t('list.close')} title={t('list.close')} onClick={onClose}><X size={15} aria-hidden /></button>
+    </header>
+    <div className="bot-panel-body" role="tabpanel">
+      {tab === 'activity' ? <div className="profile">
+        <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
+        <h2 data-testid="profile-name">{row.name}</h2>
+        <p className="profile-line">{t(row.primary ? 'list.lead' : 'list.teammate')}</p>
+        {row.role && <p className="profile-note" data-testid="profile-role">{row.role}</p>}
+        <button type="button" className="list-pill tint" data-testid="profile-chat" onClick={onChat}>{t('list.chat')}</button>
+        <section className="known" data-testid="profile-screen"><h3>{t('panel.screen')}</h3>{screen ?? <p className="known-none">{t('panel.noScreen')}</p>}</section>
+        {about && <>
+          <Part heading="profile.routines" none={!about.routines.length} testId="profile-routines">{about.routines.map((routine, at) => {
+            const state = routineState(routine)
+            return <li key={at} data-paused={routine.paused || undefined}><span>{routine.what}</span><span className="shared-note">{[routineWhen(routine), ...state ? [state] : []].join(' · ')}</span></li>
+          })}</Part>
+          <Part heading="profile.facts" none={!about.facts.length} testId="profile-facts">{about.facts.map(fact => <li key={fact}>{fact}</li>)}</Part>
+        </>}
+      </div> : <Library about={about} messages={messages} onFile={onFile} />}
+    </div>
+  </aside>
 }

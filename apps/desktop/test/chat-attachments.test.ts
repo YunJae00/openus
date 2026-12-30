@@ -148,6 +148,19 @@ it.each([
   expect(read.evidencePaths).toEqual([])
 })
 
+it('an attached table comes with its sums by code, so a total asked of it is copied and not added up', async () => {
+  const paths = vaultPaths(root)
+  const rows = ['wing,ward,beds']
+  for (const wing of ['east', 'west']) for (const ward of ['a', 'b', 'c']) for (let at = 0; at < 3; at++) rows.push(`${wing},${ward},${17 + at * 9 + (wing === 'west' ? 4 : 0)}`)
+  const file = await saveChatAttachment(paths, 'wards.csv', Buffer.from(rows.join('\n') + '\n'))
+  const plain = await saveChatAttachment(paths, 'names.csv', Buffer.from('name,town\nkim,busan\nlee,daegu\n'))
+  const read = await readChatAttachments(paths, [file.id, plain.id])
+  expect(read.context).toContain('[Table sums: [{"rows":18,"total":{"rows":18,"beds":504}')
+  expect(read.context).toContain('{"wing":"west","rows":9,"beds":270}')
+  expect(read.context).toContain('{"wing":"west","ward":"b","rows":3,"beds":90}')
+  expect(read.context.match(/\[Table sums:/g)).toHaveLength(1)
+})
+
 it('rejects NUL-containing text as evidence without changing its bytes or blocking other attachments', async () => {
   const paths = vaultPaths(root)
   const original = 'id,note\n1,\0"x"'

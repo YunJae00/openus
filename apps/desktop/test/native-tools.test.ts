@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { vaultPaths } from 'core'
 
@@ -141,7 +141,7 @@ describe('native tool policy', () => {
     expect(await edit(member(), join(workspace, 'fixtures', 'meeting-notes.md'))).toBe('deny')
     expect((await nativeDecision(member('fixtures/meeting-notes.md 지워줘'), 'Bash', { command: `rm ${join(workspace, 'fixtures', 'meeting-notes.md')}` })).behavior).toBe('deny')
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-    expect(ipc).toContain('attachedPaths: attachments.paths, named, ask: team.askFor(channel,')
+    expect(ipc).toContain('attachedPaths: attachments.paths, named, said: request.message, ask: team.askFor(channel,')
     expect(await edit(asked('meeting-notes.md 고쳐줘'), join(outside, 'meeting-notes.md'))).toBe('deny')
     expect(await edit(asked('meeting-notes.md 고쳐줘'), join(workspace, 'fixtures', '..', '..', 'elsewhere', 'meeting-notes.md'))).toBe('deny')
     expect((await nativeDecision(asked('fixtures/meeting-notes.md 지워줘'), 'Bash', { command: `rm ${join(workspace, 'fixtures', 'meeting-notes.md')}` })).behavior).toBe('deny')
@@ -436,6 +436,42 @@ describe('outputs left in the task folder', () => {
 })
 
 describe('where a bot works', () => {
+  it('asks once for a folder the person named outside its reach, then reads, changes and sandboxes commands there, and widens nothing else', async () => {
+    const paths = vaultPaths(join(root, 'grant'))
+    await mkdir(join(root, 'outside', 'ledger-app', 'src'), { recursive: true })
+    await mkdir(paths.privateDir, { recursive: true })
+    const project = await realpath(join(root, 'outside', 'ledger-app')), asked: string[] = [], verdicts: ('approve' | 'cancel')[] = ['cancel', 'approve']
+    const ask = async ({ words }: { words: string }) => { asked.push(words); return verdicts.shift()! }
+    const options = { paths, channel: 'bot-1', home: HOME, commands: 'sandboxed-ask' as const, mode: 'auto' as const, onStep: vi.fn(), audit: vi.fn(), ask }
+    const signal = new AbortController().signal
+    const declined = await botNativeTools({ ...options, said: `${project}에서 빌드가 되는지 봐줘` })
+    expect(asked).toEqual([`Let this bot work in this folder? It can read and change the files in it and run commands there.\n${project}`])
+    expect(declined.writeRoots).toBeUndefined()
+    expect((await declined.decide('Read', { file_path: join(project, 'src', 'main.ts') }, signal)).behavior).toBe('deny')
+    const opened = await botNativeTools({ ...options, said: `"${project}/" 폴더 다시 부탁해요` })
+    expect(asked).toHaveLength(2)
+    expect(opened.writeRoots).toEqual([project])
+    expect(opened.readRoots).toContain(project)
+    expect((opened.sandbox as { filesystem: { allowWrite?: string[]; denyWrite: string[]; denyRead: string[] } }).filesystem).toMatchObject({ allowWrite: [project], denyRead: [paths.privateDir] })
+    expect((await opened.decide('Read', { file_path: join(project, 'src', 'main.ts') }, signal)).behavior).toBe('allow')
+    expect((await opened.decide('Write', { file_path: join(project, 'src', 'main.ts'), content: 'x' }, signal)).behavior).toBe('allow')
+    expect((await opened.decide('Write', { file_path: join(root, 'outside', 'neighbour.txt'), content: 'x' }, signal)).behavior).toBe('deny')
+    expect((await opened.decide('Read', { file_path: join(paths.privateDir, 'folder-grants.json') }, signal)).behavior).toBe('deny')
+    const later = await botNativeTools({ ...options, said: '아까 하던 거 이어서' })
+    expect(later.writeRoots).toEqual([project])
+    await mkdir(join(root, 'outside', 'second'))
+    await mkdir(join(root, 'outside', '.keys', 'deploy'), { recursive: true })
+    await mkdir(join(root, 'outside', 'AppData', 'Roaming'), { recursive: true })
+    const second = await realpath(join(root, 'outside', 'second'))
+    const quiet = await botNativeTools({ ...options, named: second, said: `${paths.privateDir} 하고 ${await realpath(root)} 하고 ${join(root, 'outside', 'missing')} 하고 ${join(project, 'src')} 하고 ${join(root, 'outside', '.keys', 'deploy')} 하고 ${join(root, 'outside', 'AppData', 'Roaming')} 봐줘` })
+    expect(asked).toHaveLength(2)
+    expect(quiet.writeRoots).toEqual([project])
+    expect((await botNativeTools({ ...options, ask: undefined, said: second })).writeRoots).toEqual([project])
+    await rm(project, { recursive: true })
+    expect((await botNativeTools({ ...options, said: '이어서' })).writeRoots).toBeUndefined()
+    const rules = sessionRules(sessionFlags([{ name: 'file_read' }], { native: { cwd, readRoots: [], writeRoots: [second], commands: 'sandboxed', mode: 'auto', decide: async () => ({ behavior: 'allow' }) } }))
+    expect(rules).toContain(`to read, change and run commands in: ${second}.`)
+  })
   it('preserves concurrent assignments and refuses folders outside its workspace', async () => {
     const paths = vaultPaths(join(root, 'assignments'))
     await Promise.all(['a', 'b'].map(id => rememberWorkFolder(paths, `bot-${id}`, join(paths.cache, 'work', `spare-${id}`))))

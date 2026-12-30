@@ -84,7 +84,7 @@ export function useWorkPanel(lane: string, all: PreviewFrame[], docs: readonly D
     update(); document.addEventListener('visibilitychange', update)
     return () => { document.removeEventListener('visibilitychange', update); setAppPreviewVisible(lane, false, presence) }
   }, [lane, live, presence])
-  return { lane, frames, front, shown, paged, compact, width, resize: setWidth, select: setSelected, open: () => choose('open'), close: () => choose('closed') }
+  return { lane, frames, front, shown, paged, width, resize: setWidth, select: setSelected, open: () => choose('open'), close: () => choose('closed') }
 }
 type Panel = ReturnType<typeof useWorkPanel>
 
@@ -94,12 +94,12 @@ export function WorkChip({ panel, lang }: { panel: Panel; lang: ThreadLang }) {
   return <button type="button" className="work-chip" data-testid="work-chip" onClick={panel.open}><Icon size={14} aria-hidden /><span>{threadWords(lang).workPreview.show}</span></button>
 }
 
-export function WorkPanel({ panel, busy, lang, seats, onSeat }: { panel: Panel; busy: boolean; lang: ThreadLang; seats: readonly Seat[]; onSeat(lane: string): void }) {
+export function WorkPanel({ panel, busy, lang, seats, onSeat, narrow }: { panel: Panel; busy: boolean; lang: ThreadLang; seats: readonly Seat[]; onSeat(lane: string): void; narrow: boolean }) {
   const { front, frames, lane } = panel
   const [, box] = useLeaving<HTMLElement>('--motion-slow')
   if (!front || !panel.shown) return null
   const words = threadWords(lang).workPreview
-  return <aside ref={box} className="work-panel" data-testid="work-panel" data-mode={panel.compact ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
+  return <aside ref={box} className="work-panel" data-testid="work-panel" data-mode={narrow ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
     <PaneGrip side="right" width={panel.width} span={PANEL} onWidth={panel.resize} />
     <SeatTabs seats={seats} lane={lane} lang={lang} onSeat={onSeat} />
     <header className="work-panel-head">

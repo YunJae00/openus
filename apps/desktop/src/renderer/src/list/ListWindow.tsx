@@ -9,6 +9,7 @@ import { ScreenMark } from '../components/ScreenMark.js'
 import { useScreenLanes } from '../lib/screenLanes.js'
 import { rowTime } from './time.js'
 import { AddFriendSheet, GroupSheet, MySheet, ProfileSheet } from './Sheets.js'
+import { botPanel } from './BotAbout.js'
 import { rowLabel, rowPreview, rowWaiting } from './rowLine.js'
 import { botState, isStep, onScreen } from '../../../shared/bot-state.js'
 import { listKey } from '../lib/listKey.js'
@@ -180,7 +181,7 @@ export function ListBody({ rows: latest, personName, selected, notices, onPick, 
   useGlide(panel, scope, shownRows)
   const sections = drawnOrder(people.map(one => one.section), shownRows.flatMap(one => one.item.section ?? []), sectionKey)
   const mine = rows?.people[0]?.rows ?? []
-  const actions: RowActions = { query, selected, avatars: new Map(mine.map(one => [one.room, one])), onPick, onDetach, onProfile: row => setSheet(row), onSettled: settle }
+  const actions: RowActions = { query, selected, avatars: new Map(mine.map(one => [one.room, one])), onPick, onDetach, onProfile: row => { if (row.kind !== 'bot') return setSheet(row); botPanel.open(row.room); onPick(row.room) }, onSettled: settle }
   const friends = rows?.people.filter(one => one.owner !== undefined).length ?? 0
   const friendless = rows !== null && friends === 0 && sections.every(one => one.owner === undefined)
   const shown = sheet && typeof sheet === 'object' ? rows?.people.flatMap(one => one.rows).find(one => one.room === sheet.room) ?? sheet : null

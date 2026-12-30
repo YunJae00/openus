@@ -35,7 +35,7 @@ async function screenshot(shown: Page, file: string) {
   await writeFile(join(tmp, file), await windowPng(app, shown))
 }
 const row = () => page.getByTestId(`list-row-${botId}`).locator('button')
-const sheet = () => page.getByTestId('profile-sheet')
+const sheet = () => room.getByTestId('profile-sheet')
 const menu = () => page.getByTestId('list-plus-menu')
 const composer = () => room.getByTestId('bots-input')
 async function expectNoSidebar(shown: Page) {
@@ -60,10 +60,15 @@ test('the old sidebar shortcut opens nothing in the room, Esc leaves the compose
   await screenshot(room, 'overlay-esc-after.png')
 })
 
-test('a profile sheet opened by pointer closes on a scrim click', async () => {
+test('a bot panel opened by pointer from the list shows in the bot\'s own room window, with no scrim, and closes on its close button', async () => {
   await row().click({ button: 'right' })
   await expect(sheet()).toBeVisible()
-  await page.locator('.sheet-scrim').click({ position: { x: 4, y: 4 } })
+  await expect(page.getByTestId('profile-sheet')).toHaveCount(0)
+  await expect(page.locator('.sheet-scrim')).toHaveCount(0)
+  await expect(room.locator('.sheet-scrim')).toHaveCount(0)
+  await composer().fill('still usable')
+  await composer().fill('')
+  await room.getByTestId('panel-close').click()
   await expect(sheet()).toHaveCount(0)
 })
 
@@ -97,7 +102,7 @@ test('right-clicking a row opens its profile, not a menu, and Esc closes it', as
   await row().click({ button: 'right' })
   await expect(page.locator('.sidebar-menu, [role="menu"]')).toHaveCount(0)
   await expect(sheet()).toBeVisible()
-  await page.keyboard.press('Escape')
+  await room.keyboard.press('Escape')
   await expect(sheet()).toHaveCount(0)
   await expect(row()).toBeVisible()
 })
@@ -121,7 +126,7 @@ test('IME composition Esc is ignored by an open sheet', async () => {
     node.dispatchEvent(legacy)
   })
   await expect(sheet()).toBeVisible()
-  await page.keyboard.press('Escape')
+  await room.keyboard.press('Escape')
   await expect(sheet()).toHaveCount(0)
 })
 
@@ -181,7 +186,7 @@ test('a wide room and a resize keep one chat with no sidebar', async () => {
 test('Chat on the profile of a bot that has its own window goes to that one window, closes the sheet and the room composer takes typing', async () => {
   await expect(room.locator('.mission-tile')).toHaveCount(0)
   await row().click({ button: 'right' })
-  await page.getByTestId('profile-chat').click()
+  await room.getByTestId('profile-chat').click()
   await expect(sheet()).toHaveCount(0)
   expect(app.windows().filter(win => win.url().endsWith(`#room/${encodeURIComponent(botId)}`))).toHaveLength(1)
   await expect(row()).not.toHaveAttribute('aria-current', 'true')

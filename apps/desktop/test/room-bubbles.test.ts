@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
@@ -5,7 +7,7 @@ import { expect, it, vi } from 'vitest'
 vi.stubGlobal('localStorage', { getItem: () => null })
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomsList: async () => ({ people: [], chats: [] }), botsList: async () => [], botTranscript: async () => [], tasksList: async () => [], chatActive: async () => [] } }))
 vi.mock('../src/renderer/src/components/usePreviewFrames.js', () => ({ usePreviewFrames: () => [], usePageShown: () => null }))
-vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrowser: () => ({ compact: false }) }))
+vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrowser: () => ({ compact: false, narrow: false }) }))
 vi.mock('../src/renderer/src/components/ThreadAsks.js', () => ({ ThreadAsks: () => null }))
 vi.mock('../src/renderer/src/state-slices.js', () => ({ useBotState: () => ({ pressAsks: [], routineSubmit: null }) }))
 vi.mock('../src/renderer/src/components/PermissionCard.js', () => ({ PermissionCard: () => null }))
@@ -23,6 +25,7 @@ const at = (h: number, m: number, s = 0) => new Date(2026, 11, 8, h, m, s).toISO
 const self = { id: 'bot-lead', name: '지우' }
 type Messages = Parameters<typeof BotMessages>[0]['messages']
 const render = (messages: Messages, busy = false) => renderToStaticMarkup(createElement(BotMessages, { messages, self, busy }))
+const SRC = join(import.meta.dirname, '../src/renderer/src')
 const count = (html: string, needle: string) => html.split(needle).length - 1
 
 it('an incoming run shows the sender\'s avatar and name once, each run shows its time once at its end, and each bubble keeps its exact time as a tooltip', () => {
@@ -41,7 +44,9 @@ it('an incoming run shows the sender\'s avatar and name once, each run shows its
   expect([...html.matchAll(/data-testid="bubble-stamp"[^>]*>([^<]+)<\/time>/g)].map(match => match[1])).toEqual(['오전 9:00', '오전 9:02', '오전 9:02'])
   const turns = html.split(/<div class="bubble-turn /).slice(1)
   expect(turns.map(turn => turn.includes('bubble-stamp'))).toEqual([true, false, false, true, true])
-  expect([...html.matchAll(/class="bubble-msg [^"]*"[^>]*title="([^"]+)" aria-description="\1"/g)]).toHaveLength(5)
+  expect([...html.matchAll(/class="bubble-msg [^"]*"[^>]*aria-description="([^"]+)"/g)]).toHaveLength(5)
+  expect(html).not.toMatch(/class="bubble-msg [^"]*"[^>]*title=/)
+  expect(turns.map(turn => [...turn.matchAll(/class="bubble-hover-time"[^>]*>([^<]+)<\/time>/g)].map(match => match[1]))).toEqual([[], ['오전 9:00'], ['오전 9:00'], [], []])
   for (const text of ['지금 확인할게요.', '부산은 맑아요.', '내일은 비가 와요.']) expect(html).toContain(text)
 })
 
@@ -225,5 +230,20 @@ it('a reply shows the message it answers as one quote line above its bubble, nam
   expect([...html.matchAll(/data-testid="bubble-quote"><span class="bubble-quote-name">([^<]+)<\/span><span class="bubble-quote-text">([^<]+)<\/span>/g)].map(match => [match[1], match[2]])).toEqual([['서연', '북한산 둘레길이 좋아요. 지도'], ['나', '토요일 등산 코스 골라줘']])
   expect([...html.matchAll(/data-msg="([^"]+)"/g)].map(match => match[1])).toEqual(['u1', 'a1', 'u2', 'u3', 'u4'])
   expect(count(html, 'data-testid="bubble-reply"')).toBe(5)
+  expect([...html.matchAll(/data-testid="bubble-hover"><button [^>]*data-testid="bubble-reply"/g)]).toHaveLength(5)
   expect(count(render(messages), 'data-testid="bubble-reply"')).toBe(0)
+})
+
+it('what shows beside a hovered bubble is one row: the reply button and the time are laid out in it and nothing is placed on its own', () => {
+  const css = readFileSync(join(SRC, 'room.css'), 'utf8')
+  const body = (selector: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(rule => rule[1]!.trim() === selector).map(rule => rule[2]!).join(' ')
+  expect(body('.bubble-hover')).toMatch(/position: fixed; position-anchor: var\(--copy-anchor\); display: flex;/)
+  for (const selector of ['.bubble-reply', '.bubble-hover-time']) expect(body(selector), selector).not.toMatch(/position|anchor\(/)
+  expect(body('.bubble-reply')).toContain('flex: none;')
+  expect(body('.bubble-hover-time')).toContain('min-width: 0; overflow: hidden;')
+  expect(css).not.toMatch(/> \.bubble-reply/)
+  const copy = readFileSync(join(SRC, 'answer.css'), 'utf8').match(/\.answer-actions \{([^}]*)\}/)![1]!
+  expect(copy).toContain('bottom: calc(anchor(bottom) + 2px); left: calc(anchor(right) + 4px);')
+  expect(body('.bubble-msg.assistant > .bubble-hover')).toContain('bottom: calc(anchor(bottom) + 2px);')
+  expect(body('.bubble-msg.assistant:has(.answer-actions) > .bubble-hover')).toContain('left: calc(anchor(right) + var(--space-1) + 28px + var(--space-1));')
 })

@@ -12,9 +12,9 @@ vi.mock('../src/renderer/src/lib/webPane.js', () => ({ webPane: {} }))
 vi.mock('../src/renderer/src/lib/appPreviewStream.js', () => ({ setAppPreviewVisible: () => undefined }))
 vi.mock('../src/renderer/src/lib/agentMirrorLive.js', () => ({ agentMirror: {} }))
 const frame = (id: string, at: number, source: 'web' | 'app' = 'app'): PreviewFrame => ({ id, at, source, title: id, phase: 'ready' })
-function Room({ frames, busy = true, compact = false, paged = false, lane = 'unit-panel', seats = [] }: { frames: PreviewFrame[]; busy?: boolean; compact?: boolean; paged?: boolean; lane?: string; seats?: Seat[] }) {
+function Room({ frames, busy = true, compact = false, paged = false, lane = 'unit-panel', seats = [], narrow = false }: { frames: PreviewFrame[]; busy?: boolean; compact?: boolean; paged?: boolean; lane?: string; seats?: Seat[]; narrow?: boolean }) {
   const panel = useWorkPanel(lane, frames, [], busy, compact, paged)
-  return createElement('div', null, createElement(WorkChip, { panel, lang: 'ko' }), createElement(WorkPanel, { panel, busy, lang: 'ko', seats, onSeat: () => undefined }))
+  return createElement('div', null, createElement(WorkChip, { panel, lang: 'ko' }), createElement(WorkPanel, { panel, busy, lang: 'ko', seats, onSeat: () => undefined, narrow }))
 }
 const room = (props: Parameters<typeof Room>[0]) => renderToStaticMarkup(createElement(Room, props))
 
@@ -86,7 +86,8 @@ it('docks beside the chat when there is room and is a chip when there is not, ne
   expect(narrow).not.toContain('work-panel')
   const css = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')
   const rule = (selector: string) => css.split('\n').find(line => line.startsWith(`${selector} {`)) ?? ''
-  expect(rule(".work-panel[data-mode='docked']")).toBe(".work-panel[data-mode='docked'] { flex: none; width: var(--panel-width); }")
+  expect(rule(".work-panel[data-mode='docked']")).toBe(".work-panel[data-mode='docked'] { flex: none; width: min(var(--panel-width), 100% - var(--chat-least)); }")
+  expect(room({ frames: [frame('a', 1)], narrow: true, lane: 'unit-thin' })).toContain('data-testid="work-panel" data-mode="sheet"')
   expect(rule(".work-panel[data-mode='sheet']")).toContain('position: absolute; inset: 0 0 0 auto;')
   expect(rule('.work-chip')).toContain('position: absolute; top: 8px; right: calc(12px + var(--title-end));')
   expect(css).not.toMatch(/data-dragging|cursor: grab|--live-clear-right/)

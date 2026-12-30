@@ -88,7 +88,7 @@ class CodexSession {
   quiet: Promise<void> = Promise.resolve()
   lastUsed = Date.now()
 
-  constructor(private spec: CodexNativeSpec, private readonly cwd: string, public signature: string, public onEnd: () => void, private readonly hands: boolean) {
+  constructor(private spec: CodexNativeSpec, private readonly cwd: string, public signature: string, public onEnd: () => void, private readonly hands: boolean, private readonly opened: string[] = []) {
     this.rpc = spec.rpc({ cwd, env: spec.env, config: spec.config }, (method, params) => this.notify(method, params), (method, params) => this.request(method, params), (error) => this.end(error))
   }
 
@@ -183,7 +183,7 @@ class CodexSession {
     turn.job.onStart?.()
     const started = await this.rpc.send('turn/start', {
       threadId: this.threadId, input: [{ type: 'text', text: words, text_elements: [] }], approvalPolicy: turn.ready || !this.hands ? 'never' : 'untrusted',
-      sandboxPolicy: this.hands ? { type: 'workspaceWrite', writableRoots: [this.cwd], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } : { type: 'readOnly' },
+      sandboxPolicy: this.hands ? { type: 'workspaceWrite', writableRoots: [this.cwd, ...this.opened], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } : { type: 'readOnly' },
       ...(turn.job.effort ? { effort: turn.job.effort } : {}),
     })
     turn.turnId = text(object(started['turn'])['id'])
@@ -390,7 +390,7 @@ export const codexSpareCount = (): number => [...spares.values()].filter(one => 
 export async function warmCodexSession(spec: CodexNativeSpec, native: NativeTools): Promise<boolean> {
   sessions.sweep()
   if (spares.has(native.cwd) || spares.size >= 4 || liveRoom() <= 0) return false
-  const session = new CodexSession(spec, native.cwd, signatureOf(native, spec), () => { if (spares.get(native.cwd)?.session === session) spares.delete(native.cwd) }, true)
+  const session = new CodexSession(spec, native.cwd, signatureOf(native, spec), () => { if (spares.get(native.cwd)?.session === session) spares.delete(native.cwd) }, true, native.writeRoots)
   let failure: unknown
   const opening = session.open(false).then(() => true, (error: unknown) => { failure = error; session.close(); return false })
   spares.set(native.cwd, { session, cwd: native.cwd, opening })
@@ -450,7 +450,7 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
     flog('engine-codex', `${pooled ?? 'one turn'} takes the spare tool session`)
   } else spare?.close()
   if (!session) {
-    const created: CodexSession = new CodexSession(spec, cwd, signature, () => forget(created)(), !!native)
+    const created: CodexSession = new CodexSession(spec, cwd, signature, () => forget(created)(), !!native, native?.writeRoots)
     session = created
     sessions.keep(pooled, created)
     flog('engine-codex', `opening a session for ${pooled ?? 'one turn'}`)

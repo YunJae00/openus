@@ -111,7 +111,7 @@ const engineCommands = (engine: Engine): boolean => engine.id === 'claude' || en
 export async function commandsFor(world: World, channel: string, message: string): Promise<NativeTools | undefined> {
   const machine = world.machine
   if (!machine || !engineCommands(world.engine)) return undefined
-  return botNativeTools({ paths: world.paths, channel, home: machine.home, commands: commandSandbox(world.engine.id), mode: 'auto', named: message, ask: machine.ask, onStep: line => machine.onCommand(line), audit: () => {} })
+  return botNativeTools({ paths: world.paths, channel, home: machine.home, commands: commandSandbox(world.engine.id), mode: 'auto', named: message, said: message, ask: machine.ask, onStep: line => machine.onCommand(line), audit: () => {} })
 }
 
 export async function makePart(world: World, message: string, job: MakeJob, tools: AgentTool[], native?: NativeTools): Promise<AgentLoopResult> {

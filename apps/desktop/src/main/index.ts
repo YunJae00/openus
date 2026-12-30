@@ -51,7 +51,7 @@ import { closeOfficeHost, primeOffice } from './office-host.js'
 import { stopDesktopControl } from './desktop-control.js'
 import { registerDevIpc } from './dev-ipc.js'
 import { setSurface } from './arrivals.js'
-import { BADGE_SIZE, setBadgeHost, taskbarBadge } from './unread-badge.js'
+import { badgeSize, setBadgeHost, taskbarBadge } from './unread-badge.js'
 import { pillBounds } from './quick-bot.js'
 import { onDesktopEscape } from './desktop-host.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
@@ -100,7 +100,10 @@ setSurface(room => {
 if (process.env['ENGRAM_HIDDEN'] !== '1') setBadgeHost({
   setCount: total => {
     if (process.platform !== 'win32') { app.setBadgeCount(total); return }
-    void uiLang().then(lang => taskbarBadge(liveWindow(mainWin.get()), total, pixels => nativeImage.createFromBitmap(pixels, { width: BADGE_SIZE, height: BADGE_SIZE }), count => tIn(lang, 'badge.unread', { count })))
+    void uiLang().then(lang => {
+      const win = liveWindow(mainWin.get()), size = badgeSize(win ? screen.getDisplayMatching(win.getBounds()).scaleFactor : 1)
+      taskbarBadge(win, total, size, pixels => nativeImage.createFromBitmap(pixels, { width: size, height: size }), count => tIn(lang, 'badge.unread', { count }))
+    })
   },
   flash: () => { const win = mainWin.get(); if (process.platform === 'win32' && win) { win.once('focus', () => liveWindow(win)?.flashFrame(false)); win.flashFrame(true) } },
   focused: () => !!mainWin.get()?.isFocused(),

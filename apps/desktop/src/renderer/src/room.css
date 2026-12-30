@@ -17,7 +17,7 @@ button.room-chip:hover { background: var(--fill-control); }
 .work-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-chip:hover { background: var(--fill-selected); color: var(--text); }
 
-.bots-main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; overflow-x: clip; }
+.bots-main { --chat-least: 380px; position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; overflow-x: clip; }
 .bots-chat { --gutter: max(var(--space-5), calc((100% - var(--chat-column)) / 2)); position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: clip; }
 .bots-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--gutter) var(--space-6); overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scroll-padding-bottom: var(--space-6); font: var(--t-chat); letter-spacing: -0.01em; mask-image: linear-gradient(to bottom, var(--shade) calc(100% - var(--space-6)), transparent calc(100% - 18px)); }
 .bots-thread > *, .turn-after > * { flex-shrink: 0; }
@@ -26,15 +26,19 @@ button.room-chip:hover { background: var(--fill-control); }
 
 .bubble-turn { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 80px; }
 .bubble-turn.arrived { content-visibility: visible; }
-.bubble-reply { position: fixed; position-anchor: var(--copy-anchor); display: grid; place-items: center; width: var(--hit); height: var(--hit); padding: 0; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text-2); opacity: 0; transition: opacity var(--motion) var(--ease); }
+.bubble-hover { position: fixed; position-anchor: var(--copy-anchor); display: flex; align-items: center; gap: var(--space-1); height: var(--hit); color: var(--text-3); font: var(--t-caption); font-variant-numeric: tabular-nums; opacity: 0; pointer-events: none; transition: opacity var(--motion) var(--ease); }
+.bubble-hover-time { min-width: 0; overflow: hidden; white-space: nowrap; }
+.bubble-reply { flex: none; display: grid; place-items: center; width: var(--hit); height: var(--hit); padding: 0; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text-2); pointer-events: auto; }
 .bubble-msg.user { anchor-name: var(--copy-anchor); }
 .message-menu { position: fixed; z-index: 30; width: 132px; padding: var(--space-1); border-radius: var(--radius-menu); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); transform-origin: top left; }
 .message-menu[data-motion='enter'] { animation: pop-in var(--motion) var(--ease); }
 .message-menu button { display: block; width: 100%; height: var(--control); padding: 0 var(--space-3); border-radius: 8px; text-align: left; font: var(--t-body); color: var(--text); }
 .message-menu button:hover, .message-menu button:focus-visible { background: var(--fill-control); outline: none; }
-.bubble-msg.user > .bubble-reply { top: calc(anchor(center) - var(--hit) / 2); right: calc(anchor(left) + var(--space-1)); }
-.bubble-msg.assistant > .bubble-reply { top: calc(anchor(top) + 2px); left: calc(anchor(right) + var(--space-1)); }
-.bubble-turn:hover .bubble-reply, .bubble-reply:focus-visible { opacity: 1; }
+.bubble-msg.user > .bubble-hover { flex-direction: row-reverse; top: calc(anchor(center) - var(--hit) / 2); right: calc(anchor(left) + var(--space-1)); left: 0; }
+.bubble-msg.assistant > .bubble-hover { bottom: calc(anchor(bottom) + 2px); left: calc(anchor(right) + var(--space-1)); right: 0; }
+.bubble-msg.assistant:has(.answer-actions) > .bubble-hover { left: calc(anchor(right) + var(--space-1) + 28px + var(--space-1)); }
+@container conversation (max-width: 560px) { .bubble-msg.assistant:has(.answer-actions) > .bubble-hover { left: calc(anchor(right) + var(--space-1)); } }
+.bubble-turn:hover .bubble-hover, .bubble-hover:focus-within { opacity: 1; }
 .bubble-quote { display: flex; flex-direction: column; align-items: flex-start; max-width: min(72%, var(--bubble-max)); padding: 2px var(--space-2); border-left: 2px solid var(--line); color: var(--text-2); font: var(--t-caption); text-align: left; }
 .bubble-quote-name { font-weight: 600; }
 .bubble-quote-text, .reply-compose-text { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); }
@@ -191,7 +195,7 @@ button.room-chip:hover { background: var(--fill-control); }
 .chat-write .chat-file-card:hover .chat-file-actions, .chat-write .chat-file-actions:focus-within { opacity: 1; }
 
 .work-panel { position: relative; z-index: 4; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: var(--space-3) var(--space-4) var(--space-4); border-left: 1px solid var(--line); background: var(--bg-window); animation: enter-side var(--motion-slow) var(--ease); }
-.work-panel[data-mode='docked'] { flex: none; width: var(--panel-width); }
+.work-panel[data-mode='docked'] { flex: none; width: min(var(--panel-width), 100% - var(--chat-least)); }
 .work-panel[data-mode='sheet'] { position: absolute; inset: 0 0 0 auto; width: min(var(--panel-width), 100%); box-shadow: var(--shadow-float); }
 .work-panel[data-motion='exit'] { position: absolute; inset: 0 0 0 auto; animation: exit-side var(--motion-slow) var(--ease-exit) forwards; }
 .work-panel-head { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control); }

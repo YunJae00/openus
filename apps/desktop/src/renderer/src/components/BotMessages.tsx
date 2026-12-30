@@ -111,17 +111,18 @@ function Fold({ label, children }: { label: string; children: ReactNode }) {
 
 const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, live, arrived, divider: label, lang, anchor, skipFiles, speaker, time, stamp, roster, past, onResend, wait, fold }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
-  const when = time ? { title: time, 'aria-description': time } : {}
+  const when = time ? { 'aria-description': time } : {}
   const clock = stamp && time && <time className="bubble-stamp" data-testid="bubble-stamp" dateTime={m.at}>{time}</time>
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menus = !m.streaming && !failed(m)
   const reply = { ...m.id ? { 'data-msg': m.id } : {}, ...menus ? { tabIndex: -1, onContextMenu: (event: MouseEvent) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }) } } : m.id ? { tabIndex: -1 } : {} }
   const menuBox = menu && createPortal(<MessageMenu at={menu} lang={lang} onCopy={() => copyMessage(m)} onReply={onReply && m.id ? () => onReply(m.id!) : undefined} onClose={() => setMenu(null)} />, document.body)
   const replyButton = onReply && m.id && <button type="button" className="bubble-reply" data-testid="bubble-reply" aria-label={threadT(lang)('reply.action')} title={threadT(lang)('reply.action')} onClick={() => onReply(m.id!)}><Reply size={13} aria-hidden /></button>
+  const hover = (replyButton || (time && !stamp)) && <div className="bubble-hover" data-testid="bubble-hover">{replyButton}{time && !stamp && <time className="bubble-hover-time" dateTime={m.at}>{time}</time>}</div>
   if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`} {...reply}>{divider}{quote && <QuoteLine quote={quote} />}<div className={`bubble-msg user${m.scheduled ? ' scheduled' : ''}${wait === 'queued' ? ' waiting' : ''}`} style={{ '--copy-anchor': anchor } as CSSProperties} {...(m.key ? { 'data-turn': m.key } : {})} {...when}>
     {m.scheduled && <small className="bubble-scheduled" data-testid="bubble-scheduled"><Clock size={11} aria-hidden /> {threadWords(lang).scheduled}</small>}
     <UserMessage text={m.text} attachments={m.attachments} lang={lang} roster={roster} />
-    {replyButton}
+    {hover}
   </div>{clock}{wait && <p className="inbox-note" role="status" data-testid="inbox-note" data-state={wait}>{threadT(lang)(wait === 'queued' ? 'inbox.queuedUser' : 'inbox.unresolved')}</p>}{menuBox}</div>
   return <div className={`bubble-turn theirs${m.streaming || live ? ' live' : ''}${arrived ? ' arrived' : ''}${speaker ? ' run-start' : ''}`} {...reply}>
     {divider}
@@ -130,7 +131,7 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, live
       ? <div className={`bubble-failed${past ? ' past' : ''}`} data-testid="bubble-failed"><ErrorAnswer text={m.text} kind={m.errorKind} lang={lang} />{onResend && <button type="button" className="text-button" data-testid="bubble-resend" onClick={() => onResend(m)}>{threadWords(lang).resend}</button>}</div>
       : drawnBubbles(m, lang).map(text => <div key="answer" className="bubble-msg assistant" style={{ '--copy-anchor': anchor } as CSSProperties} {...when}>
           {fold ? <Fold label={threadT(lang)('bubble.unfold')}><StreamingAnswer text={text} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} roster={roster} /></Fold> : <StreamingAnswer text={text} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} roster={roster} />}
-          {replyButton}
+          {hover}
         </div>)}
     {!!m.attachments?.length && <div className="bubble-msg assistant"><UserMessage text="" attachments={m.attachments} lang={lang} /></div>}
     {clock}

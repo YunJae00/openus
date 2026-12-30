@@ -9,11 +9,8 @@ import { useLeaving } from '../lib/useLeaving.js'
 import { useEscape } from '../lib/useEscape.js'
 import { useDimmedTitleBar } from '../lib/useDimmedTitleBar.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
-import { BotAbout } from './BotAbout.js'
-import { openFile } from '../lib/docTabs.js'
 import { armAddedClose } from './addedClose.js'
 import { elided, exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
-import { rowLine } from './rowLine.js'
 import { groupPick } from './groupPick.js'
 
 const COPIED_MS = 2000
@@ -69,23 +66,15 @@ function Mine() {
 }
 
 export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose(): void; onChat(): void }) {
-  const line = rowLine(row)
   return <Sheet label={t('list.profile')} testId="profile-sheet" onClose={onClose}>
     <div className="profile">
       <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
       <h2 data-testid="profile-name">{row.name}</h2>
-      {row.kind === 'friend'
-        ? <>
-          <p className="profile-line"><i className="list-dot" data-on={row.connected || undefined} />{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</p>
-          <p className="profile-note" data-testid="profile-tells">{t(row.tells === false ? 'list.tellsNothing' : 'list.mayTell')}</p>
-          <CanAsk row={row} />
-        </>
-        : <>
-          <p className="profile-line">{t(row.primary ? 'list.lead' : 'list.teammate')}</p>
-          {row.role && <p className="profile-note" data-testid="profile-role">{row.role}</p>}
-          {line && <p className="profile-last">{line}</p>}
-          {row.kind === 'bot' && <BotAbout id={row.room} onFile={href => { openFile(row.room, href); onChat() }} />}
-        </>}
+      {row.kind === 'friend' && <>
+        <p className="profile-line"><i className="list-dot" data-on={row.connected || undefined} />{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</p>
+        <p className="profile-note" data-testid="profile-tells">{t(row.tells === false ? 'list.tellsNothing' : 'list.mayTell')}</p>
+        <CanAsk row={row} />
+      </>}
       <button className="list-pill tint" data-testid="profile-chat" onClick={onChat}>{t('list.chat')}</button>
     </div>
   </Sheet>

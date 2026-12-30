@@ -90,7 +90,6 @@
 .profile h2 { max-width: 100%; margin-top: var(--space-2); overflow: hidden; font: var(--t-display); text-overflow: ellipsis; white-space: nowrap; }
 .profile-line { display: inline-flex; align-items: center; gap: 6px; font: var(--t-secondary); color: var(--text-2); }
 .profile-note { margin-top: var(--space-2); font: var(--t-body); color: var(--text); }
-.profile-last { max-width: 100%; overflow: hidden; font: var(--t-secondary); color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }
 .profile .list-pill { margin-top: var(--space-4); min-width: 132px; }
 .bot-name { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); max-width: 100%; padding-left: calc(18px + var(--space-1)); }
 .bot-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -109,6 +108,14 @@
 .known li:has(.shared-note) { display: flex; flex-direction: column; gap: 2px; }
 .profile-file { max-width: 100%; padding: 0; color: var(--accent-text); font: var(--t-body); text-align: left; overflow-wrap: anywhere; }
 .profile-file:hover { text-decoration: underline; }
+.profile-file svg { flex: none; margin-right: 6px; vertical-align: -2px; color: var(--text-3); }
+.bot-panel-body { flex: 1; min-height: 0; overflow-y: auto; margin: 0 calc(-1 * var(--space-4)); padding: 0 var(--space-4); }
+.bot-panel .preview-card-stage { width: 100%; }
+.library { display: flex; flex-direction: column; padding-top: var(--space-1); text-align: left; }
+.library-kinds { display: flex; gap: var(--space-1); margin-top: var(--space-2); }
+.library-kind { height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-full); color: var(--text-2); font: var(--t-secondary); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
+.library-kind:hover, .library-kind[aria-pressed='true'] { background: var(--fill-control); color: var(--text); }
+.library .chat-file-card { margin-top: var(--space-2); }
 .shared { align-self: stretch; margin-top: var(--space-4); text-align: left; overflow-wrap: anywhere; }
 .shared h3 { margin-bottom: var(--space-2); font: var(--t-secondary); font-weight: 600; color: var(--text-2); }
 .shared ul { margin: 0; padding: 0; list-style: none; border-radius: var(--radius-box); box-shadow: 0 0 0 1px var(--line); }

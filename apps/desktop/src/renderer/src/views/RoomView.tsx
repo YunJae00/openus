@@ -24,7 +24,9 @@ import { Choices, PastChoices } from '../components/Choices.js'
 import { DecisionMotion } from '../components/DecisionMotion.js'
 import { pastOptions } from '../../../shared/task-waits.js'
 import { useRoomDecision } from '../lib/useRoomDecision.js'
-import { SeatTabs, WorkChip, WorkPanel, useWorkPanel, watchedLane, type Seat } from '../components/WorkPanel.js'
+import { PANEL, SeatTabs, WorkChip, WorkPanel, frontFrame, previewSlot, useWorkPanel, watchedLane, type Seat } from '../components/WorkPanel.js'
+import { PreviewCard } from '../components/PreviewCard.js'
+import { BotPanel, botPanel, useBotPanel } from '../list/BotAbout.js'
 import { ChatFiles, openFile, useDocTabs } from '../lib/docTabs.js'
 import { linkedFiles } from '../markdown.js'
 import { usePageShown, usePreviewFrames } from '../components/usePreviewFrames.js'
@@ -50,10 +52,11 @@ function RoomHead({ row, faces, naming, children }: { row: ListRow | undefined; 
   const screens = useScreenLanes(), screen = !!row && screens.includes(botChannel(row.room))
   const [profile, setProfile] = useState(false)
   const Chip = row && row.kind !== 'group' ? 'button' : 'span'
+  const about = () => row?.kind !== 'bot' ? setProfile(true) : botPanel.shown(row.room) ? botPanel.close(row.room) : botPanel.open(row.room)
   return <header className="room-head" data-testid="room-head">
     {naming
       ? <BotName key={naming.id} id={naming.id} name={naming.name} taken={naming.taken} onNamed={naming.onNamed} />
-      : <Chip className="room-chip" title={row?.kind === 'bot' ? rowLabel(row) : undefined} {...Chip === 'button' ? { type: 'button' as const, onClick: () => setProfile(true) } : {}}>
+      : <Chip className="room-chip" title={row?.kind === 'bot' ? rowLabel(row) : undefined} {...Chip === 'button' ? { type: 'button' as const, onClick: about } : {}}>
         {faces ?? (row && <span className="room-face"><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={botState(row)} away={row.connected === false} />{row.kind === 'bot' && screen && <ScreenMark />}</span>)}
         <strong>{row?.name ?? ''}</strong>
       </Chip>}
@@ -186,11 +189,14 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
   const [watched, watch] = useState<{ room: string; lane: string }>()
   const lane = watchedLane(here, latest, watched?.room === room ? watched.lane : undefined)
   const frames = usePreviewFrames(lane)
-  const { compact, host } = useCompactBrowser(lane)
+  const { compact, narrow, host } = useCompactBrowser(lane, PANEL.least)
   const paged = usePageShown(lane)
   const docs = useDocTabs(room)
   const panel = useWorkPanel(lane, frames, docs, busy, compact, paged === 'side' || paged === 'full')
   const lang = threadLang(turns)
+  const about = useBotPanel(room)
+  const closeAbout = useCallback(() => botPanel.close(room), [room])
+  const screen = frontFrame(panel.frames.filter(frame => frame.source !== 'doc'))
   useEffect(() => {
     const open = (event: Event) => openFile(room, String((event as CustomEvent<string>).detail))
     window.addEventListener('engram:open-artifact', open)
@@ -250,7 +256,9 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
         <BotComposer botId={room} initialDraft={draft} busy={caps.stop && speaking} placeholder={caps.asks ? t('room.friendPlaceholder', { name: row?.name ?? '' }) : t('bots.placeholder')} notice={notice} activity={roomActivity(threadT(lang), messages, work, group ? undefined : self ?? { id: room, name: '' }, named)} {...caps.mentions ? { roster, onMentionOpen: poke } : {}} dropZone={zone} onSend={send} onStop={stop} />
       </div>
-      {caps.panel && <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} seats={screens} onSeat={seat} /></ChatFiles.Provider>}
+      {caps.panel && (about && row?.kind === 'bot'
+        ? <BotPanel row={row} messages={messages} mode={narrow ? 'sheet' : 'docked'} screen={screen && <PreviewCard key={previewSlot(screen, lane)} frame={screen} busy={busy} lang={lang} lane={lane} />} onClose={closeAbout} onChat={() => { closeAbout(); zone.current?.querySelector('textarea')?.focus() }} onFile={href => { openFile(room, href); closeAbout() }} />
+        : <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} seats={screens} onSeat={seat} narrow={narrow} /></ChatFiles.Provider>)}
       {caps.panel && <WebPane key={lane} channel={lane} busy={busy} onStop={stop} toolbar={<SeatTabs seats={screens} lane={lane} lang={lang} onSeat={seat} />} />}
     </section>
   </>

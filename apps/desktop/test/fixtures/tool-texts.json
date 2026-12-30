@@ -133,7 +133,7 @@
     "args": {}
   },
   "file_create_workbook": {
-    "description": "Make a new .xlsx without an app: one sheet or up to 10, rows with simple formulas, and charts. At most 10,000 cells; formulas are not evaluated. Returns its link and the first rows read back.",
+    "description": "Make a new .xlsx without an app: one sheet or up to 10, rows with simple formulas, and charts. At most 10,000 cells; formula values are stored. Returns its link and the first rows read back.",
     "args": {
       "name": "Plain output filename ending in .xlsx. No directory.",
       "charts[].data": "The charted range in A1 notation, with its header row and category column."

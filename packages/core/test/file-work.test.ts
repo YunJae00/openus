@@ -142,14 +142,55 @@ it.skipIf(process.platform === 'win32')('does not reveal a generated-name symlin
   await expect(call('file_read', { path: approved })).rejects.toThrow('target changed')
 })
 
-it('creates a bulk workbook with literal strings and verified serialized formulas, not invented calculations', async () => {
+it('creates a bulk workbook with literal strings and formulas whose values are computed from the cells', async () => {
   const tool = workbookTool(join(root, 'outputs'))
   const result = JSON.parse(await tool.run({ name: 'summary.xlsx', sheet: 'Summary', rows: [['Item', 'Count', 'Rate', 'Amount'], ['Alpha', 8, 1200, { formula: 'B2*C2' }], ['=literal', 3, 2500, { formula: 'B3*C3' }]] }, context))
-  expect(result.rows[1]).toEqual(['Alpha', 8, 1200, { formula: 'B2*C2', calculatedValue: 'not verified' }])
+  expect(result.rows[1]).toEqual(['Alpha', 8, 1200, { formula: 'B2*C2', calculatedValue: 9600 }])
   expect(result.rows[2][0]).toBe('=literal')
   expect(result.formulaCount).toBe(2)
   expect(result.verification).toContain('NOT verified')
   expect(await resolveArtifact(join(root, 'outputs'), result.artifact)).toBe(result.path)
+})
+
+it('stores the value of every formula in the file, so a reader that does not recalculate sees the numbers', async () => {
+  const tool = workbookTool(join(root, 'outputs'))
+  const rows = [['Shelf', 'Crates', 'Weight'], ['North', 14, 2.5], ['South', 9, 4], ['East', 0, 7.25],
+    ['All', { formula: 'SUM(B2:B4)' }, { formula: 'ROUND(AVERAGE(C2:C4),1)' }],
+    ['Check', { formula: 'IF(B5>20,B5-MIN(B2:B4),0)' }, { formula: "Shelves!B5*-2+10%" }],
+    ['Broken', { formula: 'B2/B4' }, { formula: 'A2+1' }],
+    ['south', { formula: 'SUMIF(A2:A4,A8,B2:B4)' }, { formula: 'COUNTIF(B2:B6,23)' }]]
+  const result = JSON.parse(await tool.run({ name: 'shelves.xlsx', sheets: [{ sheet: 'Shelves', rows }, { sheet: 'Other', rows: [[{ formula: 'SUM(Shelves!B2:C4)' }, { formula: 'B1' }]] }] }, context))
+  const XLSX = await import('xlsx')
+  const book = XLSX.read(await readFile(result.path), { type: 'buffer' })
+  const stored = (sheet: string, at: string) => (book.Sheets[sheet]![at] as { v?: unknown } | undefined)?.v
+  expect([stored('Shelves', 'B5'), stored('Shelves', 'C5'), stored('Shelves', 'B6'), stored('Shelves', 'C6')]).toEqual([23, 4.6, 23, -45.9])
+  expect(stored('Other', 'A1')).toBe(36.75)
+  expect([stored('Shelves', 'B7'), stored('Shelves', 'C7'), stored('Other', 'B1')]).toEqual([undefined, undefined, undefined])
+  expect([stored('Shelves', 'B8'), stored('Shelves', 'C8')]).toEqual([9, 2])
+  await expect(tool.run({ name: 'text.xlsx', sheet: 'A', rows: [['north', 1], [{ formula: 'SUMIF(A1:A1,"north",B1:B1)' }, 2]] }, context)).rejects.toThrow('put the text in a cell')
+  expect(result.sheets[0].rows[6]).toEqual(['Broken', { formula: 'B2/B4', calculatedValue: 'not calculated' }, { formula: 'A2+1', calculatedValue: 'not calculated' }])
+})
+
+it('a table read carries its sums by code, for each value of the columns that repeat and for each pair of them', async () => {
+  const path = join(root, 'crates.csv')
+  const lines = ['dock,grade,item,crates,note']
+  for (const dock of ['north', 'south']) for (const grade of ['a', 'b', 'c']) for (const [at, item] of ['pear', 'plum', 'fig', 'lime'].entries()) lines.push(`${dock},${grade},${item},"1,${100 + at * 7 + (dock === 'south' ? 30 : 0) + (grade === 'b' ? 5 : 0)}",row ${lines.length}`)
+  await writeFile(path, '\uFEFF' + lines.join('\n') + '\n')
+  const read = await tools()('file_read', { path })
+  const [sums] = read.sums
+  expect(sums.rows).toBe(24)
+  expect(sums.total).toEqual({ rows: 24, crates: 27052 })
+  expect(sums.by).toContainEqual({ dock: 'south', rows: 12, crates: 13706 })
+  expect(sums.by).toContainEqual({ dock: 'south', grade: 'b', rows: 4, crates: 4582 })
+  expect(sums.by).toContainEqual({ grade: 'c', item: 'fig', rows: 2, crates: 2258 })
+  expect(sums.by.some((line: Record<string, unknown>) => 'note' in line)).toBe(false)
+  const text = join(root, 'plain.csv')
+  await writeFile(text, 'name,town\nkim,busan\nlee,daegu\npark,busan\n')
+  expect((await tools()('file_read', { path: text })).sums).toBeUndefined()
+  const book = workbookTool(join(root, 'outputs'))
+  const made = JSON.parse(await book.run({ name: 'crates.xlsx', sheet: 'Crates', rows: [['dock', 'crates'], ['north', 3], ['south', 4], ['north', 5], ['south', { formula: 'B2+B3' }]] }, context))
+  const sheet = (await tools()('file_read', { path: made.path })).sums
+  expect(sheet).toEqual([{ sheet: 'Crates', rows: 4, total: { rows: 4, crates: 19 }, by: [{ dock: 'north', rows: 2, crates: 8 }, { dock: 'south', rows: 2, crates: 11 }], computed: expect.any(String) }])
 })
 
 it('refuses nonrectangular workbooks and external or executable formula features', async () => {

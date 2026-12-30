@@ -114,9 +114,10 @@ test('the work panel docks beside the chat and never covers a bubble or the comp
       }
       if (!docked) {
         await page.getByTestId('work-chip').click()
-        await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', 'sheet')
+        await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', width >= 680 ? 'docked' : 'sheet')
         await expect(page.getByTestId('work-chip')).toHaveCount(0)
         await expect.poll(async () => (await scene(page)).overflow).toBe(0)
+        if (width >= 680) expect(await page.evaluate(() => document.querySelector('.bots-chat')!.getBoundingClientRect().right <= document.querySelector('[data-testid="work-panel"]')!.getBoundingClientRect().left + 1 && document.querySelector('.bots-chat')!.getBoundingClientRect().width >= 380)).toBe(true)
         await page.getByTestId('work-panel-close').click()
         await expect(page.getByTestId('work-panel')).toHaveCount(0)
         await expect(page.getByTestId('work-chip')).toBeVisible()

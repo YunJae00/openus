@@ -10,7 +10,7 @@ vi.mock('react', async real => {
   return { ...react, useState: (start: unknown) => held.states.length ? [held.states.shift(), () => undefined] : react.useState(start) }
 })
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, botProfile: async () => null } }))
-const { BotAbout, routineState, routineWhen } = await import('../src/renderer/src/list/BotAbout.js')
+const { BotPanel, botPanel, libraryGroups, libraryItems, routineState, routineWhen } = await import('../src/renderer/src/list/BotAbout.js')
 const { ProfileSheet } = await import('../src/renderer/src/list/Sheets.js')
 
 const about: BotProfile = {
@@ -32,25 +32,67 @@ it('a routine reads when it runs, whether it is paused and how its last run ende
   expect(about.routines.map(routineState)).toEqual([expect.stringMatching(/^Last .+, not finished$/), 'Paused', '', ''])
 })
 
-it('the bot profile shows what it remembers, its routines and its files, and nothing on it can be edited', () => {
-  held.states = [about]
-  const html = renderToStaticMarkup(createElement(BotAbout, { id: 'potter' }))
-  const items = (id: string) => [...(html.split(`data-testid="${id}"`)[1]!.split('</section>')[0]!.matchAll(/<li[^>]*>(.*?)<\/li>/g))].map(one => one[1]!.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|').replace(/^\||\|$/g, ''))
-  expect(items('profile-facts')).toEqual(['Glazes twice before firing', 'Wraps parcels in newspaper'])
-  expect(items('profile-routines')).toEqual([
+const panel = (states: unknown[], props: Partial<Parameters<typeof BotPanel>[0]> = {}) => {
+  held.states = states
+  return renderToStaticMarkup(createElement(BotPanel, { row, messages: [], mode: 'docked', onClose: () => undefined, onChat: () => undefined, onFile: () => undefined, ...props }))
+}
+const items = (html: string, id: string) => [...(html.split(`data-testid="${id}"`)[1]!.split('</section>')[0]!.matchAll(/<li[^>]*>(.*?)<\/li>/g))].map(one => one[1]!.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|').replace(/^\||\|$/g, ''))
+const UUID = '0f8fad5b-d9cb-469f-a165-70867728950e'
+const thread = [
+  { role: 'user', text: 'see these', at: '2026-11-02T09:00:00', attachments: [`${UUID}-kiln.png`, `${UUID}-orders.csv`] },
+  { role: 'assistant', text: `Here it is.\n\n[glaze-notes.md](engram-artifact:${UUID}-glaze-notes.md)\n\nFrom [Clay supplier prices](https://clay.example/prices).`, at: '2026-11-02T09:01:00' },
+  { role: 'assistant', text: `Updated.\n\n[glaze-notes.md](engram-artifact:${UUID}-glaze-notes.md) and [Kiln safety sheet](https://kiln.example/safety)`, at: '2026-11-05T14:00:00' },
+] as const
+
+it('the activity tab shows who the bot is, its screen, its routines and what it remembers, with no line of its last message and nothing to edit', () => {
+  const html = panel([about, 'activity'], { row: { ...row, line: 'Sorry, I ran out of time' } as ListRow })
+  expect(html).toContain('<h2 data-testid="profile-name">Potter</h2>')
+  expect(html).toContain('<p class="profile-note" data-testid="profile-role">Runs the kiln</p>')
+  expect(html).not.toContain('ran out of time')
+  expect([...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(one => one[1])).toEqual(['Activity', 'Library'])
+  expect(html).toContain('data-testid="panel-tab-activity" aria-selected="true"')
+  expect(items(html, 'profile-facts')).toEqual(['Glazes twice before firing', 'Wraps parcels in newspaper'])
+  expect(items(html, 'profile-routines')).toEqual([
     expect.stringMatching(/^Log the kiln heat\|Every Tue, Thu at 7:30 AM · Last .+, not finished$/),
     'Collect new orders|Weekdays at 6:00 PM · Paused',
     'Read the clay supplier list|Every day at 9:00 AM, every 30 min',
     'Sort new invoices|When something new appears',
   ])
-  expect(items('profile-files')).toEqual(['quote.docx', 'stock.xlsx'])
+  expect(html.split('data-testid="profile-screen"')[1]).toContain('Not using a screen right now.')
   expect(html).not.toMatch(editable)
-  expect(html).not.toContain('out-')
+  expect(html).not.toContain('bot-rename')
+  expect(html.match(/<button/g)).toHaveLength(4)
+  const working = panel([about, 'activity'], { screen: createElement('figure', { 'data-testid': 'preview-card' }) })
+  expect(working.split('data-testid="profile-screen"')[1]).toContain('data-testid="preview-card"')
+  expect(working).not.toContain('Not using a screen right now.')
 })
 
-it('with nothing kept each part says so, and the profile sheet itself has no field, only the chat button and close', () => {
-  held.states = [{ facts: [], routines: [], files: [] }]
-  expect(renderToStaticMarkup(createElement(BotAbout, { id: 'potter' })).match(/Nothing yet\./g)).toHaveLength(3)
+it('the library lists what was sent and made in the chat by date, newest first, one row per file, and filters by name and by kind', () => {
+  const all = libraryItems(thread)
+  expect(all.map(one => [one.kind, one.name, one.from])).toEqual([
+    ['page', 'Kiln safety sheet', 'web'], ['file', 'glaze-notes.md', 'made'], ['page', 'Clay supplier prices', 'web'], ['file', 'orders.csv', 'sent'], ['image', 'kiln.png', 'sent'],
+  ])
+  expect(libraryGroups(all, '', 'all').map(group => [group.date, group.items.length])).toEqual([['November 5, 2026', 2], ['November 2, 2026', 3]])
+  expect(libraryGroups(all, 'KILN', 'all').flatMap(group => group.items.map(one => one.name))).toEqual(['Kiln safety sheet', 'kiln.png'])
+  expect(libraryGroups(all, '', 'image').flatMap(group => group.items.map(one => one.name))).toEqual(['kiln.png'])
+  expect(libraryGroups(all, 'glaze', 'page')).toEqual([])
+  const html = panel([about, 'library', '', 'all', null], { messages: thread })
+  expect(html).toContain('<input type="search" data-testid="library-search"')
+  expect([...html.matchAll(/data-testid="library-kind-(\w+)" aria-pressed="(\w+)"/g)].map(one => [one[1], one[2]])).toEqual([['all', 'true'], ['file', 'false'], ['image', 'false'], ['page', 'false']])
+  expect([...html.matchAll(/data-testid="library-group"><h3>([^<]+)</g)].map(one => one[1])).toEqual(['November 5, 2026', 'November 2, 2026'])
+  expect(html).toContain('<a class="profile-file" href="https://kiln.example/safety" target="_blank" rel="noopener noreferrer">')
+  expect(items(html, 'profile-files')).toEqual(['quote.docx', 'stock.xlsx'])
+  expect(html).not.toContain('out-')
+  expect(html).not.toContain('data-testid="profile-facts"')
+  const found = panel([about, 'library', 'stock', 'file', null], { messages: thread })
+  expect(found).not.toContain('data-testid="library-group"')
+  expect(items(found, 'profile-files')).toEqual(['stock.xlsx'])
+})
+
+it('with nothing kept each part says so, and the sheet left for a friend\'s bot has no field, only the chat button and close', () => {
+  const none = { facts: [], routines: [], files: [] }
+  expect(panel([none, 'activity']).match(/Nothing yet\./g)).toHaveLength(2)
+  expect(panel([none, 'library', '', 'all', null]).match(/Nothing yet\./g)).toHaveLength(1)
   const sheet = renderToStaticMarkup(createElement(ProfileSheet, { row, onClose: () => undefined, onChat: () => undefined }))
   expect(sheet).toContain('<h2 data-testid="profile-name">Potter</h2>')
   expect(sheet).not.toMatch(editable)
@@ -58,12 +100,35 @@ it('with nothing kept each part says so, and the profile sheet itself has no fie
   expect(sheet.match(/<button/g)).toHaveLength(2)
 })
 
-it('a file in the profile opens the way an answer card opens it, and the name is changed only where a new bot is named', () => {
+it('a file in the library opens the way an answer card opens it, the popup is gone for my own bots, and the name is changed only where a new bot is named', () => {
   const source = readFileSync(new URL('../src/renderer/src/list/BotAbout.tsx', import.meta.url), 'utf8')
   const sheets = readFileSync(new URL('../src/renderer/src/list/Sheets.tsx', import.meta.url), 'utf8')
   const room = readFileSync(new URL('../src/renderer/src/views/RoomView.tsx', import.meta.url), 'utf8')
+  const list = readFileSync(new URL('../src/renderer/src/list/ListWindow.tsx', import.meta.url), 'utf8')
   expect(source).toContain('onClick={() => onFile(file.href)}')
-  expect(sheets).toContain('<BotAbout id={row.room} onFile={href => { openFile(row.room, href); onChat() }} />')
+  expect(room).toContain('onFile={href => { openFile(room, href); closeAbout() }}')
   expect(room).toContain("const open = (event: Event) => openFile(room, String((event as CustomEvent<string>).detail))")
+  expect(room).toContain("row?.kind !== 'bot' ? setProfile(true)")
+  expect(list).toContain("if (row.kind !== 'bot') return setSheet(row); botPanel.open(row.room); onPick(row.room)")
+  expect(sheets).not.toContain('BotAbout')
   expect(sheets).not.toContain('BotName')
+  for (const text of [source, sheets, readFileSync(new URL('../src/renderer/src/list.css', import.meta.url), 'utf8')]) expect(text).not.toContain('profile-last')
+})
+
+it('the panel is asked for by room, so the window that shows that room opens it, once, and every listener hears it', () => {
+  const kept = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) })
+  vi.stubGlobal('window', new EventTarget())
+  let heard = 0
+  const off = botPanel.subscribe(() => { heard++ })
+  botPanel.open('potter')
+  botPanel.take('baker')
+  expect([botPanel.shown('potter'), botPanel.shown('baker')]).toEqual([false, false])
+  botPanel.take('potter')
+  expect([botPanel.shown('potter'), kept.size]).toEqual([true, 0])
+  botPanel.close('potter')
+  botPanel.take('potter')
+  off()
+  expect([botPanel.shown('potter'), heard]).toEqual([false, 2])
+  vi.unstubAllGlobals()
 })

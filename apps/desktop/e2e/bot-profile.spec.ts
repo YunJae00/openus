@@ -17,10 +17,10 @@ const farFromNow = (minute: number) => {
   return { hour, minute, label: `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}:${String(minute).padStart(2, '0')}` }
 }
 const items = (sheet: Locator, part: string): Promise<string[]> => sheet.getByTestId(part).locator('li').evaluateAll(rows => rows.map(row => (row as HTMLElement).innerText.replace(/\s+/g, ' ').trim()))
-async function profileOf(list: Page, name: string): Promise<Locator> {
+async function profileOf(list: Page, name: string, room: Page): Promise<Locator> {
   await list.getByTestId('list-section-mine').locator('.list-row', { hasText: name }).locator('.list-row-face').click()
-  const sheet = list.getByTestId('profile-sheet')
-  await expect(sheet.getByTestId('profile-files')).toBeVisible()
+  const sheet = room.getByTestId('profile-sheet')
+  await expect(sheet.getByTestId('profile-facts')).toBeVisible()
   return sheet
 }
 
@@ -43,15 +43,21 @@ test('a bot\'s profile shows what it remembers, its routines and the files it ma
   const room = await say(app, potter, '유약은 두 번 바르는 걸로 해 줘')
   await expect(room.getByText('두 번 바를게요.')).toBeVisible({ timeout: 45_000 })
   const list = await listWindow(app)
-  let sheet = await profileOf(list, '도예가')
+  let sheet = await profileOf(list, '도예가', room)
   await expect.poll(() => items(sheet, 'profile-facts')).toEqual([KEPT])
   expect(await items(sheet, 'profile-routines')).toEqual([expect.stringMatching(new RegExp(`^가마 온도 기록 정리 매주 화, 목 ${at.label} · 최근 .+ 끝남$`))])
-  expect(await items(sheet, 'profile-files')).toEqual(['가마일지.md'])
   await expect(sheet.locator('input, textarea, select, [contenteditable]')).toHaveCount(0)
   await expect(sheet.getByTestId('bot-rename')).toHaveCount(0)
-  await settleAnimations(list.locator('.sheet-scrim'))
+  await settleAnimations(sheet)
   await mkdir(SHOTS, { recursive: true })
-  await writeFile(join(SHOTS, 'B8-1-profile.png'), await windowPng(app, list))
+  await writeFile(join(SHOTS, 'B8-1-profile.png'), await windowPng(app, sheet.page()))
+  await sheet.getByTestId('panel-tab-library').click()
+  await expect(sheet.getByTestId('library-search')).toBeVisible()
+  expect(await items(sheet, 'library-group')).toEqual(['가마일지.md'])
+  await sheet.getByTestId('library-search').fill('없는 이름')
+  await expect(sheet.getByTestId('library-group')).toHaveCount(0)
+  await sheet.getByTestId('library-search').fill('')
+  await writeFile(join(SHOTS, 'B8-2-library.png'), await windowPng(app, sheet.page()))
   await sheet.getByRole('button', { name: '가마일지.md' }).click()
   await expect(sheet).toHaveCount(0)
   await expect(room.getByTestId('work-panel').getByTestId('work-doc')).toHaveText('가마일지화요일 1230도')
@@ -93,17 +99,17 @@ test('a routine paused by chat reads 꺼 둠 on its profile; resumed it is on ag
   const room = await say(app, gardener, '흙 확인 잠깐 멈춰 둬')
   await expect(room.getByText('흙 확인은 꺼 둘게요.')).toBeVisible({ timeout: 45_000 })
   const list = await listWindow(app)
-  let sheet = await profileOf(list, '정원사')
+  let sheet = await profileOf(list, '정원사', room)
   expect(await items(sheet, 'profile-routines')).toEqual([expect.stringMatching(new RegExp(`${routine.source} · 꺼 둠$`))])
-  await list.keyboard.press('Escape')
+  await room.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
 
   await room.getByTestId('bots-input').fill('흙 확인 다시 켜 줘')
   await room.getByTestId('bots-input').press('Enter')
   await expect(room.getByText('다시 켰어요.')).toBeVisible({ timeout: 45_000 })
-  sheet = await profileOf(list, '정원사')
+  sheet = await profileOf(list, '정원사', room)
   expect(await items(sheet, 'profile-routines')).toEqual([expect.stringMatching(new RegExp(`${routine.source}$`))])
-  await list.keyboard.press('Escape')
+  await room.keyboard.press('Escape')
 
   await room.getByTestId('bots-input').fill('흙 확인 지금 한 번 해 줘')
   await room.getByTestId('bots-input').press('Enter')

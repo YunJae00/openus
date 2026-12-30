@@ -3,7 +3,7 @@ import { fitImage } from './image-fit.js'
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, realpath } from 'node:fs/promises'
 import { extname, join, relative } from 'node:path'
-import { extractDocumentText, validateTextTable, type AgentTool, type AgentToolContext, type Picture, type VaultPaths } from 'core'
+import { extractDocumentText, fileTableSums, validateTextTable, type AgentTool, type AgentToolContext, type Picture, type VaultPaths } from 'core'
 import { attachmentError, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_COUNT } from '../shared/attachments.js'
 import type { ChatAttachmentDto, ChatAttachmentPreviewDto, ChatTurnDto } from '../shared/types.js'
 import { desktopOwner } from './desktop-access.js'
@@ -132,7 +132,9 @@ export async function readChatAttachments(paths: VaultPaths, ids: unknown, signa
     remainingBytes -= Buffer.byteLength(content ?? '')
     if (text && text.length > cap) limits.push(`text is limited to ${cap.toLocaleString('en-US')} characters here and 120,000 per turn.`)
     if (content && limits.length === 0 && tableValidation?.valid !== false) evidencePaths.push(path)
-    const tableNote = tableValidation ? `\n[Table check: ${JSON.stringify(tableValidation)}. Rows include the header.]` : ''
+    const sums = text && tableValidation?.valid !== false ? await fileTableSums(ext, ext === '.xlsx' ? bytes : text) : []
+    const tableNote = (tableValidation ? `\n[Table check: ${JSON.stringify(tableValidation)}. Rows include the header.]` : '')
+      + (sums.length ? `\n[Table sums: ${JSON.stringify(sums)}]` : '')
     parts.push(text ? `Attachment ${JSON.stringify(name)}:\n${content ?? ''}${tableNote}${limits.length ? `\n[Partial: ${limits.join(' ')}]` : ''}` : `Attachment ${JSON.stringify(name)}: ${NO_TEXT}`)
   }
   signal?.throwIfAborted()

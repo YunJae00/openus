@@ -59,7 +59,7 @@ test('Office activity card can be closed without hover so it stops covering the 
     const card = page.getByTestId('preview-card')
     const pill = page.getByTestId('work-chip')
     await pill.click()
-    await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', 'sheet')
+    await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', 'docked')
     await expect(card.locator('.preview-card-state')).toHaveText('창 없이 Office에서 읽는 중')
     await page.mouse.move(1, 1)
     const collapse = page.getByTestId('work-panel').getByRole('button', { name: '닫기' })

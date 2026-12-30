@@ -11,7 +11,7 @@ vi.mock('../src/renderer/src/components/ThreadAsks.js', async () => { const reac
 vi.mock('../src/renderer/src/components/PermissionCard.js', () => ({ PermissionCard: () => null }))
 vi.mock('../src/renderer/src/state-slices.js', () => ({ useBotState: () => ({ pressAsks: [], routineSubmit: null }) }))
 vi.mock('../src/renderer/src/components/usePreviewFrames.js', () => ({ usePreviewFrames: () => [], usePageShown: () => null }))
-vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrowser: () => ({ compact: false }) }))
+vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrowser: () => ({ compact: false, narrow: false }) }))
 vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: (props: { botId: string; onSend(message: string, attachments: unknown[]): void }) => { fake.send = props.onSend; return react.createElement('div', { 'data-testid': 'bots-input', 'data-room': props.botId }) } } })
 import { RoomView } from '../src/renderer/src/views/RoomView.js'
 import { tIn } from '../src/renderer/src/i18n.js'

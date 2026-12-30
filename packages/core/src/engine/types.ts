@@ -98,6 +98,7 @@ export interface NativeDecision { behavior: 'allow' | 'deny'; message?: string; 
 export interface NativeTools {
   cwd: string
   readRoots: string[]
+  writeRoots?: string[]
   workspace?: string
   mode?: PermissionMode
   commands?: 'sandboxed' | 'sandboxed-ask' | 'open'

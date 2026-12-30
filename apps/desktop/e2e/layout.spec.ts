@@ -112,7 +112,7 @@ test('shared headers and composers keep their rhythm at wide and compact sizes',
     })).toBeLessThanOrEqual(1)
     await expect(page.getByTestId('composer-web')).toHaveCount(0)
     await pageWork()
-    await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', width >= 980 ? 'docked' : 'sheet')
+    await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', width >= 680 ? 'docked' : 'sheet')
     if (width >= 980) await page.getByTestId('work-panel-bigger').click()
     const pane = width >= 980 ? page.getByTestId('web-pane') : page.getByTestId('preview-card')
     await expect(pane).toBeVisible()
@@ -129,13 +129,13 @@ test('shared headers and composers keep their rhythm at wide and compact sizes',
     }
     await screenshot(`release-112-web-flat-${width}.png`)
     if (width < 980) {
-      await expect.poll(() => pane.evaluate((node) => {
+      await expect.poll(() => pane.evaluate((node, docked) => {
         const pane = node.getBoundingClientRect()
         const host = node.closest('.bots-main')!
         const head = host.getBoundingClientRect()
         const chat = host.querySelector('.bots-chat')!.getBoundingClientRect()
-        return pane.top >= head.top && pane.right <= head.right && Math.abs(chat.width - head.width) < 2
-      })).toBe(true)
+        return pane.top >= head.top && pane.right <= head.right && (docked ? chat.right <= pane.left + 1 && chat.width >= 380 : Math.abs(chat.width - head.width) < 2)
+      }, width >= 680)).toBe(true)
     }
     await page.getByTestId(width >= 980 ? 'web-pane-fold' : 'work-panel-close').click()
     await expect(pane).toHaveCount(0)

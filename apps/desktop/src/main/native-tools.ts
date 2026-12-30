@@ -4,6 +4,7 @@ import { lstat, mkdir, readdir, realpath, rmdir } from 'node:fs/promises'
 import { readFile } from 'core'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { homedir } from 'node:os'
 import { writeJsonFile, artifactHref, fileWorkTools, type FileCard, type NativeDecision, type NativeTools, type PermissionMode, type TurnStep, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { replacedLinks, withCards } from '../shared/file-cards.js'
@@ -35,6 +36,7 @@ export interface NativePolicy {
   named?: string
   cacheDir?: string
   attachedPaths?: string[]
+  granted?: string[]
   commands: { allowed: boolean }
   sandboxed?: boolean
   mode?: PermissionMode
@@ -90,7 +92,8 @@ export async function nativeDecision(policy: NativePolicy, name: string, input: 
         const route = !found && within(cwd, path) ? workspaceRoute(policy, path, false) : undefined
         if (route) return deny(route)
         const theirs = inBox(path) && (found ? found.isFile() && namedBy(policy.named, path) : inBox(folder) && namedBy(policy.named, folder) && await lstat(folder).then(info => info.isDirectory(), () => false))
-        return within(cwd, path) || theirs
+        const opened = (policy.granted ?? []).some(root => within(root, path)) && !within(privateDir, path) && !(store && within(store, path))
+        return within(cwd, path) || theirs || opened
           ? { behavior: 'allow', updatedInput: { ...input, [key]: path } }
           : deny(`Write and Edit make new files only inside the task folder ${policy.cwd}; a file the person named that they already keep in their workspace can be changed where it is. Save deliverables with file_create_copy, file_create_workbook or render_file so they are linked and checked.`)
       }
@@ -266,6 +269,38 @@ export async function deliverOutputs(paths: VaultPaths, cwd: string, result: { a
 
 const consent = new Map<string, { allowed: boolean }>()
 
+const grantsFile = (paths: VaultPaths) => join(paths.privateDir, 'folder-grants.json')
+async function grantedFolders(paths: VaultPaths): Promise<string[]> {
+  const kept: unknown = await readFile(grantsFile(paths), 'utf8').then(text => JSON.parse(text), () => [])
+  const folders = Array.isArray(kept) ? kept.filter((folder): folder is string => typeof folder === 'string' && isAbsolute(folder)) : []
+  const live = await Promise.all(folders.map(folder => realpath(folder).then(async real => real === folder && (await lstat(real)).isDirectory(), () => false)))
+  return folders.filter((_, at) => live[at])
+}
+let grantWrites: Promise<unknown> = Promise.resolve()
+function grantFolder(paths: VaultPaths, folder: string): Promise<void> {
+  const pending = grantWrites.then(async () => {
+    const kept = await grantedFolders(paths)
+    await mkdir(paths.privateDir, { recursive: true })
+    if (!kept.includes(folder)) await writeJsonFile(grantsFile(paths), [...kept, folder])
+  })
+  grantWrites = pending.catch(() => undefined)
+  return pending
+}
+async function namedFolders(said: string | undefined, closed: string[], open: string[], home = homedir()): Promise<string[]> {
+  const found: string[] = []
+  for (const [written] of (said ?? '').matchAll(/(?:~|[A-Za-z]:)?[\\/][^\s"'`<>|*?]+/g)) {
+    let path = written.startsWith('~') ? join(home, written.slice(1)) : written
+    let real: string | undefined
+    while (path.length > 3 && !(real = await realpath(path).then(async at => (await lstat(at)).isDirectory() ? at : undefined, () => undefined)) && /[^A-Za-z0-9_\\/-]$/.test(path)) path = path.slice(0, -1)
+    if (!real || found.includes(real) || dirname(real) === real || within(real, await actualPath(home)) || real.split(/[\\/]/).some(part => part.startsWith('.') || part === 'AppData') || within(await actualPath(join(home, 'Library')), real)) continue
+    const shut = await Promise.all(closed.map(actualPath)), reach = await Promise.all(open.map(actualPath))
+    if (shut.some(own => within(own, real) || within(real, own)) || reach.some(root => within(root, real))) continue
+    found.push(real)
+  }
+  return found
+}
+const FOLDER_CARD = 'Let this bot work in this folder? It can read and change the files in it and run commands there.'
+
 const sanitized = (channel: string) => channel.replace(/[^A-Za-z0-9_-]+/g, '-')
 const legacyRoot = (paths: VaultPaths) => join(paths.cache, 'work')
 const claimsFile = (paths: VaultPaths) => join(paths.cache, 'work', 'claims.json')
@@ -313,7 +348,7 @@ async function pruneSpares(paths: VaultPaths): Promise<void> {
   }
 }
 
-export async function botNativeTools(options: { paths: VaultPaths; channel: string; home: string[]; cwd?: string; member?: string; commands?: NonNullable<NativeTools['commands']>; mode?: PermissionMode; attachedPaths?: string[]; named?: string; ask?: Ask; onStep(line: string): void; audit(tool: string, detail: string): void }): Promise<NativeTools & { sandbox?: Record<string, unknown> }> {
+export async function botNativeTools(options: { paths: VaultPaths; channel: string; home: string[]; cwd?: string; member?: string; commands?: NonNullable<NativeTools['commands']>; mode?: PermissionMode; attachedPaths?: string[]; named?: string; said?: string; ask?: Ask; onStep(line: string): void; audit(tool: string, detail: string): void }): Promise<NativeTools & { sandbox?: Record<string, unknown> }> {
   const sandboxed = !!options.commands && options.commands !== 'open'
   const lead = assignedFolder(options.paths, options.cwd ?? await workFolderFor(options.paths, options.channel))
   if (basename(lead).startsWith('spare-') && !spares.has(lead)) { await pruneSpares(options.paths); spares.add(lead) }
@@ -326,21 +361,31 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
       if ((await lstat(cwd)).isSymbolicLink() || !within(await realpath(lead), await realpath(cwd))) throw new Error('A member folder must stay inside its task folder.')
     }
   }
-  const roots = [cwd, ...(cwd === lead ? [] : [lead]), artifactDirectory(options.paths), ...options.home]
+  const reach = [cwd, ...(cwd === lead ? [] : [lead]), artifactDirectory(options.paths), ...options.home]
+  const wanted = options.ask ? await namedFolders(options.said, [options.paths.privateDir, options.paths.cache], [...reach, options.paths.workspace]) : []
+  let granted = await grantedFolders(options.paths)
+  for (const folder of wanted.filter(folder => !granted.some(root => within(root, folder)))) {
+    const verdict = await options.ask!({ words: `${FOLDER_CARD}\n${folder}`, url: pathToFileURL(folder).href })
+    if (verdict !== 'approve' && verdict !== 'always') continue
+    await grantFolder(options.paths, folder)
+    granted = [...granted, folder]
+  }
+  const roots = [...reach, ...granted]
   const consentKey = `${await realpath(cwd)}:${sandboxed ? 'sandboxed' : 'full'}`
   let commands = consent.get(consentKey)
   if (!commands) consent.set(consentKey, commands = { allowed: false })
-  const policy: NativePolicy = { cwd, roots, workspace: options.paths.workspace, privateDir: options.paths.privateDir, cacheDir: options.paths.cache, attachedPaths: options.attachedPaths ?? [], ...(options.named ? { named: options.named } : {}), commands, sandboxed, ...(options.mode ? { mode: options.mode } : {}), ...(options.ask ? { ask: options.ask } : {}), ...(options.member ? { member: true } : {}) }
+  const policy: NativePolicy = { cwd, roots, workspace: options.paths.workspace, privateDir: options.paths.privateDir, cacheDir: options.paths.cache, attachedPaths: options.attachedPaths ?? [], ...(granted.length ? { granted } : {}), ...(options.named ? { named: options.named } : {}), commands, sandboxed, ...(options.mode ? { mode: options.mode } : {}), ...(options.ask ? { ask: options.ask } : {}), ...(options.member ? { member: true } : {}) }
   const ready = () => (policy.mode === 'auto' && policy.sandboxed === true) || ((policy.mode ?? 'once') === 'once' && policy.commands.allowed)
   return {
     cwd,
     workspace: options.paths.workspace,
     readRoots: roots,
+    ...(granted.length ? { writeRoots: granted } : {}),
     commands: options.commands ?? 'open',
     ...(sandboxed ? { sandbox: {
       enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true,
       network: { allowedDomains: [], strictAllowlist: true },
-      filesystem: { denyRead: [options.paths.privateDir], denyWrite: roots.filter(root => root !== cwd && !within(root, cwd)) },
+      filesystem: { denyRead: [options.paths.privateDir], denyWrite: reach.filter(root => root !== cwd && !within(root, cwd)), ...(granted.length ? { allowWrite: granted } : {}) },
     } } : {}),
     ...(options.mode ? { mode: options.mode } : {}),
     ready,
