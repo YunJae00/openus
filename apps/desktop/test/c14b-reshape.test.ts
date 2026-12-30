@@ -58,7 +58,8 @@ describe('c14b: a reshape keeps the constraints of the ask the last reply answer
 
   it('ipc hands the thread to the model turn and holds no reshape step', () => {
     const ipc = readFileSync(resolve(__dirname, '../src/main/ipc.ts'), 'utf8')
-    expect(ipc).toContain('history: savedHistory.map((turn) => ({ role: turn.role, text: withAttached(turn.text, turn.attachments), at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, withAttached(request.message, request.attachments), {')
+    expect(ipc).toContain('const thread = savedHistory.map((turn) => ({ role: turn.role, text: withAttached(turn.text, turn.attachments), at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) }))')
+    expect(ipc).toContain('history: thread }, withAttached(request.message, request.attachments), {')
     expect(ipc).not.toMatch(/reshape|askedBefore/i)
   })
 })
