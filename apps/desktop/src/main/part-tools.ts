@@ -20,18 +20,26 @@ export function partTools(menu: readonly AgentTool[], brief: () => string, clock
 export const REPORT_ROUND_MS = 6_000
 export const MIN_PART_MS = TEAM_ANSWER_MS / 2
 
-export interface FinishClock { now: AbortSignal; at(): number; left(): number; start(due: number, scale?: number): void; read(): void; stop(): void }
+export const PROGRESS_MS = 15_000
+const CLOSING_MS = 90_000
+export interface FinishClock { now: AbortSignal; at(): number; left(): number; moved(): number; start(due: number, scale?: number): void; read(): void; stop(): void }
 const closing = new Set<string>()
 export const partClosing = (at: string): boolean => closing.has(at)
 export const partHome = (at: string): void => { closing.delete(at) }
 export function finishClock(sources: ReadonlySet<string>, part?: string): FinishClock {
   const now = new AbortController()
   if (part) { closing.delete(part); now.signal.addEventListener('abort', () => closing.add(part), { once: true }) }
-  let timer: ReturnType<typeof setTimeout> | undefined, at = Infinity
-  const read = (): void => { if (Date.now() >= at && sources.size) now.abort() }
+  let timer: ReturnType<typeof setTimeout> | undefined, at = Infinity, first = Infinity, last = Infinity, seen = sources.size, grewAt = -Infinity, window = PROGRESS_MS
+  const grown = (): void => { if (sources.size > seen) { seen = sources.size; grewAt = Date.now() } }
+  const read = (): void => { grown(); if (Date.now() >= at && sources.size) now.abort() }
+  const wake = (): void => {
+    grown()
+    const next = Math.min(grewAt + window, last)
+    if (next > Date.now() && next > at) { at = next; timer = setTimeout(wake, at - Date.now()) } else { at = Math.min(at, Date.now()); read() }
+  }
   return {
-    now: now.signal, at: () => at, left: () => at - Date.now(), read,
-    start: (due, scale = 1) => { clearTimeout(timer); at = Math.max(Date.now(), Math.floor(due - HAND_BACK_MS * scale)); timer = setTimeout(() => { at = Math.min(at, Date.now()); read() }, at - Date.now()) },
+    now: now.signal, at: () => at, left: () => at - Date.now(), moved: () => at === Infinity ? 0 : Math.max(0, at - first), read,
+    start: (due, scale = 1) => { clearTimeout(timer); window = PROGRESS_MS * scale; at = first = Math.max(Date.now(), Math.floor(due - HAND_BACK_MS * scale)); last = first + (LATE_CEILING_MS - CLOSING_MS) * scale; timer = setTimeout(wake, at - Date.now()) },
     stop: () => clearTimeout(timer),
   }
 }
@@ -53,13 +61,13 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
   const overdue = (): void => { late = true; round.abort() }
   const arm = (ms: number): void => { clearTimeout(ceiling); ceiling = setTimeout(overdue, ms) }
   arm(windowMs + LATE_CEILING_MS * scale)
-  const left = (): number => Math.min(finish.left(), due - Date.now()) / scale
+  const left = (): number => Math.min(finish.left(), due + finish.moved() - Date.now()) / scale
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
-  const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => partAsk(peer.part), { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles, !!peer.part.lookup, () => peer.ask ?? peer.goal)
+  const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => partAsk(peer.part), { searchDue: () => Math.min(finish.at(), due + finish.moved()), read: finish.read }, sources, titles, !!peer.part.lookup, () => peer.ask ?? peer.goal)
   const handBack = handBackTool(peer.part, left, (back, done, wrote) => { if (back) given = back; if (done) { ready = back; words = wrote || words; round.abort(); if (back) picked(peer.at, back) } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup, landed: () => notes(peer.at), refused: text => { words = text || words } })
   const tried = (tool: AgentTool): AgentTool => ({ ...tool, run: (args, context) => { worked = true; return tool.run(args, context) }, ...(tool.runRich ? { runRich: (args, context) => { worked = true; return tool.runRich!(args, context) } } : {}) })
   const asks = asking.map((tool): AgentTool => ({ ...tool, run: async (args, context) => { const out = await tool.run(args, context); passedOn ||= whatStarted(out).started; return out } }))
-  const owed = (): string | undefined => ready || passedOn || given && (worked || given.items.length) || Date.now() >= due || finish.now.aborted || (peer.part.lookup ? sources.size > 0 && left() < REPORT_ROUND_MS : worked) ? undefined : NOT_BACK
+  const owed = (): string | undefined => ready || passedOn || given && (worked || given.items.length) || Date.now() >= due + finish.moved() || finish.now.aborted || (peer.part.lookup ? sources.size > 0 && left() < REPORT_ROUND_MS : worked) ? undefined : NOT_BACK
   return {
     tools: [...own.map(tool => tried(withNotes(keepNames(reads.find(one => one.name === tool.name) ?? tool, names), () => notes(peer.at)))), ...asks, handBack],
     limits: { owed, ...(peer.part.lookup ? { lookup: true, finishNow: finish.now } : {}) },

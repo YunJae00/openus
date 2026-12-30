@@ -28,7 +28,7 @@ const SPLIT_CAP_MS = 35_000
 const CHAIN_CAP_MS = 45_000
 const MAKE_CAP_MS = 60_000
 export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
-export const LATE_CEILING_MS = 90_000
+export const LATE_CEILING_MS = 600_000
 const ROUND_LEFT_MS = 6_000
 const NOT_LOOKED = { accepted: false as const, reason: 'Nothing has been looked up for this part yet. Look it up with your tools first, then hand back what they return.' }
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'

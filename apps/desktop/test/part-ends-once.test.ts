@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ANSWER_FROM_THIS, HAND_BACK_MS, createBot, createTask, formatAsk, jobDueMs, listTasks, runBot, updateTask, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 import { WALL_UNREAD } from 'core/src/bot-page-tools'
-import { peerWork } from '../src/main/part-tools.js'
+import { peerWork, PROGRESS_MS } from '../src/main/part-tools.js'
 import { teamRunner, tellLine, type TurnKit } from '../src/main/team-runner.js'
 import { roleMenu } from '../src/main/tool-kit.js'
 import { fakeClock } from './helpers/fake-clock.js'
@@ -80,7 +80,7 @@ it('reads in flight at the hand-back-now moment: the search that had its rows ga
   await asPart(engine, work).catch(() => undefined)
   work.end()
   expect(work.handed.aborted).toBe(true)
-  expect(at).toBe(20_000 - HAND_BACK_MS)
+  expect(at).toBe(1_000 + 8_000 + PROGRESS_MS)
   expect(fern).toContain(`- 고사리 모판 물주기 — ${bed('fern')}`)
   expect(fern).not.toContain(HELD)
   expect(fern).not.toContain(ANSWER_FROM_THIS)
@@ -246,7 +246,7 @@ it('a line for the whole job reaches a working helper with its next tool result 
   expect((await w.members())[0]).toMatchObject({ state: 'done', handBack: { status: 'done' } })
 })
 
-it('a job of four parts with a fifth added three seconds in: every part is home once by the job\'s due time plus one hand-back, with what it read, and the result is written at most twice', async () => {
+it('a job of four parts with a fifth added three seconds in: each part is told to hand back once the progress window has passed since its last new page, every part is home once by the job\'s due time plus one hand-back, with what it read, and the result is written at most twice', async () => {
   const MODEL_MS = 4_000
   const open = reader({ a1: 2_000, a2: 4_000, b1: 9_000, b2: 12_000, b3: 90_000, c1: 10_000, d1: 5_000, e1: 6_000 }, new Set(['b3']))
   const log: string[] = []
@@ -295,17 +295,17 @@ it('a job of four parts with a fifth added three seconds in: every part is home 
     '12.0 나 read b2 back',
     '13.0 마 hand_back 1 items',
     '13.0 마 home: done, 1 items',
-    '18.0 나 read b3 cut with its first line',
-    '18.0 나 told to hand back',
-    '18.0 다 told to hand back',
-    '18.0 라 told to hand back',
-    '22.0 나 hand_back 3 items',
-    '22.0 다 prose, no hand_back',
-    '22.0 라 hand_back 1 item good, 1 with no source',
-    '22.0 나 home: partial, 3 items',
-    '22.0 다 home: partial, 1 items',
-    '22.0 라 home: done, 1 items',
-    '22.0 lead result step',
+    '20.0 라 told to hand back',
+    '24.0 라 hand_back 1 item good, 1 with no source',
+    '24.0 라 home: done, 1 items',
+    '25.0 다 told to hand back',
+    '27.0 나 read b3 cut with its first line',
+    '27.0 나 told to hand back',
+    '29.0 다 prose, no hand_back',
+    '29.0 다 home: partial, 1 items',
+    '31.0 나 hand_back 3 items',
+    '31.0 나 home: partial, 3 items',
+    '31.0 lead result step',
   ])
   expect(sessions).toHaveLength(5)
   for (const m of first) expect(Date.parse(m.finishedAt!)).toBeLessThanOrEqual(due + HAND_BACK_MS)
@@ -314,7 +314,7 @@ it('a job of four parts with a fifth added three seconds in: every part is home 
   expect(parts[2]!.handBack!.items[0]).toEqual({ text: '다 모판은 열흘째 싹이 올라왔어요.', sources: [bed('c1')] })
   expect(w.reported.length).toBeGreaterThanOrEqual(1)
   expect(w.reported.length).toBeLessThanOrEqual(2)
-  expect(w.reported[0]).toBeLessThanOrEqual(due)
+  expect(w.reported[0]).toBeLessThanOrEqual(due + 8_000)
 })
 
 it('a part that makes something has no way to wait for the person either: on a teammate\'s menu ask_person answers that nobody is there, and on the lead\'s it still asks', async () => {

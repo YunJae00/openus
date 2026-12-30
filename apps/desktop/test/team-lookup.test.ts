@@ -42,7 +42,7 @@ it('runs a lookup member with reading tools only and a time box, and a making me
   expect(lookup!.options.maxCalls).toBeUndefined()
   expect(lookup!.options.finishNow).toBeInstanceOf(AbortSignal)
   expect(lookup!.options.deadlineMs).toBeUndefined()
-  expect([TEAM_ANSWER_MS, LATE_CEILING_MS]).toEqual([28_000, 90_000])
+  expect([TEAM_ANSWER_MS, LATE_CEILING_MS]).toEqual([28_000, 600_000])
   expect(lookup!.options.lookup).toBe(true)
   expect(lookup!.options.native).toBeUndefined()
   expect(lookup!.options.persona?.rule).toBe(MEMBER_RULE)

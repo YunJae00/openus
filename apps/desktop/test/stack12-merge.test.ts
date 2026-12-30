@@ -43,7 +43,7 @@ describe('stack-12 merge: one item judge', () => {
 
 describe('stack-12 merge: time and the anonymous helpers', () => {
   it('c12b left the lookup limits as c12a\'s reserve reads them', () => {
-    expect([TEAM_ANSWER_MS, LATE_CEILING_MS]).toEqual([28_000, 90_000])
+    expect([TEAM_ANSWER_MS, LATE_CEILING_MS]).toEqual([28_000, 600_000])
     expect(src('../src/main/team-runner.ts')).toMatch(/answerMs = deps\.answerMs \?\? TEAM_ANSWER_MS/)
     expect(src('../src/main/team-runner.ts')).toMatch(/windowMs = Math\.max\(partWindowMs\(task, m\), MIN_PART_MS\) \* scale/)
   })

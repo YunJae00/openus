@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ANSWER_FROM_THIS, HAND_BACK_MS, createBot, createTask, jobDueMs, listTasks, partWindowMs, runBot, updateTask, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
-import { finishClock, MIN_PART_MS, peerWork } from '../src/main/part-tools.js'
+import { finishClock, MIN_PART_MS, peerWork, PROGRESS_MS } from '../src/main/part-tools.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
@@ -76,7 +76,7 @@ for (const id of ['claude', 'codex'] as const) {
     work.end()
     expect(sessions).toEqual(['bot-berth'])
     expect(line).toContain(ANSWER_FROM_THIS)
-    expect(started).toBe(20_000 - HAND_BACK_MS)
+    expect(started).toBe(Math.max(20_000 - HAND_BACK_MS, PROGRESS_MS))
     expect(refused).toBe(ANSWER_FROM_THIS)
     expect(opened).toEqual(urls)
     const session = given.join('\n')
@@ -214,14 +214,14 @@ it('a part\'s window is the job\'s cap less the result step less what the lead s
   expect(MIN_PART_MS).toBeLessThan(partWindowMs(task, first))
 })
 
-it('the lead spent six seconds before handing out: the part is told to finish one hand-back before the cap less the result step less six, counted from its start', async () => {
+it('the lead spent six seconds before handing out: the part that found nothing new for the progress window is told to finish no sooner than one hand-back before the cap less the result step less six, counted from its start', async () => {
   const { open } = pages(400)
   const work = peerWork(peerOf(35_000 - 7_000 - 6_000), [open], [])
   let began = 0, told = 0
   const { engine } = vendor('codex', async turn => { await turn.call('open_page', { url: address(1) }); await turn.cut(); told = Date.now(); await turn.call('hand_back', { items: [{ text: tail(1), sources: [address(1)] }], status: 'partial' }).catch(() => undefined); return '' })
   await runBot({ engine, workdir: '/w' as EngineCwd, tools: work.tools }, '선석별 접안료 알아봐 줘', { signal: work.handed, session: 'bot-berth', guided: false, role: 'teammate', onStart: () => { began = Date.now(); work.begin() }, ...work.limits }).catch(() => undefined)
   work.end()
-  expect(told - began).toBe(35_000 - 7_000 - 6_000 - HAND_BACK_MS)
+  expect(told - began).toBe(Math.max(35_000 - 7_000 - 6_000 - HAND_BACK_MS, PROGRESS_MS))
 })
 
 async function room(tag: string, engine: Engine, open: AgentTool) {

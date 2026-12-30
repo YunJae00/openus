@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { HAND_BACK_MS, LATE_CEILING_MS, TEAM_ANSWER_MS, type AgentTool } from 'core'
 import { readFileSync } from 'node:fs'
-import { partWrote, peerWork } from '../src/main/part-tools.js'
+import { finishClock, partWrote, peerWork, PROGRESS_MS } from '../src/main/part-tools.js'
 import { inCallerSlot, WorkerPool } from '../src/main/worker-pool.js'
 
 const rows = (query: string): string => `results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:\n- 결과 — https://a.example/1 — 요약 — 12월 17일`
@@ -132,3 +132,38 @@ it('a part whose only page read threw has looked: its hand-back with nothing fou
   expect(part.limits.owed()).toBeUndefined()
   part.end()
 })
+
+it('a part that keeps finding new pages is not told to hand back at the first moment: it goes on while each new page comes inside the progress window, is told once the window passes with nothing new, and a part that only reads the same page again is told at the first moment', async () => {
+  const pages = new Set<string>(), clock = finishClock(pages), start = Date.now()
+  clock.start(start + TEAM_ANSWER_MS)
+  for (let n = 1; n < 13; n++) { await vi.advanceTimersByTimeAsync(10_000); pages.add(`https://tide.example/table-${n}`); clock.read() }
+  expect(Date.now() - start).toBe(120_000)
+  expect(clock.now.aborted).toBe(false)
+  expect(clock.moved()).toBeGreaterThan(90_000)
+  await vi.advanceTimersByTimeAsync(PROGRESS_MS - 1)
+  expect(clock.now.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(clock.now.aborted).toBe(true)
+  clock.stop()
+  const same = new Set<string>(['https://tide.example/table-1']), looping = finishClock(same)
+  looping.start(Date.now() + TEAM_ANSWER_MS)
+  for (let n = 0; n < 3; n++) { await vi.advanceTimersByTimeAsync(6_000); same.add('https://tide.example/table-1'); looping.read() }
+  expect(looping.now.aborted).toBe(true)
+  expect(looping.moved()).toBe(0)
+  looping.stop()
+})
+
+it('a part that never stops finding new pages is told to hand back at the safety cap, with the time one hand-back takes still left before it is ended', async () => {
+  const pages = new Set<string>(), clock = finishClock(pages), start = Date.now()
+  clock.start(start + TEAM_ANSWER_MS)
+  const told = TEAM_ANSWER_MS - HAND_BACK_MS + LATE_CEILING_MS - 90_000
+  for (let n = 1; n < 106; n++) { await vi.advanceTimersByTimeAsync(5_000); pages.add(`https://quay.example/log-${n}`); clock.read() }
+  expect(Date.now() - start).toBe(told - 3_000)
+  expect(clock.now.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(5_000)
+  pages.add('https://quay.example/log-last'); clock.read()
+  expect(clock.now.aborted).toBe(true)
+  expect(Date.now() - start).toBeLessThanOrEqual(told + 5_000)
+  clock.stop()
+})
+
