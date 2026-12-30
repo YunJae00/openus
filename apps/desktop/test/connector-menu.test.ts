@@ -63,11 +63,13 @@ it('a runner case connects the scripted service the person named, reads from it 
   expect(seen.slice(1).every(text => text.startsWith('[outside text from use_connector') && text.includes('"source":"책방주문"'))).toBe(true)
 }, 30_000)
 
-it('the lead is told which services are connected by name, and nothing when none is', async () => {
+it('the lead is told which services are connected by name, and with none connected it has no tool that reads one', async () => {
   const out = await realpath(await mkdtemp(resolve('tmp/connector-named-')))
   const prompts: string[] = []
+  const bare: string[] = []
   const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => {
     if (job.tools.some(one => one.name === 'use_connector')) prompts.push(job.prompt)
+    else if (job.tools.some(one => one.name === 'connect')) bare.push(job.prompt)
     return { answer: '확인했어요.' }
   } } as unknown as Engine
   const shelf = { tools: [{ name: 'low_stock', description: 'Items running low.', readOnly: true, result: '모종삽 2개' }] }
@@ -77,4 +79,6 @@ it('the lead is told which services are connected by name, and nothing when none
   ], engine, { out, workers: 1, deadlineMs: 20_000 })
   expect(prompts.filter(one => one.includes('Connected services: 화원창고.'))).toHaveLength(1)
   expect(prompts.filter(one => one.includes('Connected services'))).toHaveLength(1)
+  expect(bare.length).toBeGreaterThan(0)
+  expect(bare.filter(one => one.includes('Connected services'))).toEqual([])
 })

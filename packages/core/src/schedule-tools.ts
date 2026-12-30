@@ -82,7 +82,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
   return {
     name: 'schedule', effect: 'act', acts: false,
     facts: true,
-    description: 'Keep work to run by itself at a local time, once on a date or on given days, maybe repeating, or when something new appears. list: what is kept, whose, how it ran. run: once now.',
+    description: 'The person\'s timetable and routines: work that runs by itself at a local time, once on a date or on given days, maybe repeating, or when something new appears. list: all of it, whose, how it ran. run: once now.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['action'],
       properties: {

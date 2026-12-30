@@ -1,5 +1,5 @@
 import type { StringKey, Translate } from '../i18n.js'
-import { readsKorean } from '../../../shared/reads-korean.js'
+import { mostlyLatin, readsKorean } from '../../../shared/reads-korean.js'
 import { WORK_KO } from './threadLangKo.js'
 import { isStep } from '../../../shared/bot-state.js'
 
@@ -70,7 +70,7 @@ export function stepLabel(t: Translate, line: string, page = ''): string {
   const key = STEP_LABEL[match[1]!]
   if (key) {
     const arg = match[2]!.trim()
-    if (arg) return t(key, { arg })
+    if (arg && !(t.lang === 'ko' && mostlyLatin(arg))) return t(key, { arg })
     const text = t(key, { arg: BLANK }).replace(BLANK_NOTE, '')
     return text.includes(BLANK) ? t(BARE[match[1]!] ?? 'bots.working') : text
   }

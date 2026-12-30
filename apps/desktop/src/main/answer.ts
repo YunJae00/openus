@@ -351,6 +351,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const handedOut = internal ? '' : jobFacts(jobs, room?.id ?? botId, new Date(), (task, part) => partStep(`${task}/${part}`), botId)
     const me = bots.find(bot => bot.id === botId)
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
+    if (!services.length && !/https?:\/\//i.test(message)) everyTool = everyTool.filter(tool => tool.name !== 'use_connector')
     const desk = world.friends ?? world.machine?.friends
     const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
     const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), roster: [roster, handedOut].filter(Boolean).join('\n\n'), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), language }

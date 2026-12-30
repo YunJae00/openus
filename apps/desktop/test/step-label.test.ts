@@ -24,3 +24,11 @@ it('never leaves empty parentheses for any step tool', () => {
   const tools = ['find_procedure', 'search_memory', 'read_note', 'search_web', 'open_page', 'read_open_page', 'propose_note', 'ask_person', 'run_procedure', 'press', 'type_text', 'choose', 'scroll', 'hover', 'press_key', 'press_point', 'reveal', 'look', 'aside', 'resume']
   for (const tool of tools) for (const tr of [t, ko, koParticles]) expect(stepLabel(tr, `${tool}: `)).not.toMatch(/\(\s*\)/)
 })
+
+it('a Korean room names the words searched for only when they read in its language', () => {
+  expect(stepLabel(ko, 'search_web: 군산 근대 거리 걷기 좋은 계절')).toBe('“군산 근대 거리 걷기 좋은 계절” 검색하는 중')
+  expect(stepLabel(ko, 'search_web: Gunsan old town walking season guide official')).toBe('검색하는 중')
+  expect(stepLabel(ko, 'search_web: Gunsan 근대 거리 walking season guide official tips')).toBe('검색하는 중')
+  expect(stepLabel(ko, 'search_web: LG gram 무게')).toBe('“LG gram 무게” 검색하는 중')
+  expect(stepLabel(t, 'search_web: Gunsan old town walking season guide official')).toBe('Searching the web for “Gunsan old town walking season guide official”')
+})

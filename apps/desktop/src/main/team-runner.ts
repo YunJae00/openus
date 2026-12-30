@@ -652,7 +652,7 @@ export function teamRunner(deps: {
         const task = await find(taskId), part = task?.team?.members.find(m => m.id === id && memberOpen(m))
         if (!task || TERMINAL.includes(task.state) || channelOf(task) !== leadChannel || !part || !deps.partCards) return 'cancel'
         const cards = partCards.get(key) ?? partCards.set(key, deps.partCards({ botId: task.botId, goal: task.goal, scheduled: !!(task.scheduled || task.from), room: task.room })).get(key)!
-        const prefix = `${partName(part)}: `
+        const prefix = part.own ? '' : `${partName(part)}: `
         const waitEnds = laneWaits(channel)
         return cards.ask(own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)({ ...what, words: `${prefix}${what.words}` }).finally(waitEnds)
       }) as Ask

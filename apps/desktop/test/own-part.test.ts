@@ -161,7 +161,7 @@ it('O7: a stop while the own part works aborts it and releases the part, nothing
   expect(job!.team!.members.map(m => ({ state: m.state, ended: m.ended }))).toEqual([{ state: 'released', ended: 'stopped' }])
 })
 
-it('O8: an own part still working after its lead step ended raises its cards in the room, from a tool ask and from a command ask alike, and goes on with the answer, approved or declined', async () => {
+it('O8: an own part still working after its lead step ended raises its cards in the room, from a tool ask and from a command ask alike, with the words of the card alone and none of the brief the bot wrote to itself, and goes on with the answer, approved or declined', async () => {
   const verdicts: string[] = []
   const make = async (job: MakeJob): Promise<Made> => {
     await leadEnded(desk)
@@ -177,20 +177,20 @@ it('O8: an own part still working after its lead step ended raises its cards in 
   }, undefined, make)
   await desk.chat('누리', '동아리 회비 장부 엑셀로 정리해 줘')
   const first = await openCard(desk.paths)
-  expect(first.words).toBe('동아리 회비 장부 엑셀: Open the club page')
+  expect(first.words).toBe('Open the club page')
   expect(desk.tasks.activeChannels()).toEqual([])
   expect((await desk.jobs('누리'))[0]!.state).toBe('waiting')
   expect(await own(desk)).toEqual(['working'])
   await desk.call('tasks:decide', first.task, first.id, 'approve')
   const second = await openCard(desk.paths, first.id)
-  expect(second.words).toBe('동아리 회비 장부 엑셀: Run this command? ls')
+  expect(second.words).toBe('Run this command? ls')
   expect(await own(desk)).toEqual(['working'])
   await desk.call('tasks:decide', second.task, second.id, 'decline')
   await vi.waitFor(async () => expect((await desk.jobs('누리'))[0]!.state).toBe('done'))
   expect(verdicts).toEqual(['approve', 'deny'])
   const [job] = await desk.jobs('누리')
   expect(job!.team!.members.filter(m => m.own).map(m => ({ result: m.result, ended: m.ended }))).toEqual([{ result: '회비 장부를 만들었어요.', ended: undefined }])
-  expect((await desk.room('누리')).filter(line => line.startsWith('card:'))).toEqual(['card:동아리 회비 장부 엑셀: Open the club page:approved', 'card:동아리 회비 장부 엑셀: Run this command? ls:declined'])
+  expect((await desk.room('누리')).filter(line => line.startsWith('card:'))).toEqual(['card:Open the club page:approved', 'card:Run this command? ls:declined'])
   expect((await desk.room('누리')).filter(line => line === '동아리 회비 장부를 만들었어요.')).toHaveLength(1)
 })
 
@@ -206,7 +206,7 @@ it('O9: a stop while the own part waits on its card closes the card and the ask 
   await openCard(desk.paths)
   await desk.stop('누리')
   await vi.waitFor(() => expect(verdicts).toEqual(['cancel']))
-  await vi.waitFor(async () => expect((await desk.room('누리')).filter(line => line.startsWith('card:'))).toEqual(['card:여행 경비 정산표: Open the club page:closed']))
+  await vi.waitFor(async () => expect((await desk.room('누리')).filter(line => line.startsWith('card:'))).toEqual(['card:Open the club page:closed']))
   const [job] = await desk.jobs('누리')
   expect(job!.state).toBe('stopped')
   expect(job!.team!.members.map(m => ({ state: m.state, ended: m.ended }))).toEqual([{ state: 'released', ended: 'stopped' }])

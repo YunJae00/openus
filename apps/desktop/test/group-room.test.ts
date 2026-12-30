@@ -380,7 +380,7 @@ it('a member making a file in a group leaves the floor: another member answers m
   expect(await working()).toEqual([[true, desk.bots['가람']!.id, 'running']])
   expect((await view()).waiting).toBeUndefined()
   ask()
-  await vi.waitFor(async () => expect(await desk.room('가람')).toEqual(['card:캠핑 준비물 표: Read the gear list:open']))
+  await vi.waitFor(async () => expect(await desk.room('가람')).toEqual(['card:Read the gear list:open']))
   expect((await view()).waiting).toEqual([desk.bots['가람']!.id])
   expect(await desk.room('나린')).toEqual([])
   const card = (await listTasks(desk.paths)).find(task => task.approvals.length)!
@@ -391,7 +391,7 @@ it('a member making a file in a group leaves the floor: another member answers m
   await vi.waitFor(async () => expect((await desk.lines()).at(-1)).toBe('가람>가람: 캠핑 준비물 표 만들었어요.'))
   await desk.idle()
   expect(await desk.lines()).toEqual(['나>@가람 캠핑 준비물 표로 만들어 줘', '가람>가람: 준비물 표 만들게요.', '나>@나린 텐트는 누가 챙겨?', '나린>나린: 텐트는 제가 챙길게요.', '가람>가람: 캠핑 준비물 표 만들었어요.'])
-  expect(await desk.room('가람')).toEqual(['card:캠핑 준비물 표: Read the gear list:approved'])
+  expect(await desk.room('가람')).toEqual(['card:Read the gear list:approved'])
 })
 
 it('the first speaker that hands work out owns the room\'s job: a later speaker\'s assign is refused with the owner\'s name and starts nothing, it is told that job and may steer it, the next message that names nobody goes to the owner, and the room has one job and one result', async () => {
