@@ -5,7 +5,7 @@ import { contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, SETTLES_
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
-import { botNativeTools, commandSandbox } from './native-tools.js'
+import { botNativeTools, commandSandbox, standingStore } from './native-tools.js'
 import type { OfficePort } from './office-live.js'
 import type { Ask } from './page-actions.js'
 import { taskOutputs, taskRoot } from './file-work.js'
@@ -114,8 +114,9 @@ export async function commandsFor(world: World, channel: string, message: string
   return botNativeTools({ paths: world.paths, channel, home: machine.home, commands: commandSandbox(world.engine.id), mode: 'auto', named: message, said: message, ask: machine.ask, onStep: line => machine.onCommand(line), audit: () => {} })
 }
 
+const OWN_PART_ROWS = 8
 export async function makePart(world: World, message: string, job: MakeJob, tools: AgentTool[], native?: NativeTools): Promise<AgentLoopResult> {
-  const own: World = { ...world, history: [] }
+  const own: World = { ...world, history: world.history.slice(-OWN_PART_ROWS) }
   delete own.team
   const ran = await answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onProgress: job.onProgress, onStep: job.onStep, onUsage: job.onUsage, onObservation: job.onObservation, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ build: { what: job.what }, outputs: priorOutputLines(job.resumed?.made ?? []) }) })
   if (!ran.result) throw ran.failure
@@ -149,7 +150,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
     },
     files: { readable: [], workFolder, consent: machine ? { ask: machine.ask } : {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted(), trash: async path => { await mkdir(join(paths.cache, 'trash'), { recursive: true }); await renameWithRetry(path, join(paths.cache, 'trash', `${Date.now()}-${basename(path)}`)) } } },
     ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), assertActive: () => signal?.throwIfAborted() } } : {}),
-    host: { activity: async () => null, notifications: async () => [], approvals: approvalsStore(paths.cache), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
+    host: { activity: async () => null, notifications: async () => [], approvals: standingStore(approvalsStore(paths.cache), paths), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
     ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal), make: job => makePart(world, job.resumed?.prompt ?? message, job, menuFor(world, job.lane, message, job.signal, own), own) }, changed: () => {} } } : {}),
     pages: { engine: world.engine, step: () => {}, language: spokenIn(world.history, message) },
     ...(machine ? { apps: { desk: machine.desk, office: machine.office, ask: machine.ask, engine: world.engine, step: () => {}, language: spokenIn(world.history, message) }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message, card: what => machine.ask(what) } } : {}),

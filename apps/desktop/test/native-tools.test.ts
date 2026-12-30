@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, utimes, writeFile } from 'node:f
 import { join, resolve } from 'node:path'
 import { vaultPaths } from 'core'
 
-import { botNativeTools, mentionedOutputs, nativeDecision, nativeSummary, rememberWorkFolder, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
+import { botNativeTools, standingStore, mentionedOutputs, nativeDecision, nativeSummary, rememberWorkFolder, workFolderFor, type NativePolicy } from '../src/main/native-tools.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { COMMAND_DELETE_RULE, NO_COMMAND_DELETE, sessionFlags, sessionRules } from 'core/src/prompt'
 
@@ -459,12 +459,23 @@ describe('where a bot works', () => {
     expect((await opened.decide('Read', { file_path: join(paths.privateDir, 'folder-grants.json') }, signal)).behavior).toBe('deny')
     const later = await botNativeTools({ ...options, said: '아까 하던 거 이어서' })
     expect(later.writeRoots).toEqual([project])
+    const standing = standingStore({ list: async () => [], forget: async () => undefined }, paths)
+    expect(await standing.folders()).toEqual([project])
+    expect(await standing.closeFolder(join(root, 'outside'))).toBe(false)
+    expect(await standing.closeFolder(project)).toBe(true)
+    const closed = await botNativeTools({ ...options, said: '하던 거 마저 해줘' })
+    expect(closed.writeRoots).toBeUndefined()
+    expect((await closed.decide('Read', { file_path: join(project, 'src', 'main.ts') }, signal)).behavior).toBe('deny')
+    verdicts.push('approve')
+    const again = await botNativeTools({ ...options, said: `${project} 폴더 한 번 더 봐줘` })
+    expect(asked).toHaveLength(3)
+    expect(again.writeRoots).toEqual([project])
     await mkdir(join(root, 'outside', 'second'))
     await mkdir(join(root, 'outside', '.keys', 'deploy'), { recursive: true })
     await mkdir(join(root, 'outside', 'AppData', 'Roaming'), { recursive: true })
     const second = await realpath(join(root, 'outside', 'second'))
     const quiet = await botNativeTools({ ...options, named: second, said: `${paths.privateDir} 하고 ${await realpath(root)} 하고 ${join(root, 'outside', 'missing')} 하고 ${join(project, 'src')} 하고 ${join(root, 'outside', '.keys', 'deploy')} 하고 ${join(root, 'outside', 'AppData', 'Roaming')} 봐줘` })
-    expect(asked).toHaveLength(2)
+    expect(asked).toHaveLength(3)
     expect(quiet.writeRoots).toEqual([project])
     expect((await botNativeTools({ ...options, ask: undefined, said: second })).writeRoots).toEqual([project])
     await rm(project, { recursive: true })

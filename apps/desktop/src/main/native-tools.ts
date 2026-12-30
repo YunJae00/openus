@@ -5,7 +5,7 @@ import { readFile } from 'core'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
-import { writeJsonFile, artifactHref, fileWorkTools, type FileCard, type NativeDecision, type NativeTools, type PermissionMode, type TurnStep, type VaultPaths } from 'core'
+import { writeJsonFile, artifactHref, fileWorkTools, type ApprovalRule, type FileCard, type NativeDecision, type NativeTools, type PermissionMode, type TurnStep, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { replacedLinks, withCards } from '../shared/file-cards.js'
 import { artifactDirectory, ensureTaskFolder, grantedFolders, grantsFile, latestResultOutputs, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, textOutputName, twinsFile } from './file-work.js'
@@ -279,6 +279,17 @@ function grantFolder(paths: VaultPaths, folder: string): Promise<void> {
   grantWrites = pending.catch(() => undefined)
   return pending
 }
+function closeFolder(paths: VaultPaths, folder: string): Promise<boolean> {
+  const pending = grantWrites.then(async () => {
+    const kept = await grantedFolders(paths)
+    if (!kept.includes(folder)) return false
+    await writeJsonFile(grantsFile(paths), kept.filter(one => one !== folder))
+    return true
+  })
+  grantWrites = pending.catch(() => undefined)
+  return pending
+}
+export const standingStore = (approvals: { list(): Promise<ApprovalRule[]>; forget(fingerprint: string): Promise<void> }, paths: VaultPaths) => ({ list: () => approvals.list(), forget: (fingerprint: string) => approvals.forget(fingerprint), folders: () => grantedFolders(paths), closeFolder: (folder: string) => closeFolder(paths, folder) })
 async function namedFolders(said: string | undefined, closed: string[], open: string[], home = homedir()): Promise<string[]> {
   const found: string[] = []
   for (const [written] of (said ?? '').matchAll(/(?:~|[A-Za-z]:)?[\\/][^\s"'`<>|*?]+/g)) {

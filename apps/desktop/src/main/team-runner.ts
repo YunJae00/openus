@@ -8,7 +8,7 @@ import { askedIn } from './task-closing.js'
 import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
 import { laneWaits, laneWorks } from './work-pulse.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, leaveNote, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
-import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
+import { OWN_WATCH_MS, PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
 import { assignTool, buildTool, ownShare, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, dueOwed, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
 import { finishClock, MIN_PART_MS, NOT_BACK, partClosing, partHome, partTools, REPORT_ROUND_MS } from './part-tools.js'
@@ -159,12 +159,14 @@ export function teamRunner(deps: {
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', ask = '', askRoom = { botId: '' } as { room?: string | undefined; botId: string }, board = '', source: { botId: string; id: string } | undefined, due = Date.now() + answerMs, windowMs = answerMs
     let resumed: Resumed | undefined
     let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0, cause: PartCause | undefined, failing = ''
-    const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => inTools > 0 || waitsForPerson(key), reason => { watched = reason; control.abort() })
+    const windows = { start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }
+    const watch = stallWatch(windows, () => inTools > 0 || waitsForPerson(key), reason => { watched = reason; control.abort() })
     let charged = leads.has(leadChannel)
     try {
       const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; ask = `${askCard(task.team)}\n${task.goal}`; askRoom = { room: task.room, botId: task.botId }; source = task.inbox ? { botId: task.botId, id: task.inbox } : undefined; if (m) windowMs = Math.max(partWindowMs(task, m), MIN_PART_MS) * scale; if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { resumed = resumedPart(task, m); board = jobBoard(task, id); return memberLifecycle.start(m)! } return undefined })
       if (!me) return { retry, used, due }
       entry.me = me
+      if (me.own) Object.assign(windows, { start: OWN_WATCH_MS.start * scale, silence: OWN_WATCH_MS.silence * scale })
       if (resumed && source) resumed = { ...resumed, prompt: withAttached(resumed.prompt, (await inboxItem(paths, source.botId, source.id))?.request?.attachments) }
       due = until ?? Date.now() + windowMs
       deps.memberStarted?.(taskId, id)

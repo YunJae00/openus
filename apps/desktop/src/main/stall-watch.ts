@@ -1,4 +1,5 @@
 export const PART_WATCH_MS = { start: 18_000, silence: 15_000 } as const
+export const OWN_WATCH_MS = { start: 150_000, silence: 150_000 } as const
 export type WatchEnd = 'never-started' | 'stalled'
 type WatchPhase = 'dispatched' | 'responding'
 const WATCH: Record<WatchPhase, { window: keyof typeof PART_WATCH_MS; end: WatchEnd }> = { dispatched: { window: 'start', end: 'never-started' }, responding: { window: 'silence', end: 'stalled' } }

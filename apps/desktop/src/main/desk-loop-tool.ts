@@ -1,4 +1,4 @@
-import { collectResult, sayFirst, DESK_LOOK_RULES, DESK_PLAN_SCHEMA, extractJson, MODEL_TIER, PAGE_TEXT_CAP, siteHost, USE_WEB, webDesk, WEB_PLAN_PREFIX, type AgentTool, type SignIn, type WebCourier, type DeskObservation, type DeskSkills, type Engine, type EngineCwd, type ToolSessionCall } from 'core'
+import { BUILD_TOOL, collectResult, sayFirst, DESK_LOOK_RULES, DESK_NOT_APP, DESK_PLAN_SCHEMA, extractJson, MODEL_TIER, PAGE_TEXT_CAP, siteHost, USE_WEB, webDesk, WEB_PLAN_PREFIX, type AgentTool, type SignIn, type WebCourier, type DeskObservation, type DeskSkills, type Engine, type EngineCwd, type ToolSessionCall } from 'core'
 import { DESK_LOOK_CALLS, deskLoop, type DeskLoopInputs, type DeskResult } from './desk-loop.js'
 import { currentModelCallContext, withModelCallContext } from './model-call-metrics.js'
 
@@ -6,6 +6,7 @@ export const USE_APP = 'use_app'
 export type DeskPlanner = (prompt: string, signal: AbortSignal, heard?: (soFar: string) => void) => Promise<string>
 export const vendorPlan = (engine: Engine, workdir: EngineCwd): DeskPlanner => (prompt, signal, heard) => collectResult(engine, { prompt, tier: MODEL_TIER.hands, jsonSchema: DESK_PLAN_SCHEMA, workdir, signal }, heard)
 export const startedNothing = (result: string): boolean => { try { const said = JSON.parse(result) as Partial<DeskResult>; return said.status === 'blocked' && !said.steps?.length } catch { return true } }
+const NOT_APP_WAY = `nothing was done: this is not work inside an app window; ${BUILD_TOOL.name} runs a command or a script and makes or changes a file, and the file tools find, read, move and delete files`
 const HELPER_MISSING = JSON.stringify({ status: 'blocked', reason: 'helper_missing', delivery: 'not_delivered' })
 
 export interface UseAppInputs {
@@ -54,7 +55,7 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
       })).finally(() => quiet.end(worked))
       inputs.ended(result)
       if (result.status === 'interrupted') await inputs.heardOut(context.signal ?? new AbortController().signal)
-      return JSON.stringify(inputs.language ? { ...result, personWritesIn: inputs.language } : result)
+      return JSON.stringify({ ...result, ...result.reason === DESK_NOT_APP ? { way: NOT_APP_WAY } : {}, ...inputs.language ? { personWritesIn: inputs.language } : {} })
     },
   })
 }

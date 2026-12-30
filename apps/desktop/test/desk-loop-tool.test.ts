@@ -51,7 +51,10 @@ describe('use_app', () => {
     const back = scene(true, engine => engine, () => null, undefined, true)
     const chat = { say: null, actions: [{ do: 'chat', id: null, name: null, role: null, text: null, reader: null, key: null, app: null }], vision: false, done: false }
     const tool = useAppTool({ blocked: async error => { throw error }, channel: 'bot-lead', tools: [fake('app_read', back.calls)], engine: back.engine, available: () => true, plan: async () => JSON.stringify(chat), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? observation : undefined, unseen: () => ({ seen: () => back.looks.push('shown'), end: worked => back.looks.push(worked ? 'worked' : 'let go') }), windows: async () => [{ name: 'Fixture', foreground: true }], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), heardOut: async () => undefined, step: () => undefined, skills: noSkills, ended: () => undefined })
-    expect(JSON.parse(await tool.run({ goal: 'How many weeks are in a year' }, { task: 'weeks' }))).toMatchObject({ status: 'blocked', reason: 'not_app_work', steps: [] })
+    const given = JSON.parse(await tool.run({ goal: 'Run lint.sh in the garden folder' }, { task: 'lint' })) as { way?: string }
+    expect(given).toMatchObject({ status: 'blocked', reason: 'not_app_work', steps: [] })
+    expect(given.way).toMatch(/^nothing was done: .*build runs a command or a script/)
+    expect(JSON.parse(await acted.tool.run({ app: 'Fixture', goal: 'Put oat bread in the note' }, { task: 'note' }))).not.toHaveProperty('way')
     expect(back.calls).toEqual(['app_read'])
     expect(back.looks).toEqual(['let go'])
   })

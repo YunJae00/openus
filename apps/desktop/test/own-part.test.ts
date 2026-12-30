@@ -6,6 +6,7 @@ import { jobFacts, listTasks, TASK_TOKEN_BUDGET, teamFiles, updateTask, type Age
 import { handedBack, peerDesk, said } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 import { rebriefLine, type Made, type MakeJob } from '../src/main/team-runner.js'
+import { OWN_WATCH_MS, PART_WATCH_MS } from '../src/main/stall-watch.js'
 import { botNativeTools } from '../src/main/native-tools.js'
 import { botChannel } from '../src/shared/place.js'
 import { partStep } from '../src/main/turn-state.js'
@@ -124,11 +125,28 @@ it('a build whose model call goes silent is ended as stalled, its next build on 
   }, undefined, job => { jobs.push(job); if (job.what === '행사 시간표') return Promise.resolve({ answer: '시간표를 만들었어요.' }); job.onStart(); job.onToken(); return new Promise<Made>(() => undefined) })
   await desk.chat('누리', '명단이랑 시간표 만들어 줘')
   await vi.waitFor(async () => expect(await desk.room('누리')).toContain('명단은 못 만들었고 시간표는 만들었어요.'))
-  expect(jobs.map(job => [job.what, job.signal.aborted])).toEqual([['참가자 명단', true], ['참가자 명단', true], ['행사 시간표', false]])
+  expect(jobs.map(job => [job.what, job.signal.aborted])).toEqual([['참가자 명단', true], ['행사 시간표', false]])
   const [job] = await desk.jobs('누리')
   expect(job!.state).toBe('done')
   expect(job!.team!.members.map(m => [m.ended, m.result])).toEqual([['stalled', undefined], [undefined, '시간표를 만들었어요.']])
   expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
+})
+
+it('an own part whose model is silent for longer than a lookup part may be, and then goes on, is not ended: the session\'s own cut of a silent step comes first, and only a silence past the own part\'s window ends it as stalled', async () => {
+  const jobs: MakeJob[] = []
+  let late = 0
+  const desk = await peerDesk(['보람'], async step => {
+    if (step.extra?.report) return said('안내문을 만들었어요.')
+    await step.use('build', { what: '동아리 안내문' })
+    return said('안내문을 만들게요.')
+  }, undefined, async job => { jobs.push(job); job.onStart(); await new Promise(go => setTimeout(go, PART_WATCH_MS.start + PART_WATCH_MS.silence)); late = Date.now(); job.onToken(); await new Promise(go => setTimeout(go, PART_WATCH_MS.silence * 3)); return { answer: '안내문을 만들었어요.' } })
+  await desk.chat('보람', '동아리 안내문 만들어 줘')
+  await vi.waitFor(async () => expect(await desk.room('보람')).toContain('안내문을 만들었어요.'))
+  expect(late).toBeGreaterThan(0)
+  expect(jobs.map(job => job.signal.aborted)).toEqual([false])
+  const [job] = await desk.jobs('보람')
+  expect(job!.team!.members.map(m => [m.ended, m.attempts, m.result])).toEqual([[undefined, undefined, '안내문을 만들었어요.']])
+  expect(OWN_WATCH_MS.silence).toBeGreaterThan(PART_WATCH_MS.silence * 3)
 })
 
 it('a build stuck in a step that never returns is cut at its ceiling past the due time, the next build runs, and the one result still comes back', async () => {
@@ -428,6 +446,19 @@ it('the build step of a resumed own part is told the files it saved before', asy
   } finally { await rm(root, { recursive: true, force: true }) }
   expect(seen[0]!.prompt).toContain('화단 물주기 표 이어서')
   expect(seen[0]!.prompt).toContain('- water.csv')
+})
+
+it('the build step reads the room\'s last messages, so a thing the person points at without naming it is in front of it, and what it writes is not added to the room\'s rows', async () => {
+  const seen: ToolSessionJob[] = []
+  const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { seen.push(job); return { answer: '파일로 만들었어요.' } } } as unknown as Engine
+  const root = await mkdtemp(join(process.cwd(), 'tmp', 'own-part-'))
+  try {
+    const world = await openWorld(root, engine)
+    world.history.push({ role: 'user', text: '텃밭 모종 값 알려 줘' }, { role: 'assistant', text: '상추 모종은 한 판에 4,200원, 고추 모종은 6,800원이에요.' })
+    await makePart(world, '방금 그 내용 파일로 남겨 줘', { what: '모종 값 파일', lane: 'x', signal: new AbortController().signal, tokenBudget: 50_000, onStart: () => undefined, onToken: () => undefined, onProgress: () => undefined, onStep: () => undefined, onUsage: () => undefined, waitingForPerson: () => false, takeSteer: () => [], steered: () => new Promise(() => undefined), onObservation: async () => undefined }, [])
+    expect(world.history).toHaveLength(2)
+  } finally { await rm(root, { recursive: true, force: true }) }
+  expect([seen[0]!.system, seen[0]!.opening, seen[0]!.prompt].join('\n')).toContain('고추 모종은 6,800원')
 })
 
 it('every own-part row of the state table is walked by this file', () => {

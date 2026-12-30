@@ -909,6 +909,10 @@
       "prose": 262,
       "owner": "step3-pgen-g"
     },
+    "apps/desktop/src/main/desk-loop-tool.ts": {
+      "prose": 166,
+      "owner": "step3-pgen-d"
+    },
     "apps/desktop/src/main/desktop-agent.ts": {
       "prose": 382,
       "owner": "step3-pgen-g"

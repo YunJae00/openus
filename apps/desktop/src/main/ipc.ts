@@ -160,7 +160,7 @@ import { registerFirstSetupIpc } from './first-setup.js'
 import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { answer, greet, makePart, type AnswerOptions } from './answer.js'
-import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
+import { botNativeTools, commandSandbox, standingStore, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl, openLaneAhead, openLanes, startAgentBrowser, watchOpenLanes, workOnLane } from './agent-browser.js'
 import { forgetPermissionGiveUp, permissionCardShown, permissionsOff, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
@@ -1345,6 +1345,7 @@ export function registerIpc(ctx: VaultContext): Voice {
     attachments: Awaited<ReturnType<typeof readChatAttachments>>; earlierOutputs: Awaited<ReturnType<typeof linkedOutputs>>
     recovery: string | null | undefined; guided: boolean; webOnly: boolean; audit: (kind: AuditKind, rest: { tool?: string; url?: string; detail?: string }) => void
     primary?: boolean
+    thread?: Parameters<typeof makePart>[0]['history']
   }): Promise<AgentTool[]> => {
     const { channel, engine, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit } = input
     const at = placeOf(channel)
@@ -1383,7 +1384,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       host: {
         activity: days => activitySummary(ctx, days),
         notifications: (app, days) => fromApp(ctx, app, days),
-        approvals,
+        approvals: standingStore(approvals, paths),
         preferences: settingsChat,
         confirm: async words => await team.askFor(channel, async () => 'approve')?.({ words, url: 'engram://preferences/' }) === 'approve',
         changed: () => broadcast({ type: 'bots:changed' }),
@@ -1394,7 +1395,7 @@ export function registerIpc(ctx: VaultContext): Voice {
         const since = job.resumed?.since ?? Date.now(), said = job.resumed?.prompt ?? input.said ?? turnGoals.get(channel) ?? ''
         const made = await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: withFiles('', job.resumed?.made) }])
         const own = native && await botNativeTools({ paths, channel, home: homeFolders(), cwd: native.cwd, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named: input.named, ...(input.said ? { said: input.said } : {}), ask: team.askFor(job.lane, async () => 'approve'), onStep: job.onStep, audit: (tool, detail) => audit('step', { tool, detail }) })
-        const result = await makePart({ paths, botId: at.botId, engine, friends, history: [], ...(at.room !== at.botId ? { room: { id: at.room, name: '', speaker: '' } } : {}) }, said, job, await botToolSet({ ...input, channel: job.lane, native: own, earlierOutputs: [...earlierOutputs, ...made] }), own)
+        const result = await makePart({ paths, botId: at.botId, engine, friends, history: input.thread ?? [], ...(at.room !== at.botId ? { room: { id: at.room, name: '', speaker: '' } } : {}) }, said, job, await botToolSet({ ...input, channel: job.lane, native: own, earlierOutputs: [...earlierOutputs, ...made] }), own)
         await deliverOutputs(paths, native?.cwd ?? await workFolderFor(paths, channel), result, since, said)
         return result
       } } : {}) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
@@ -1529,7 +1530,8 @@ export function registerIpc(ctx: VaultContext): Voice {
       await record.start()
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
       let tokensUsed = 0
-      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, language: spokenIn(savedHistory, request.message), audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n'), ...(quoted ? { re: quoted.text } : {}) }))
+      const thread = savedHistory.map((turn) => ({ role: turn.role, text: withAttached(turn.text, turn.attachments), at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) }))
+      const everyTool = (await botToolSet({ thread, channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, language: spokenIn(savedHistory, request.message), audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n'), ...(quoted ? { re: quoted.text } : {}) }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const rewriting = !!reporting && !!await keptTurn(paths, view?.id ?? bot.id, resultKey(reporting.id))
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, at => [...takeNotes(channel), ...team.owed(at)], (at, back) => void team.picked(at, back))
@@ -1569,7 +1571,7 @@ export function registerIpc(ctx: VaultContext): Voice {
           return written
         },
       } satisfies AnswerOptions
-      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, ...(view && speaker ? { room: { id: view.id, name: view.name, speaker: speaker.name } } : {}), history: savedHistory.map((turn) => ({ role: turn.role, text: withAttached(turn.text, turn.attachments), at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, withAttached(request.message, request.attachments), {
+      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, ...(view && speaker ? { room: { id: view.id, name: view.name, speaker: speaker.name } } : {}), history: thread }, withAttached(request.message, request.attachments), {
         ...(peer && turn?.teammate ? { signal: AbortSignal.any([signal, peer.handed]), internal: true, role: 'teammate' as const, teammate: turn.teammate, language: turn.peer!.language, tools: peer.tools, tokenBudget: turn?.tokenBudget, ...peer.limits } : {
           signal,
           internal: !!turn?.quiet,
