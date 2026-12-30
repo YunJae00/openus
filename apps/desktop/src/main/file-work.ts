@@ -279,6 +279,13 @@ export function taskOutputs(paths: VaultPaths, folder?: () => Promise<string | u
   }
 }
 
+export const grantsFile = (paths: VaultPaths) => join(paths.privateDir, 'folder-grants.json')
+export async function grantedFolders(paths: VaultPaths): Promise<string[]> {
+  const kept: unknown = await readFile(grantsFile(paths), 'utf8').then(text => JSON.parse(text), () => [])
+  const folders = Array.isArray(kept) ? kept.filter((folder): folder is string => typeof folder === 'string' && isAbsolute(folder)) : []
+  const live = await Promise.all(folders.map(folder => realpath(folder).then(async real => real === folder && (await lstat(real)).isDirectory(), () => false)))
+  return folders.filter((_, at) => live[at])
+}
 export interface ReadConsent { ask?: Ask; korean?: () => boolean; made?: ReadonlySet<string>; turn?: string }
 
 export interface FileHost {
@@ -327,7 +334,7 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
   }
   const mover = folder ? fileMoveTool(paths, lane, active) : undefined
   const findFiles = async (query: string, signal?: AbortSignal) => {
-    const found = await findLocalFiles([paths.workspace, ...USER_FOLDERS.map((dir) => app.getPath(dir))], paths.privateDir, query, signal)
+    const found = await findLocalFiles([paths.workspace, ...USER_FOLDERS.map((dir) => app.getPath(dir)), ...await grantedFolders(paths)], paths.privateDir, query, signal)
     return { ...found, matches: found.matches.filter(file => !within(paths.cache, file.path) && !within(join(paths.workspace, 'tasks'), file.path)) }
   }
   let labels: ReturnType<typeof placeLabels> | undefined
@@ -359,7 +366,7 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
       const real = await realpath(path)
       if ((await ownRoots()).some(root => within(root, real))) return true
       const roots = await Promise.all(USER_FOLDERS.map(name => realpath(app.getPath(name)).catch(() => '')))
-      if (roots.some(root => root && within(root, real))) return true
+      if ([...roots, ...await grantedFolders(paths)].some(root => root && within(root, real))) return true
       const [workspace, cache] = await Promise.all([realpath(paths.workspace).catch(() => ''), realpath(paths.cache).catch(() => resolve(paths.cache))])
       if (folder && workspace && within(workspace, real) && !within(cache, real) && !within(join(workspace, 'tasks'), real)) return true
       if (!consent.ask) return false

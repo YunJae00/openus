@@ -115,7 +115,7 @@ describe('desk plan', () => {
     expect(DESK_PLAN_PREFIX).toContain('return the one action chat')
     expect(DESK_PLAN_PREFIX).toContain('When the goal does not itself say what to do in an app on this computer, or is work')
     expect(DESK_PLAN_PREFIX).toContain('What the goal leaves open, you choose.')
-    expect(DESK_PLAN_PREFIX).toMatch(/finding, reading, moving or deleting files or folders, return the one action chat/)
+    expect(DESK_PLAN_PREFIX).toMatch(/finding, reading, moving or deleting files or folders, or running a command or script, return the one action chat/)
   })
 
   it('plans on the small tier', () => {

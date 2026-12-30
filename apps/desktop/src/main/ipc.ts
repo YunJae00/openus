@@ -146,7 +146,7 @@ import { runNow, startStanding } from './standing.js'
 import { peekWatch } from './task-watch.js'
 import { keepTask, WATCHABLE } from './watch-files.js'
 import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
-import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
+import { canLearnTurn, goesOn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
 import { partWrote, peerWork } from './part-tools.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { arrived, hearArrivals, roomNames, taskArrival, turnArrival, untold } from './arrivals.js'
@@ -1599,7 +1599,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       result.files = [...result.files ?? [], ...teamFiles(reporting).filter(card => !result.files?.some(one => one.href === card.href))]
       const linked = (): string => result.answer.trim() || !firstKept ? withFiles(result.answer, result.files) : firstKept.text
       const finished = canLearnTurn(result)
-      turnOutcomes.set(channel, { tokensUsed, ...(ran.passed ? { passed: true as const } : {}), ...(ran.delegated ? { delegated: true as const } : {}), budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !ran.delegated && !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(back ? { handBack: back } : {}), ...(firstKept && !result.answer.trim() ? { firstKey: firstKept.key } : {}), ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && linked().trim() ? { delivered: true } : {}) })
+      turnOutcomes.set(channel, { tokensUsed, ...(ran.passed ? { passed: true as const } : {}), ...(ran.delegated ? { delegated: true as const } : {}), budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !ran.delegated && goesOn(result), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(back ? { handBack: back } : {}), ...(firstKept && !result.answer.trim() ? { firstKey: firstKept.key } : {}), ...(!result.asked && !result.stopped && !result.budgetExhausted && !goesOn(result) && linked().trim() ? { delivered: true } : {}) })
       if ((!turn || result.asked) && (result.answer.trim() || result.files.length)) {
         await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))

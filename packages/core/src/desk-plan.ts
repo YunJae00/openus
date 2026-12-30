@@ -112,7 +112,7 @@ export const DESK_PLAN_PREFIX = [
   'Target a control by id only in the first action. Ids change after any action, so later actions name the control by name and role exactly as listed.',
   'Plan up to six actions you are sure of from this view; stop where you need to see the result first. Never type a password. Pressing what sends, buys or deletes is fine: the app asks the person first.',
   'done true only when the goal is visibly met in the view, with no actions. vision true only when the controls cannot reach the goal. What the goal leaves open, you choose. Only when just the person can go on, or two controls fit and the view cannot tell them apart, return no actions and put one short sentence for them in say, in the language of the goal. Otherwise say is null.',
-  'When the goal does not itself say what to do in an app on this computer, or is work in Word, Excel, PowerPoint or Outlook, or is finding, reading, moving or deleting files or folders, return the one action chat: it is handled in chat.',
+  'When the goal does not itself say what to do in an app on this computer, or is work in Word, Excel, PowerPoint or Outlook, or is finding, reading, moving or deleting files or folders, or running a command or script, return the one action chat: it is handled in chat.',
   'recent lists your last steps and whether each reached the app; facts are what the app said of your last plan.',
 ].join('\n')
 

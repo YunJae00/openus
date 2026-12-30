@@ -8,7 +8,7 @@ import { homedir } from 'node:os'
 import { writeJsonFile, artifactHref, fileWorkTools, type FileCard, type NativeDecision, type NativeTools, type PermissionMode, type TurnStep, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { replacedLinks, withCards } from '../shared/file-cards.js'
-import { artifactDirectory, ensureTaskFolder, latestResultOutputs, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, textOutputName, twinsFile } from './file-work.js'
+import { artifactDirectory, ensureTaskFolder, grantedFolders, grantsFile, latestResultOutputs, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, textOutputName, twinsFile } from './file-work.js'
 import { flog } from './flog.js'
 import { noteScript } from './turn-scripts.js'
 
@@ -269,13 +269,6 @@ export async function deliverOutputs(paths: VaultPaths, cwd: string, result: { a
 
 const consent = new Map<string, { allowed: boolean }>()
 
-const grantsFile = (paths: VaultPaths) => join(paths.privateDir, 'folder-grants.json')
-async function grantedFolders(paths: VaultPaths): Promise<string[]> {
-  const kept: unknown = await readFile(grantsFile(paths), 'utf8').then(text => JSON.parse(text), () => [])
-  const folders = Array.isArray(kept) ? kept.filter((folder): folder is string => typeof folder === 'string' && isAbsolute(folder)) : []
-  const live = await Promise.all(folders.map(folder => realpath(folder).then(async real => real === folder && (await lstat(real)).isDirectory(), () => false)))
-  return folders.filter((_, at) => live[at])
-}
 let grantWrites: Promise<unknown> = Promise.resolve()
 function grantFolder(paths: VaultPaths, folder: string): Promise<void> {
   const pending = grantWrites.then(async () => {

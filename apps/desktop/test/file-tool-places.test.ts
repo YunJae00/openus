@@ -75,3 +75,26 @@ it('no file tool of the chat or build menu tells the model the home or the works
   const reader = tools.find(one => one.name === 'file_read')!
   expect(JSON.parse(reader.told!(await reader.run({ path: 'plans/water.sh' }, { task: 'garden notes' })))).toMatchObject({ path: 'plans/water.sh', content: line })
 })
+
+it('a folder the person opened is searched and read by the file tools with no card, and its neighbour still asks', async () => {
+  const paths = vaultPaths(root)
+  const opened = await realpath(root).then(real => join(real, 'yard', 'kiln-log')), beside = join(root, 'yard', 'glaze-notes')
+  await mkdir(opened, { recursive: true })
+  await mkdir(beside, { recursive: true })
+  await writeFile(join(opened, 'FIRING-COUNT'), '17\n')
+  await writeFile(join(beside, 'recipe.txt'), 'celadon')
+  await writeFile(join(paths.privateDir, 'folder-grants.json'), JSON.stringify([opened]))
+  const asked: string[] = []
+  const tools = botFileTools(paths, 'bot-bot-1', [], [join(root, 'workspace', 'tasks', 'bot-1')], { ask: async (card) => { asked.push(card.words); return 'cancel' } }, {
+    app: { getPath: name => name === 'home' ? home : join(home, `${name[0]!.toUpperCase()}${name.slice(1)}`) },
+    assertDesktopTurnNotStopped: () => {},
+  })
+  const call = (name: string, args: Record<string, unknown>) => tools.find(one => one.name === name)!.run(args, { task: 'kiln' }).then(raw => JSON.parse(raw) as { content?: string; matches: { path: string }[] })
+  const found = await call('find_files', { query: 'FIRING-COUNT' })
+  expect(found.matches.map(match => match.path)).toEqual([join(opened, 'FIRING-COUNT')])
+  expect((await call('file_read', { path: found.matches[0]!.path })).content).toBe('17\n')
+  expect(asked).toEqual([])
+  expect((await call('find_files', { query: 'recipe' })).matches).toEqual([])
+  await expect(call('file_read', { path: join(beside, 'recipe.txt') })).rejects.toThrow()
+  expect(asked).toHaveLength(1)
+})

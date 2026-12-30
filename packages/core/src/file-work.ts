@@ -272,7 +272,7 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     if (Object.keys(args).some((key) => !['path', 'offset'].includes(key))) throw new Error('Unsupported file-read argument.')
     const given = args['path']
     const ext = typeof given === 'string' ? extname(given).toLowerCase() : ''
-    if (typeof given !== 'string' || !(TEXT.has(ext) || SCRIPTS.has(ext) || DOCUMENTS.has(ext) || IMAGES.has(ext))) throw new Error(UNREADABLE)
+    if (typeof given !== 'string') throw new Error(UNREADABLE)
     const offset = args['offset'] ?? 0
     if (!Number.isSafeInteger(offset) || (offset as number) < 0) throw new Error('Invalid file offset.')
     const { path, names, data, sha256 } = await readSource(await locate(given, context.signal), context.signal)
@@ -284,6 +284,10 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     const sums = offset === 0 ? await fileTableSums(ext, ext === '.csv' || ext === '.tsv' ? textOf(data, path) : data) : []
     const table = sums.length ? { sums } : {}
     if (TEXT.has(ext) || SCRIPTS.has(ext)) return { text: JSON.stringify({ path, ...inspect(data, path, offset as number), ...table }) }
+    if (!DOCUMENTS.has(ext)) {
+      try { return { text: JSON.stringify({ path, ...inspect(data, path, offset as number) }) } }
+      catch { throw new Error('This file is not text, so no content was read.') }
+    }
     const extracted = await extractDocumentText(path, { unbounded: true, bytes: data, signal: context.signal })
     context.signal?.throwIfAborted()
     if (extracted === null) throw new Error('No readable text could be extracted from this document.')

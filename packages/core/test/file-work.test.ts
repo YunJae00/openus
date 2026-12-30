@@ -171,6 +171,27 @@ it('stores the value of every formula in the file, so a reader that does not rec
   expect(result.sheets[0].rows[6]).toEqual(['Broken', { formula: 'B2/B4', calculatedValue: 'not calculated' }, { formula: 'A2+1', calculatedValue: 'not calculated' }])
 })
 
+it('a text file is read whatever its name ends in, and a file that is not text is refused in words', async () => {
+  const plain = join(root, 'RELEASE-TRAIN'), rules = join(root, 'ferry.toml'), packed = join(root, 'tide.bin')
+  await writeFile(plain, '7.2.0\n')
+  await writeFile(rules, 'berth = 4\n')
+  await writeFile(packed, Buffer.from([0x89, 0x00, 0xff, 0xfe, 0x01]))
+  expect((await tools()('file_read', { path: plain })).content).toBe('7.2.0\n')
+  expect((await tools()('file_read', { path: rules })).content).toBe('berth = 4\n')
+  await expect(tools()('file_read', { path: packed })).rejects.toThrow('This file is not text, so no content was read.')
+})
+
+it('a table read carries, for a column of dates, how many days before today each row is, counted by code', async () => {
+  const path = join(root, 'loans.csv'), now = new Date()
+  const back = (days: number) => { const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days); return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` }
+  await writeFile(path, `borrower,lent on,book\nhan,${back(14)},atlas\nseo,${back(15)},\nmoon,${back(92)},herbal\nyu,${back(-3)},almanac\n`)
+  const [sums] = (await tools()('file_read', { path })).sums
+  expect(sums.days).toEqual([{ column: 'lent on', today: back(0), daysBeforeToday: [14, 15, 92, -3] }])
+  const loose = join(root, 'loose.csv')
+  await writeFile(loose, 'borrower,lent on\nhan,2026-02-30\nseo,last week\n')
+  expect((await tools()('file_read', { path: loose })).sums).toBeUndefined()
+})
+
 it('a table read carries its sums by code, for each value of the columns that repeat and for each pair of them', async () => {
   const path = join(root, 'crates.csv')
   const lines = ['dock,grade,item,crates,note']

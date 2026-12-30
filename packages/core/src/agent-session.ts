@@ -753,10 +753,11 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   if (session.error) throw new EngineCallError(session.error, session.errorKind ?? classifyEngineError(session.error))
   const finish = collection.finish()
   if (finish?.status === 'blocked') { const text = session.answer.trim() || finish.summary; return { answer: withoutSecrets(text, task), steps, files: outputCards(steps, text, deps.workdir), fellBack: false, asked: true } }
-  const incomplete = [collection.unverified(), finish?.status === 'partial' ? finish.summary : undefined].filter(Boolean).join('\n\n') || (!finish && collection.open() ? 'Registered collection items remain unverified.' : unfinishedCalls ? 'The session ended before all requested tool results were verified.' : (options.lookup ? undefined : finalDesktopFailure(steps)) ?? evidenceFault(steps) ?? officeWriteUnverified(steps) ?? officeArithmeticFault(steps))
+  const fault = (options.lookup ? undefined : finalDesktopFailure(steps)) ?? evidenceFault(steps) ?? officeWriteUnverified(steps) ?? officeArithmeticFault(steps)
+  const incomplete = [collection.unverified(), finish?.status === 'partial' ? finish.summary : undefined].filter(Boolean).join('\n\n') || (!finish && collection.open() ? 'Registered collection items remain unverified.' : unfinishedCalls ? 'The session ended before all requested tool results were verified.' : fault)
   const stopped = exhausted || startedCalls >= (extended ? CALL_CEILING : allowance())
   const answer = session.answer.trim()
-  return { answer: withoutSecrets(answer, task), steps, files: outputCards(steps, answer, deps.workdir), fellBack: false, ...(stopped ? { stopped: 'calls' as const } : {}), ...(incomplete ? { incomplete } : {}) }
+  return { answer: withoutSecrets(answer, task), steps, files: outputCards(steps, answer, deps.workdir), fellBack: false, ...(stopped ? { stopped: 'calls' as const } : {}), ...(incomplete ? { incomplete, ...(incomplete === fault ? { faulted: true as const } : {}) } : {}) }
 }
 
 export async function runBot(deps: AgentLoopDeps, task: string, options: AgentLoopOptions = {}): Promise<AgentLoopResult> {

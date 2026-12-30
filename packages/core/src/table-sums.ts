@@ -1,8 +1,10 @@
 const GROUP_VALUES = 12
 const GROUP_LINES = 80
+const DAY_ROWS = 200
+const DAY_MS = 86_400_000
 
 type Line = Record<string, string | number>
-export interface TableSums { rows: number; total: Line; by: Line[]; computed: string }
+export interface TableSums { rows: number; total: Line; by: Line[]; days?: { column: string; today: string; daysBeforeToday: (number | null)[] }[]; computed: string }
 
 function amount(cell: unknown): number | undefined {
   if (typeof cell === 'number') return Number.isFinite(cell) ? cell : undefined
@@ -11,7 +13,14 @@ function amount(cell: unknown): number | undefined {
   return /^-?\d[\d,]*(\.\d+)?$/.test(text) ? Number(text.replaceAll(',', '')) : undefined
 }
 
-function tableSums(rows: unknown[][]): TableSums | undefined {
+function dayOf(cell: unknown): number | undefined {
+  const found = typeof cell === 'string' ? /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/.exec(cell.trim()) : null
+  if (!found) return undefined
+  const [year, month, day] = found.slice(1).map(Number) as [number, number, number], at = new Date(Date.UTC(year, month - 1, day))
+  return at.getUTCMonth() === month - 1 && at.getUTCDate() === day ? at.getTime() / DAY_MS : undefined
+}
+
+function tableSums(rows: unknown[][], now: Date): TableSums | undefined {
   const [head, ...body] = rows
   const names = (head ?? []).map(name => String(name ?? '').trim())
   if (body.length < 2 || names.some(name => !name) || new Set(names).size !== names.length) return undefined
@@ -22,7 +31,13 @@ function tableSums(rows: unknown[][]): TableSums | undefined {
       numeric: cells.some(cell => cell !== '') && cells.every(cell => cell === '' || amount(cell) !== undefined) }
   })
   const sums = columns.filter(column => column.numeric), groups = columns.filter(column => column.group)
-  if (!sums.length) return undefined
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY_MS
+  const days = body.length > DAY_ROWS ? [] : columns.flatMap((column) => {
+    const cells = body.map(row => row[column.at] ?? '')
+    if (!cells.some(cell => cell !== '') || cells.some(cell => cell !== '' && dayOf(cell) === undefined)) return []
+    return [{ column: column.name, today: new Date(today * DAY_MS).toISOString().slice(0, 10), daysBeforeToday: cells.map(cell => cell === '' ? null : today - dayOf(cell)!) }]
+  })
+  if (!sums.length && !days.length) return undefined
   const lines = (picked: typeof groups): Line[] => {
     const found = new Map<string, Line>(), added = sums.filter(column => !picked.includes(column))
     for (const row of body) {
@@ -41,15 +56,15 @@ function tableSums(rows: unknown[][]): TableSums | undefined {
     if (by.length + next.length > GROUP_LINES) break
     by.push(...next)
   }
-  return { rows: body.length, total: lines([])[0]!, by, computed: 'by code over every row of the table, not only the rows shown' }
+  return { rows: body.length, total: lines([])[0]!, by, ...(days.length ? { days } : {}), computed: 'by code over every row of the table, not only the rows shown' }
 }
 
-export async function fileTableSums(ext: string, data: Buffer | string): Promise<({ sheet?: string } & TableSums)[]> {
+export async function fileTableSums(ext: string, data: Buffer | string, now = new Date()): Promise<({ sheet?: string } & TableSums)[]> {
   if (ext !== '.xlsx' && ext !== '.csv' && ext !== '.tsv') return []
   const XLSX = await import('xlsx')
   const book = typeof data === 'string' ? XLSX.read(data.replace(/^\uFEFF/, ''), { type: 'string', raw: true }) : XLSX.read(data, { type: 'buffer' })
   return book.SheetNames.flatMap((sheet) => {
-    const found = tableSums(XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[sheet]!, { header: 1, raw: true, defval: '' }))
+    const found = tableSums(XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[sheet]!, { header: 1, raw: true, defval: '' }), now)
     return found ? [{ ...(ext === '.xlsx' ? { sheet } : {}), ...found }] : []
   })
 }

@@ -423,6 +423,56 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
     expect(jobs[1]!.prompt).toContain('동쪽 화단 모종 배치 발표 자료')
   })
 
+  it('a lead that said what it would do, then answered words that came in and called nothing since, gets one more round with that fact and starts the work there', async () => {
+    const prompts: string[] = [], typed: string[] = [], shown: string[] = []
+    const plots: AgentTool = { name: 'read_note', description: 'reads plots', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => '텃밭 네 두둑' }
+    const sheet: AgentTool = { name: 'ppt_build', description: 'builds a sheet', argsSchema: { type: 'object', properties: {} }, acts: true, run: async () => 'unused' }
+    const engine = fake(async job => {
+      if (job.tools.every(one => one.name !== 'build')) return '두둑별 파종표를 만들었어요.'
+      prompts.push(job.prompt)
+      if (prompts.length === 1) {
+        job.onToken?.('텃밭 두둑별 파종표를 만들게요.')
+        job.onReset?.('read_note')
+        typed.push('참, 달걀 한 판은 몇 개야?')
+        await job.tools.find(one => one.name === 'read_note')!.run({})
+        const aside = '달걀 한 판은 서른 개예요. 파종표는 이어서 만들게요.'
+        job.onToken?.(aside)
+        return aside
+      }
+      job.onReset?.('build')
+      await build(job).run({ what: '텃밭 네 두둑 파종표' }).catch(() => undefined)
+      job.onToken?.('파종표를 만들기 시작했어요.')
+      return '파종표를 만들기 시작했어요.'
+    })
+    const world = await openWorld(await temp(), engine), ask = '텃밭 두둑별 봄 파종표 만들어줘', work = await ownWork(world, ask, [plots, sheet])
+    const done = await answer(world, ask, { tools: [plots, sheet, work.build], takeSteer: () => typed.splice(0), onFirst: async text => { shown.push(text) }, onToken: text => { shown.push(text) } })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('called nothing for this message since')
+    expect(prompts[1]).toContain(ask)
+    expect((await work.part()).result).toBe('두둑별 파종표를 만들었어요.')
+    expect(shown.join('|')).not.toContain('만들기 시작했어요')
+    expect(shown.join('|')).toContain('달걀 한 판은 서른 개예요.')
+    expect(done.delegated).toBe(true)
+  })
+  it('a lead that answered words that came in and had called a tool since, or had said nothing of the work before them, is owed no such round', async () => {
+    for (const pledge of [true, false]) {
+      const prompts: string[] = [], typed: string[] = []
+      const plots: AgentTool = { name: 'read_note', description: 'reads plots', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => '텃밭 네 두둑' }
+      const engine = fake(async job => {
+        prompts.push(job.prompt)
+        if (pledge) job.onToken?.('텃밭 두둑을 먼저 볼게요.')
+        job.onReset?.('read_note')
+        typed.push('참, 달걀 한 판은 몇 개야?')
+        await job.tools.find(one => one.name === 'read_note')!.run({})
+        if (pledge) { job.onReset?.('read_note'); await job.tools.find(one => one.name === 'read_note')!.run({}) }
+        const reply = '달걀 한 판은 서른 개예요. 두둑은 네 개예요.'
+        job.onToken?.(reply)
+        return reply
+      })
+      await answer(await openWorld(await temp(), engine), '텃밭 두둑이 몇 개야?', { tools: [plots], takeSteer: () => typed.splice(0), onFirst: async () => undefined })
+      expect(prompts, String(pledge)).toHaveLength(1)
+    }
+  })
   it('a turn its caller runs as a teammate stays on the small tier and is offered no build', async () => {
     const jobs: ToolSessionJob[] = []
     const engine = fake(async job => { jobs.push(job); return '봉사 동아리 일정은 셋이 나눠 맡았어요.' })

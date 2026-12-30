@@ -234,10 +234,11 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let answered = false
   const handedOff = (): boolean => first !== undefined && (answered || (!heard.length || !replying) && delegations > 0)
   const handing: Promise<void>[] = []
-  let before = false
+  let before = false, pledged = false, calledSince = false, leftOver = false
   const partsOut = async (): Promise<boolean> => { await Promise.all(handing); return delegations > 0 && !heard.length }
   const withOthers = (tool: AgentTool): boolean => !teammate && WEB_READS.has(tool.name)
   const kept = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, ctx) => {
+    calledSince = true
     if (SAYS.has(tool.name)) sayFirst(args['say'])
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
@@ -267,7 +268,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       return reading
     })().catch(error => { if (!signal?.aborted) flog('job-change', error); return undefined }))
   }
-  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); readChange(words) } return words })
+  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); pledged ||= opened; calledSince = false; readChange(words) } return words })
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   const handOver = handOverFirst(!teammate)
   let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
@@ -282,7 +283,11 @@ export async function answer(world: World, message: string, options: AnswerOptio
       if (goesOn) return JSON.stringify({ unfinished: { reason: `the person saw your reply only up to ${JSON.stringify(streamed.slice(0, sent).trim().slice(-SEEN_CHARS))}: what came after it ${amiss(streamed.slice(sent))}, the language of this room. Go on from there in ${language}, with only what comes after it and no word about this note` } })
       return JSON.stringify({ unfinished: { reason: `your reply ${amiss(text)}, the language of this room, so the person never saw it. Write the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} itself in ${language}, with no word about this note or an earlier reply; it is the only reply they see` } })
     }
-    return teammate ? loop.owed?.() : handOver.owed()
+    if (teammate) return loop.owed?.()
+    const fact = handOver.owed()
+    if (fact || leftOver || unheard || !pledged || calledSince || delegations) return fact
+    leftOver = true
+    return JSON.stringify({ unfinished: { message: contextExcerpt(message, 600), reason: 'you told them what you would do for this message, then answered words that came in, and called nothing for this message since, so nothing is started or made for it. When it asks for work, do or start it now with the tools. When what you wrote already answers it in full, write nothing; your answer stands' } })
   }
   const reset = (tool?: string, cut?: true): boolean => {
     const seen = out || !cut
@@ -317,7 +322,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       ...(ended ? { signal: ended } : {}),
       ...(steer ? { takeSteer: steer, ...(steered ? { steered } : {}) } : {}),
       owed,
-      unhanded: wrote => { if (!rewriting) return handOver.unhanded(); rewrote = wrote; return !wrote },
+      unhanded: wrote => { if (leftOver && !rewriting) { leftOver = false; pledged = false; return !wrote || !calledSince || delegations > 0 } if (!rewriting) return handOver.unhanded(); rewrote = wrote; return !wrote },
       context: notes,
       onStep: line => { trace.steps.push({ line, ms: ms() }); onStep?.(line) },
       onToken: text => {

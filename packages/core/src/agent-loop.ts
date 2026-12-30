@@ -132,6 +132,7 @@ export interface AgentLoopResult {
   options?: string[]
   pending?: string
   incomplete?: string
+  faulted?: true
 }
 
 const MAX_CALLS = 6

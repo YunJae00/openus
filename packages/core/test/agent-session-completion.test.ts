@@ -109,6 +109,7 @@ it.each(['that did not work: target changed', '{"error":"Target was replaced"}',
   })
   const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'desktop_action', effect: 'act', description: 'act', argsSchema: {}, run: async () => ++actions === 3 ? failure : '{"observation":{"snapshot":"fresh"}}' }] }, 'Perform requested changes')
   expect(result.incomplete).toContain('not been verified')
+  expect(result.faulted).toBe(true)
   expect(!result.asked && !result.stopped && !result.pending && !result.incomplete).toBe(false)
 })
 

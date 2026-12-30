@@ -1,9 +1,18 @@
 import { expect, it, vi } from 'vitest'
 import { QuotaError, readBotTranscript, type AgentLoopResult, type TurnStep } from 'core'
-import { canLearnTurn } from '../src/main/task-result-state.js'
+import { canLearnTurn, goesOn } from '../src/main/task-result-state.js'
 import { done, pressed, readback, setup } from './task-runner-fixture.js'
 
 const read: TurnStep = { tool: 'read_open_page', args: {}, observation: 'Current saved state' }
+
+it('a turn whose reply told of a failed tool is over; one that ran out of calls, wrote nothing or left a collection open goes on', () => {
+  const note = 'The last computer or file result failed or may be stale and has not been verified.'
+  expect(goesOn({ answer: '장부 파일은 열리지 않았어요. 이름을 다시 알려 주세요.', incomplete: note, faulted: true })).toBe(false)
+  expect(goesOn({ answer: '', incomplete: note, faulted: true })).toBe(true)
+  expect(goesOn({ answer: '두 건은 확인했어요.', incomplete: 'Registered collection items remain unverified.' })).toBe(true)
+  expect(goesOn({ answer: '여기까지 했어요.', stopped: 'calls' })).toBe(true)
+  expect(goesOn({ answer: '다 됐어요.' })).toBe(false)
+})
 
 it('posts a finished answer at once and runs no hidden turn after it', async () => {
   const draft = '견적 세 건을 표로 비교했어요. [견적 비교](engram-artifact:quotes.xlsx)'
