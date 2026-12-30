@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home' } }))
-import { runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
+import { CALL_SILENT_MS, runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
 
 it('separates commentary from a final message even without an intervening tool', async () => {
   const events: string[] = []
@@ -62,5 +62,43 @@ it('a command of the runtime that runs for a long time with nothing written keep
   const ended = beats
   await vi.advanceTimersByTimeAsync(30_000)
   expect(beats).toBe(ended)
+  vi.useRealTimers()
+})
+
+it('a model call that writes a long tool call with nothing sent meanwhile is not taken for a stall: signs of life go on and the turn is interrupted only after the silent limit', async () => {
+  vi.useFakeTimers()
+  let beats = 0, emit: (method: string, data: Record<string, unknown>) => void = () => {}
+  const sent: string[] = []
+  const rpc: CodexRpcFactory = (_options, notify) => ({
+    initialize: async () => {}, shutdown: async () => {},
+    send: async method => {
+      sent.push(method)
+      if (method === 'thread/start') return { thread: { id: 'quiet' } }
+      if (method === 'turn/start') {
+        const id = `turn-${sent.filter(one => one === 'turn/start').length}`
+        emit = (method, data) => notify(method, { threadId: 'quiet', turnId: id, ...data })
+        if (id !== 'turn-1') setTimeout(() => { emit('item/started', { item: { id: 'end', type: 'agentMessage' } }); emit('item/agentMessage/delta', { delta: 'Drawn.' }); emit('item/completed', { item: { id: 'end', type: 'agentMessage', text: 'Drawn.' } }); emit('turn/completed', { turn: { status: 'completed' } }) }, 0)
+        return { turn: { id } }
+      }
+      if (method === 'turn/interrupt') setTimeout(() => emit('turn/completed', { turn: { status: 'interrupted' } }), 0)
+      return {}
+    },
+  })
+  const ran = runCodexNative({ workdir: 'C:/vault' as ToolSessionJob['workdir'], system: '', prompt: 'Draw the chart sheet', tools: [], maxCalls: 5,
+    native: { cwd: 'C:/work/quiet', readRoots: [], decide: async () => ({ behavior: 'allow' }) },
+    onProgress: () => { beats++ },
+  }, { rpc, env: {}, config: [], instructions: '', serve: () => {} })
+  await vi.advanceTimersByTimeAsync(1)
+  const started = beats
+  await vi.advanceTimersByTimeAsync(61_000)
+  expect(beats - started, 'no gap of a silence window while the call is written').toBeGreaterThanOrEqual(12)
+  expect(sent).not.toContain('turn/interrupt')
+  emit('item/started', { item: { id: 'say', type: 'agentMessage' } })
+  await vi.advanceTimersByTimeAsync(CALL_SILENT_MS - 1_000)
+  expect(sent).not.toContain('turn/interrupt')
+  await vi.advanceTimersByTimeAsync(6_000)
+  expect(sent).toContain('turn/interrupt')
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect((await ran).answer).toBe('Drawn.')
   vi.useRealTimers()
 })

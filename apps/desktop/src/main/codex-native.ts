@@ -1,4 +1,4 @@
-import { chargedTokens, COMMANDS_ALLOWED, endsClean, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, type NativeDecision, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { chargedTokens, COMMANDS_ALLOWED, endsClean, rateWait, RETRY_STEP, SESSION_BASE, stalledEnd, TURN_SETTLE_MS, type NativeDecision, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
 import { claim, liveRoom, SessionTable, trimSessions } from './engine-sessions.js'
@@ -12,6 +12,7 @@ const text = (value: unknown): string => typeof value === 'string' ? value : ''
 const commandOf = (data: Data): string => (Array.isArray(data['commandActions']) ? data['commandActions'] : []).map(action => text(object(action)['command'])).filter(Boolean).join('; ') || text(data['command'])
 const IDLE_MS = 60 * 60_000
 const RUNNING_BEAT_MS = 5_000
+export const CALL_SILENT_MS = 120_000
 
 export interface CodexRpc {
   initialize(): Promise<void>
@@ -192,16 +193,17 @@ class CodexSession {
     this.watch(turn)
   }
 
-  private watch(turn: Turn): void {
+  private watch(turn: Turn, quiet = 0): void {
     clearTimeout(turn.idle)
     if (turn.settled || turn.stalled || !turn.turnId) return
-    if (turn.running.size || turn.asking) { turn.idle = setTimeout(() => { if (this.turn === turn && !turn.settled) { turn.job.onProgress?.(); this.watch(turn) } }, RUNNING_BEAT_MS); return }
     turn.idle = setTimeout(() => {
-      if (this.turn !== turn || turn.settled || turn.running.size || turn.asking) return
+      if (this.turn !== turn || turn.settled) return
+      const busy = turn.running.size > 0 || turn.asking > 0
+      if (busy || quiet + RUNNING_BEAT_MS < CALL_SILENT_MS) { turn.job.onProgress?.(); this.watch(turn, busy ? 0 : quiet + RUNNING_BEAT_MS); return }
       turn.stalled = true
-      flog('engine-stall', JSON.stringify({ engine: 'codex', idle_ms: STEP_IDLE_MS, turn_ms: Date.now() - turn.startedAt }))
+      flog('engine-stall', JSON.stringify({ engine: 'codex', idle_ms: CALL_SILENT_MS, turn_ms: Date.now() - turn.startedAt }))
       void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
-    }, STEP_IDLE_MS)
+    }, RUNNING_BEAT_MS)
   }
 
   private next(turn: Turn, words: string, ending: Promise<boolean> = Promise.resolve(true)): void {

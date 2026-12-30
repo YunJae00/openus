@@ -32,7 +32,12 @@ export function finishClock(sources: ReadonlySet<string>, part?: string): Finish
   if (part) { closing.delete(part); now.signal.addEventListener('abort', () => closing.add(part), { once: true }) }
   let timer: ReturnType<typeof setTimeout> | undefined, at = Infinity, first = Infinity, last = Infinity, seen = sources.size, grewAt = -Infinity, window = PROGRESS_MS, wroteAt = 0
   const grown = (): void => { if (sources.size > seen) { seen = sources.size; grewAt = Date.now() } }
-  const read = (): void => { wroteAt = 0; grown(); if (Date.now() >= at && sources.size) now.abort() }
+  const read = (): void => {
+    wroteAt = 0; grown()
+    if (Date.now() < at) return
+    const next = Math.min(grewAt + window, last)
+    if (next > Date.now()) { clearTimeout(timer); at = next; timer = setTimeout(wake, at - Date.now()) } else if (sources.size) now.abort()
+  }
   const wake = (): void => {
     grown()
     const next = Math.min(grewAt + window, last)

@@ -4,7 +4,7 @@ import { COMMANDS_ALLOWED, RETRY_STEP, stalledEnd, type EngineCwd, type ToolSess
 vi.mock('electron', () => ({ app: { getPath: () => '/home' } }))
 vi.mock('../src/main/flog.js', () => ({ flog: () => undefined }))
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
-import { closeCodexSessions, runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
+import { closeCodexSessions, runCodexNative, type CodexRpcFactory, CALL_SILENT_MS } from '../src/main/codex-native.js'
 
 type Data = Record<string, unknown>
 type Seen = { sent: string[]; interrupts: number; result: ToolSessionResult | 'still running' }
@@ -69,7 +69,7 @@ async function stalled(engine: 'claude' | 'codex', stalls: number): Promise<Seen
     ? pool.run(job(stop.signal), { sdk: claudeSdk(stalls, seen), binary: 'claude', workdir: '/w', model: 'fixture' })
     : runCodexNative(job(stop.signal), { rpc: codexRpc(stalls, seen), env: {}, config: [], instructions: 'rules', serve: () => {} })
   void running.then(result => { seen.result = result })
-  await vi.advanceTimersByTimeAsync(120_000)
+  await vi.advanceTimersByTimeAsync(3 * (CALL_SILENT_MS + 10_000))
   const outcome = { ...seen, sent: seen.sent.map((text, at) => at === 0 ? text.replace(/^rules\n\n/, '') : text) }
   stop.abort()
   await running

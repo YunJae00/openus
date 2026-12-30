@@ -228,6 +228,11 @@ it('derives the read caps from measured page costs: a read at the slowest p90 fi
   expect(2 * slowest + HAND_BACK_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
 })
 
+it('a part that reads is cut off by how much it has read no sooner than the bot that asked: both stop at the same line, so only its progress ends a long search', () => {
+  expect(LINES.reading.stop).toBe(LINES.lead.stop)
+  expect(LINES.reading.ceiling).toBe(LINES.lead.ceiling)
+})
+
 it('starts three page reads at once on a teammate line, where the fourth waits for room', async () => {
   const open = new Set<number>(), seen: number[] = []
   const gates: (() => void)[] = []
