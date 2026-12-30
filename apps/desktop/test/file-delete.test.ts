@@ -48,6 +48,16 @@ describe('delete_file asks once on a card and only then moves the file to the Tr
     expect(await there(file)).toBe(false)
   })
 
+  it('a file named at the end of a phrase is found by its own name, spaces in the name included, and the card still asks', async () => {
+    const file = join(home, 'Documents', '김장 장보기.md'), twin = join(home, 'Documents', 'recipes', '겨울 김장 장보기.md')
+    await writeFile(file, 'cabbage')
+    await writeFile(twin, 'radish')
+    expect(await run('서류함 안에 둔 김장 장보기.md')).toEqual({ deleted: true, name: '김장 장보기.md', to: 'trash' })
+    expect(ask.mock.calls).toEqual([[{ words: '김장 장보기.md', url: DELETE_CARD }]])
+    expect(await there(file)).toBe(false)
+    expect(await there(twin)).toBe(true)
+  })
+
   it('a file named under a folder word that is no place of the app is found by its own name, and the card still asks', async () => {
     const file = join(home, 'Documents', '김장 장보기.md'), twin = join(home, 'Documents', 'recipes', '겨울 김장 장보기.md')
     await writeFile(file, 'cabbage')

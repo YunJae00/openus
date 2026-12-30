@@ -126,8 +126,9 @@ export function fileDeleteTool(paths: VaultPaths, removal: FileRemoval, assertAc
       if (!isAbsolute(given)) {
         const parts = given.normalize('NFC').split(/[\\/]+/).filter(Boolean)
         const search = async (words: string) => (await removal.find(words.slice(0, 120), context.signal)).matches
-        const whole = await search(parts.join(' ')), last = parts.at(-1)!
-        const found = whole.length || parts.length < 2 ? whole : (await search(last)).filter(file => basename(file.path).normalize('NFC') === last)
+        const whole = await search(parts.join(' ')), last = parts.at(-1)!, tail = last.split(/\s+/).at(-1)!
+        const own = (file: { path: string }): boolean => { const name = basename(file.path).normalize('NFC'); return last === name || last.endsWith(` ${name}`) }
+        const found = whole.length || (parts.length < 2 && tail === last) ? whole : (await search(tail)).filter(own)
         const exact = found.filter(file => { const at = file.path.normalize('NFC').split(/[\\/]+/); return parts.every((part, index) => at[at.length - parts.length + index] === part) })
         candidates = (exact.length ? exact : found).map(file => file.path)
       }

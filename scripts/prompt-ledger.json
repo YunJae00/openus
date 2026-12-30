@@ -1061,6 +1061,10 @@
       "prose": 164,
       "owner": "step3-pgen-d"
     },
+    "packages/core/src/job-ledger.ts": {
+      "prose": 185,
+      "owner": "step3-pgen-d"
+    },
     "packages/core/src/job-record.ts": {
       "prose": 392,
       "owner": "step3-pgen-d"
@@ -1138,7 +1142,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/team-hire-tools.ts": {
-      "prose": 728,
+      "prose": 903,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/team-tools.ts": {

@@ -94,7 +94,7 @@ const HELPER: HelperName = n => `${UNNAMED} ${n}`
 export const tagText = (tag: PartTag, helper: HelperName = HELPER): string => { const who = tag.name ?? (tag.helper ? helper(tag.helper) : ''); return who ? tag.covers ? `${who} (${tag.covers})` : who : tag.covers || UNNAMED }
 export const partLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => tagText(partTag(task, m), helper)
 export const OWN_WORK = 'your own work'
-export const OWN_RESULT = `The part named ${OWN_WORK} is what you made yourself: say it as yours in your own words, with its file link once; it is no row of a table and nobody is credited for it.`
+export const OWN_RESULT = `The part named ${OWN_WORK} is what you made yourself: say it as yours in your own words, and when it made a file, with that file's link once; it is no row of a table and nobody is credited for it.`
 export const resultLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => m.own ? OWN_WORK : partLabel(task, m, helper)
 export const tabledParts = (task: DelegatedTask): TeamMember[] => jobParts(task).filter(m => !m.own)
 export const oneOfEach = (cards: readonly FileCard[]): FileCard[] => [...new Map(cards.map(card => [card.href, card])).values()]
@@ -249,7 +249,7 @@ export const openJobOf = (tasks: readonly DelegatedTask[], room: string): Delega
 
 export function jobFacts(tasks: readonly DelegatedTask[], room: string, now = new Date(), doing: (taskId: string, part: string) => string | undefined = () => undefined, reader = ''): string {
   const yours = (task: DelegatedTask, m: TeamMember): boolean => !!reader && (m.self ? task.botId : m.botId) === reader
-  const named = (task: DelegatedTask, m: TeamMember): string => tagText({ ...partTag(task, m), ...(yours(task, m) ? { name: 'you' } : {}) })
+  const named = (task: DelegatedTask, m: TeamMember): string => m.own && (!reader || task.botId === reader) ? OWN_WORK : tagText({ ...partTag(task, m), ...(yours(task, m) ? { name: 'you' } : {}) })
   const jobs = tasks.filter(task => jobRoom(task) === room && jobParts(task).length)
   const live = jobs.filter(task => !ENDED[task.state])
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)

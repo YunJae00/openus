@@ -308,6 +308,9 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
 
   it('another chat\'s jobs, jobs without parts and jobs that ended over a day ago are left out, and at most three ended ones are listed', () => {
     const none = ''
+    const own = found('a', { own: true, title: 'Run the tide script in /srv/har…' })
+    expect(jobFacts([job([own])], 'lead', NOW, undefined, 'lead')).toContain('your own work [')
+    expect(jobFacts([job([own])], 'lead', NOW, undefined, 'lead')).not.toContain('/srv/har')
     expect(jobFacts([], 'lead', NOW)).toBe(none)
     expect(jobFacts([job([found('a')], { botId: 'other' }), job([], { state: 'done' })], 'lead', NOW)).toBe(none)
     expect(jobFacts([job([found('a')], { state: 'done', updatedAt: '2026-12-09T01:00:00.000Z' })], 'lead', NOW)).toBe(none)

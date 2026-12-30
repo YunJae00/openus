@@ -501,12 +501,35 @@ describe('team hire tools', () => {
     expect(w.later).toEqual([['m1', 'm2', 'm3', 'm4']])
   })
 
+  it('a part handed back as partial before it is told to hand back is kept looking once, and taken the second time or once told', async () => {
+    const received: boolean[] = []
+    let told = false
+    const make = () => handBackTool({ brief: 'Lighthouse ferry fares and berth prices' }, () => -5000, (_back, ready) => received.push(ready), new Set(), () => told)
+    const items = [{ text: 'Deck fare 18,000 won; berth price not found yet', sources: ['https://ferry.example/fares'] }]
+    const early = make()
+    expect(JSON.parse(await early.run({ items, status: 'partial' }, { task: '' }))).toMatchObject({ accepted: false, keepLooking: true })
+    expect(received).toEqual([false])
+    expect(JSON.parse(await early.run({ items, status: 'partial' }, { task: '' }))).toMatchObject({ accepted: true, status: 'partial' })
+    expect(received).toEqual([false, true])
+    told = true
+    expect(JSON.parse(await make().run({ items, status: 'partial' }, { task: '' }))).toMatchObject({ accepted: true, status: 'partial' })
+    told = false
+    expect(JSON.parse(await make().run({ items, status: 'done' }, { task: '' }))).toMatchObject({ accepted: true, status: 'done' })
+  })
+
+  it('the job tree names the bot\'s own part as its own work and shows no part id', async () => {
+    const own = { id: 'm7', parentId: null, depth: 1, role: 'helper', brief: 'Run the tide script in /srv/harbor', title: 'Run the tide script in /srv/har…', own: true, state: 'done', result: 'exit 0', background: true } as unknown as TeamMember
+    const tree = teamTree({ members: [own], hires: 1, maxHires: 6, maxDepth: 2, big: false })
+    expect(tree).toBe('- your own work [done] — exit 0\nhires 1/6')
+    expect(teamNote({ members: [own], hires: 1, maxHires: 6, maxDepth: 2, big: false })).toContain('your own work handed back:\nexit 0')
+  })
+
   it('the job tree lists each part', async () => {
     const w = await job('목포 첫 배')
     expect(teamTree(w.task.team)).toBe('No team on this task.')
     await w.assign({ ask: '목포 첫 배', parts: [{ who: '하늘', brief: '목포 첫 배' }] })
     w.members()[0]!.result = '7시'
-    expect(teamTree(w.task.team)).toBe('- 하늘 (m1) [hired] — 7시\nhires 0/6')
+    expect(teamTree(w.task.team)).toBe('- 하늘 [hired] — 7시\nhires 0/6')
   })
 
 

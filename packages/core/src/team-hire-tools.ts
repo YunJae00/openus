@@ -9,7 +9,7 @@ import { jobTitle } from './company-tools.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
 import { sayFirst } from './team-tools.js'
 import { KEEPS_FACT, SETTLES_AT_ONCE } from './lead-turn.js'
-import { SAME_ASK } from './job-ledger.js'
+import { OWN_WORK, SAME_ASK } from './job-ledger.js'
 
 export { KEEPS_FACT, SETTLES_AT_ONCE }
 
@@ -30,6 +30,7 @@ const MAKE_CAP_MS = 60_000
 export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 600_000
 const ROUND_LEFT_MS = 6_000
+const PARTIAL_EARLY = { accepted: false as const, keepLooking: true, reason: 'Handed back as partial while the part still has time. What the ask leaves open is yours to choose and say; look up what is still missing with your tools, then hand back again.' }
 const NOT_LOOKED = { accepted: false as const, reason: 'Nothing has been looked up for this part yet. Look it up with your tools first, then hand back what they return.' }
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
 export const HAND_BACK_MS = 10_000
@@ -47,7 +48,7 @@ export const wordsBack = (words: string, sources: Iterable<string>, titles?: Rea
 export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void }): AgentTool {
   const unseen = (): boolean => !told() && part?.looked() === false
   const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
-  let heldLate = false
+  let heldLate = false, heldPartial = false
   return {
     name: 'hand_back', effect: 'read',
     facts: true,
@@ -81,6 +82,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
       if ((back.status === 'nothing' || missing > 0) && !told() && left() >= ROUND_LEFT_MS) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
       if (back.status === 'nothing' && unseen()) return JSON.stringify(NOT_LOOKED)
+      if (back.status === 'partial' && !heldPartial && !told()) { heldPartial = true; receive(kept(back), false); return JSON.stringify(PARTIAL_EARLY) }
       const landed = !back.items.length || heldLate ? [] : part?.landed() ?? []
       if (landed.some(line => line.endsWith(SAME_ASK))) { heldLate = told(); receive(kept(back), false); return JSON.stringify({ accepted: false, landed, reason: 'This landed before yours. Send yours again if it is a different one.' }) }
       receive(kept(back), true)
@@ -227,12 +229,13 @@ export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief
   ].join('\n')
 }
 
+const noteName = (m: TeamMember): string => m.own ? OWN_WORK : partName(m)
 export function teamTree(team: TaskTeam | undefined): string {
   if (!team?.members.length) return 'No team on this task.'
   const lines: string[] = []
   const walk = (parentId: string | null) => {
     for (const m of team.members.filter(one => one.parentId === parentId)) {
-      lines.push(`${'  '.repeat(m.depth - 1)}- ${partName(m)} (${m.id}) [${m.unfinished ? 'unfinished' : m.state}]${m.result ? ` — ${m.result.replace(/\s+/g, ' ').slice(0, 120)}` : ''}`)
+      lines.push(`${'  '.repeat(m.depth - 1)}- ${noteName(m)} [${m.unfinished ? 'unfinished' : m.state}]${m.result ? ` — ${m.result.replace(/\s+/g, ' ').slice(0, 120)}` : ''}`)
       walk(m.id)
     }
   }
@@ -244,7 +247,7 @@ export function teamNote(team: TaskTeam | undefined): string {
   if (!team?.members.length) return ''
   const open = team.members.filter(m => jobPart(m) && !m.unfinished && ['done', 'failed', 'waiting'].includes(m.state))
   return ['The hidden team on this task:', teamTree(team), ...(team.members.some(m => m.state === 'failed') ? ['Members marked failed were lost; finish with what exists.'] : []),
-    ...open.map(m => m.state === 'waiting' ? `${partName(m)} asked the person: ${m.result ?? ''}` : `${partName(m)} handed back:\n${m.result ?? ''}`)].join('\n')
+    ...open.map(m => m.state === 'waiting' ? `${noteName(m)} asked the person: ${m.result ?? ''}` : `${noteName(m)} handed back:\n${m.result ?? ''}`)].join('\n')
 }
 
 export const TAKEN_OFF = 'Taken off: the person changed the ask while it worked.'
