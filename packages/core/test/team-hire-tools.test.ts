@@ -402,8 +402,11 @@ describe('team hire tools', () => {
     expect(outs[0]!.length).toBeLessThanOrEqual(JSON.stringify({ accepted: false, reason: 'An item date is missing or outside the requested period.' }).length)
   })
 
-  it('a reading part is told to hand back as soon as the results hold its part, and the lead names only the new value of a corrected fact', () => {
-    expect(MEMBER_RULE).toContain('hand back as soon as the results hold your part')
+  it('a part is told to hand back the whole of its part, what it was asked to make included, to choose what the ask leaves open, and nothing about time being short; the lead names only the new value of a corrected fact', () => {
+    expect(MEMBER_RULE).toContain('Hand back your whole part')
+    expect(MEMBER_RULE).toContain('what it has you make of that (a plan, a pick)')
+    expect(MEMBER_RULE).toContain('What it leaves open you choose and say.')
+    expect(MEMBER_RULE).not.toMatch(/time is short|as soon as/i)
     expect(MEMBER_RULE).not.toMatch(/\breport\b/i)
     expect(openRuleLines().join('\n')).toContain('as the new value only')
   })

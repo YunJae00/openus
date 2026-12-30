@@ -54,7 +54,7 @@
     "args": {}
   },
   "standing_approvals": {
-    "description": "List what the person always allowed (a site's posts, an opened folder) or forget one so it asks again. Adds none.",
+    "description": "What the person always allowed: site posts, folders opened to you. Each stays allowed until this takes it back.",
     "args": {}
   },
   "read_live_document": {
