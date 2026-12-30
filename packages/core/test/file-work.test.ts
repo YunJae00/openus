@@ -222,7 +222,7 @@ it('rejects CSV formula injection while preserving numeric negatives and quoted 
   for (const content of ['name,value\nitem,=1+2', 'name,value\nitem,"\t=HYPERLINK(A1)"', 'name,value\nitem,@SUM(A1)', 'sep=;\nname;value\nitem;=1+2', 'name;value\nitem;=1+2']) {
     await expect(call('file_create_copy', { name: 'unsafe.csv', content })).rejects.toThrow('formula-like')
   }
-  const content = 'name,value\n"two\nlines",-123.45\n"a,b",+2'
+  const content = 'name,value,change\n"two\nlines",-123.45,+8.25%\n"a,b",+2,"-1,204"'
   const result = await call('file_create_copy', { name: 'safe.csv', content })
   expect(result.content).toBe(content)
 })

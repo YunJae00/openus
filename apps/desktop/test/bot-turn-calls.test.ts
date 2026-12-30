@@ -57,3 +57,18 @@ it.each([
   expect(seen[0]).not.toContain(HAND_OVER_NOW)
   expect(seen[1]!.includes(HAND_OVER_NOW)).toBe(!scheduled)
 })
+
+it('a message that opens with a path runs as a job like any other, so the work its lead hands over starts', async () => {
+  const world = await appWorld('claude', join(base, 'path-first'))
+  await mkdir(join(host.home, 'userData'), { recursive: true })
+  const facts: string[] = []
+  chosen.engine = { ...world.engine, runTools: async (job: ToolSessionJob) => {
+    const build = facts.length ? undefined : job.tools.find(tool => tool.name === 'build')
+    if (build) facts.push(String(await build.run({ say: '장부를 맞춰 볼게요.', what: 'Reconcile the ledger in that folder.' })))
+    return { answer: '' }
+  } } as Engine
+  registerIpc(world.ctx)
+  await host.handlers.get('chat:send')!({}, { message: '/Volumes/창고/장부 폴더에서 이번 달 장부 맞춰줘', botId: world.bot.id, channel: world.channel, history: [], attachments: [] })
+  await vi.waitFor(() => expect(facts).toHaveLength(1))
+  expect(facts[0]).toContain('"started":[{"part":')
+})

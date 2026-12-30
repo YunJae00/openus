@@ -471,6 +471,7 @@ describe('where a bot works', () => {
     expect((await botNativeTools({ ...options, said: '이어서' })).writeRoots).toBeUndefined()
     const rules = sessionRules(sessionFlags([{ name: 'file_read' }], { native: { cwd, readRoots: [], writeRoots: [second], commands: 'sandboxed', mode: 'auto', decide: async () => ({ behavior: 'allow' }) } }))
     expect(rules).toContain(`to read, change and run commands in: ${second}.`)
+    expect(sessionRules(sessionFlags([{ name: 'file_read' }], { kind: 'chat', native: { cwd, readRoots: [], writeRoots: [second], commands: 'sandboxed', mode: 'auto', decide: async () => ({ behavior: 'allow' }) } }))).toContain(`to read, change and run commands in: ${second}.`)
   })
   it('preserves concurrent assignments and refuses folders outside its workspace', async () => {
     const paths = vaultPaths(join(root, 'assignments'))

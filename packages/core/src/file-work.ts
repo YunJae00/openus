@@ -122,7 +122,7 @@ export async function saveArtifact(directory: string, name: string, data: Buffer
     for (const sheet of Object.values(table.Sheets)) for (const [key, value] of Object.entries(sheet)) {
       if (key.startsWith('!')) continue
       const text = String((value as { v?: unknown }).v ?? '')
-      if (/^[\s]*[=+@-]/.test(text) && !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text.trim())) {
+      if (/^[\s]*[=+@-]/.test(text) && !/^[+-]?(?:\d[\d,]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?%?$/.test(text.trim())) {
         const cell = XLSX.utils.decode_cell(key)
         throw new Error(`CSV/TSV formula-like cells are not safe to export (spreadsheet row ${cell.r + 1}, column ${cell.c + 1}). Use literal text or the restricted workbook formula tool. No output was written.`)
       }

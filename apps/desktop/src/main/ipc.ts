@@ -1256,7 +1256,6 @@ export function registerIpc(ctx: VaultContext): Voice {
   ipcMain.handle('chat:send', async (_e, asked: unknown) => {
     const request = botChatRequest(asked)
     refuseLongMessage(request.message, threadKorean(request.message, request.history ?? []))
-    if (request.message.trim().startsWith('/')) return sendChat(request)
     if (await talk(request.botId, request.message, request.attachments, request.turn, request.re)) return
     return tasks.chat(request)
   })
