@@ -1556,7 +1556,8 @@ export function registerIpc(ctx: VaultContext): Voice {
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
         },
         onStart: () => peer?.begin(),
-        onToken: text => { if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted && !peer && !view?.group && !rewriting) broadcast({ type: 'chat:token', channel, text }) },
+        onProgress: () => peer?.wrote(),
+        onToken: text => { peer?.wrote(); if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted && !peer && !view?.group && !rewriting) broadcast({ type: 'chat:token', channel, text }) },
         ...(stored.plan ? { plan: stored.plan } : {}),
         onPlan: (plan, finding) => record.plan(plan, finding),
         onObservation: (tool: string, observation: string, committed?: Record<string, unknown>) => {

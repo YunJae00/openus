@@ -72,7 +72,7 @@ test('the room tool makes, changes, archives and brings back a room by chat, wri
   expect(await run({ create: ['나래', '보미', '수아'] })).toEqual({ changed: true, created: { name: '나래, 보미, 수아', members: ['나래', '보미', '수아'] } })
   const id = (await readRooms(paths))[0]!.id
   expect(changed).toEqual([id])
-  expect(await run({ add: ['여름'] })).toMatchObject({ changed: false, refused: [{ reason: 'This is a chat with one bot, not a group room.' }] })
+  expect(await run({ restore: '나래, 보미, 수아' }), 'nothing is archived').toMatchObject({ changed: false, refused: [{ reason: 'No such room.' }], rooms: [] })
   here = id
   expect(await run({ add: ['여름'], remove: ['보미'], rename: '주말 장보기' })).toEqual({ changed: true, room: { name: '주말 장보기', members: ['나래', '수아', '여름'] } })
   expect(await run({ remove: ['나래', '수아'] })).toMatchObject({ changed: false, refused: [{ reason: 'too-few' }] })
@@ -84,6 +84,26 @@ test('the room tool makes, changes, archives and brings back a room by chat, wri
   expect(await run({ restore: '주말 장보기' })).toMatchObject({ changed: true, restored: true })
   expect((await run({})).rooms).toEqual([{ name: '주말 장보기', members: ['나래', '수아', '여름'] }])
   expect((await readBotTranscript(paths, id)).length).toBe(3)
+})
+
+test('a group room is removed, brought back and changed from a chat with one bot: by its name, or as the only room there is, and with several rooms an unnamed one is refused with their names', async () => {
+  const { paths, ids } = await world()
+  const tool = roomTool(paths, () => ids['나래']!, () => undefined)
+  const run = async (args: Record<string, unknown>) => JSON.parse(await tool.run(args, { task: '' })) as Record<string, unknown>
+  await run({ create: ['나래', '보미'], rename: '텃밭 모임' })
+  expect(await run({ add: ['수아'] }), 'the only room').toEqual({ changed: true, room: { name: '텃밭 모임', members: ['나래', '보미', '수아'] } })
+  expect(await run({ removeRoom: '화분 당번 방' }), 'a name that fits no room, with one room').toMatchObject({ changed: true, removed: true, room: { name: '텃밭 모임' } })
+  expect(await run({})).toEqual({ rooms: [] })
+  expect(await run({ restore: '그 방' })).toMatchObject({ changed: true, restored: true, room: { name: '텃밭 모임' } })
+  await run({ create: ['보미', '여름'], rename: '빨래 순번' })
+  expect(await run({ removeRoom: true })).toEqual({ changed: false, refused: [{ who: '', reason: 'No one room by that name. removeRoom and restore take a name from rooms; any other change is made in the room itself.' }], rooms: ['텃밭 모임', '빨래 순번'] })
+  expect(await run({ removeRoom: '옥상 모임' })).toMatchObject({ changed: false, rooms: ['텃밭 모임', '빨래 순번'] })
+  expect((await run({})).rooms).toHaveLength(2)
+  expect(await run({ removeRoom: ' 빨래 순번 ' })).toMatchObject({ changed: true, removed: true, room: { name: '빨래 순번' } })
+  expect(await run({ removeRoom: 'true' }), 'the one room left').toMatchObject({ changed: true, removed: true, room: { name: '텃밭 모임' } })
+  expect(await run({ restore: '없는 방' })).toMatchObject({ changed: false, rooms: ['텃밭 모임', '빨래 순번'] })
+  expect(await run({ restore: '빨래 순번' })).toMatchObject({ changed: true, restored: true })
+  expect((await run({})).rooms).toEqual([{ name: '빨래 순번', members: ['보미', '여름'] }])
 })
 
 test('a speaker reads the room before the message, and the replies already given to it, by name', async () => {

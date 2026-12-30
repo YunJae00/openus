@@ -6,7 +6,6 @@ import { teamDone, teammates, voiceOf, withVoice, workOf } from './company-tools
 import { changeLinks, linkRoster, readLinks, validRule, type LinkRule } from './staff-link-policy.js'
 import type { VaultPaths } from './vault.js'
 import { changeRooms, newRoom, readRooms, roomEvent, type GroupRoom } from './group-rooms.js'
-import { isGroupRoom } from './group-shape.js'
 import { BUILD } from './prompt.js'
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -272,11 +271,13 @@ export function roomTool(paths: VaultPaths, here: () => string, changed: (room: 
       const ids = (value: unknown): string[] => names(value).flatMap(name => { const bot = bots.find(one => botNameKey(one.name) === botNameKey(name)); if (!bot) refused.push({ who: name, reason: 'No bot of the person by that name.' }); return bot ? [bot.id] : [] })
       const create = Array.isArray(args['create']), made = create ? ids(args['create']) : []
       const restore = said(args['restore'], 60)
-      const target = create ? undefined : restore ? rooms.filter(room => room.archived && room.name === restore).at(-1) : rooms.find(room => !room.archived && room.id === here())
-      const add = ids(args['add']), remove = ids(args['remove']), rename = said(args['rename'], 60), removeRoom = args['removeRoom'] === true
+      const flag = args['removeRoom'], wanted = typeof flag === 'string' && flag.trim() !== 'true' ? said(flag, 60) : '', removeRoom = flag === true || (typeof flag === 'string' && !!flag.trim())
+      const pool = rooms.filter(room => !!room.archived === !!restore), named = (name: string): GroupRoom | undefined => pool.filter(room => botNameKey(room.name) === botNameKey(name)).at(-1)
+      const target = create ? undefined : (restore || wanted ? named(restore || wanted) : pool.find(room => room.id === here())) ?? (pool.length === 1 ? pool[0] : undefined)
+      const add = ids(args['add']), remove = ids(args['remove']), rename = said(args['rename'], 60)
       const asked = !!(restore || add.length || remove.length || rename || removeRoom)
       if (!create && !asked && !refused.length) return JSON.stringify({ rooms: rooms.filter(room => !room.archived).map(shown) })
-      if (!create && !target) refused.push({ who: restore || here(), reason: isGroupRoom(here()) || restore ? 'No such room.' : 'This is a chat with one bot, not a group room.' })
+      if (!create && !target) return JSON.stringify({ changed: false, refused: [...refused, { who: restore || wanted, reason: pool.length ? 'No one room by that name. removeRoom and restore take a name from rooms; any other change is made in the room itself.' : 'No such room.' }], rooms: pool.map(room => room.name) })
       if (refused.length) return JSON.stringify({ changed: false, refused })
       const done = await changeRooms(paths, (all, every) => {
         if (create) { const room = newRoom(made, every); if (rename) Object.assign(room, { name: rename, named: true }); all.push(room); return room }

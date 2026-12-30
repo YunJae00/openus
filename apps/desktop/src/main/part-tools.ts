@@ -21,17 +21,18 @@ export const REPORT_ROUND_MS = 6_000
 export const MIN_PART_MS = TEAM_ANSWER_MS / 2
 
 export const PROGRESS_MS = 15_000
+export const WRITING_GAP_MS = 3_000
 const CLOSING_MS = 90_000
-export interface FinishClock { now: AbortSignal; at(): number; left(): number; moved(): number; start(due: number, scale?: number): void; read(): void; more(): void; stop(): void }
+export interface FinishClock { now: AbortSignal; at(): number; left(): number; moved(): number; start(due: number, scale?: number): void; read(): void; wrote(): void; more(): void; stop(): void }
 const closing = new Set<string>()
 export const partClosing = (at: string): boolean => closing.has(at)
 export const partHome = (at: string): void => { closing.delete(at) }
 export function finishClock(sources: ReadonlySet<string>, part?: string): FinishClock {
   const now = new AbortController()
   if (part) { closing.delete(part); now.signal.addEventListener('abort', () => closing.add(part), { once: true }) }
-  let timer: ReturnType<typeof setTimeout> | undefined, at = Infinity, first = Infinity, last = Infinity, seen = sources.size, grewAt = -Infinity, window = PROGRESS_MS
+  let timer: ReturnType<typeof setTimeout> | undefined, at = Infinity, first = Infinity, last = Infinity, seen = sources.size, grewAt = -Infinity, window = PROGRESS_MS, wroteAt = 0
   const grown = (): void => { if (sources.size > seen) { seen = sources.size; grewAt = Date.now() } }
-  const read = (): void => { grown(); if (Date.now() >= at && sources.size) now.abort() }
+  const read = (): void => { wroteAt = 0; grown(); if (Date.now() >= at && sources.size) now.abort() }
   const wake = (): void => {
     grown()
     const next = Math.min(grewAt + window, last)
@@ -40,6 +41,14 @@ export function finishClock(sources: ReadonlySet<string>, part?: string): Finish
   return {
     now: now.signal, at: () => at, left: () => at - Date.now(), moved: () => at === Infinity ? 0 : Math.max(0, at - first), read,
     start: (due, scale = 1) => { clearTimeout(timer); window = PROGRESS_MS * scale; at = first = Math.max(Date.now(), Math.floor(due - HAND_BACK_MS * scale)); last = first + (LATE_CEILING_MS - CLOSING_MS) * scale; timer = setTimeout(wake, at - Date.now()) },
+    wrote: () => {
+      const t = Date.now(), gap = t - wroteAt
+      if (wroteAt && gap < 500) return
+      wroteAt = t
+      if (gap > WRITING_GAP_MS || now.signal.aborted || at === Infinity) return
+      grown(); grewAt += gap
+      if (Math.min(grewAt + window, last) > Math.max(at, t)) { clearTimeout(timer); wake() }
+    },
     more: () => { if (now.signal.aborted || Date.now() + window <= at) return; grewAt = Date.now(); clearTimeout(timer); wake() },
     stop: () => clearTimeout(timer),
   }
@@ -55,7 +64,7 @@ export async function peerJob(paths: VaultPaths, botId: string, peer: PeerTurn):
 
 export const NOT_BACK = JSON.stringify({ unfinished: { handedBack: false, reason: 'nothing of your part is handed back, and words written here reach nobody. What you are told on the way changes the part and is not a question to answer. Do the part now with your tools and hand it back' } })
 export const KEPT_LOOKING = JSON.stringify({ unfinished: { handedBack: false, reason: 'your hand-back was returned as partial while the part still has time, and nothing was looked up since, so the part is still yours. Look up what is still missing with your tools, write what the part asks you to make from what you read, and hand back again' } })
-export interface PeerWork { tools: AgentTool[]; limits: { owed(): string | undefined; lookup?: true; finishNow?: AbortSignal }; handed: AbortSignal; begin(): void; end(): void; cut(): boolean; timedOut(): boolean; back(wrote?: string): HandBack | undefined; said(): string }
+export interface PeerWork { tools: AgentTool[]; limits: { owed(): string | undefined; lookup?: true; finishNow?: AbortSignal }; handed: AbortSignal; begin(): void; wrote(): void; end(): void; cut(): boolean; timedOut(): boolean; back(wrote?: string): HandBack | undefined; said(): string }
 export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[], scale = 1, notes: (at: string) => string[] = () => [], picked: (at: string, back: HandBack) => void = () => undefined): PeerWork {
   const round = new AbortController(), sources = new Set<string>(), names = new Set<string>(), titles = new Map<string, string>(), finish = finishClock(sources, peer.at)
   const windowMs = Math.max(peer.window, MIN_PART_MS) * scale
@@ -76,6 +85,7 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
     limits: { owed, ...(peer.part.lookup ? { lookup: true, finishNow: finish.now } : {}) },
     handed: round.signal,
     begin: () => { if (begun) return; begun = true; due = Date.now() + windowMs; if (peer.part.lookup) finish.start(due, scale); arm(windowMs + LATE_CEILING_MS * scale) },
+    wrote: finish.wrote,
     end: () => { finish.stop(); clearTimeout(ceiling) },
     cut: () => finish.now.aborted && !ready,
     timedOut: () => late && !ready,

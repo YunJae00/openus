@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { HAND_BACK_MS, LATE_CEILING_MS, TEAM_ANSWER_MS, type AgentTool } from 'core'
 import { readFileSync } from 'node:fs'
-import { KEPT_LOOKING, finishClock, partWrote, peerWork, PROGRESS_MS } from '../src/main/part-tools.js'
+import { KEPT_LOOKING, finishClock, partWrote, peerWork, PROGRESS_MS, WRITING_GAP_MS } from '../src/main/part-tools.js'
 import { inCallerSlot, WorkerPool } from '../src/main/worker-pool.js'
 
 const rows = (query: string): string => `results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:\n- 결과 — https://a.example/1 — 요약 — 12월 17일`
@@ -222,3 +222,46 @@ it('a part that never stops finding new pages is told to hand back at the safety
   clock.stop()
 })
 
+
+it('the time a part spends writing is not time without progress: it is told only after a window of looking with nothing new, and a write after a silence or after a read earns nothing', async () => {
+  const pages = new Set<string>(), clock = finishClock(pages), start = Date.now()
+  clock.start(start + TEAM_ANSWER_MS)
+  pages.add('https://ferry.example/timetable')
+  const first = clock.at()
+  await vi.advanceTimersByTimeAsync(first - start)
+  expect(clock.at(), 'the page found before the first moment opens one window').toBe(first + PROGRESS_MS)
+  clock.wrote()
+  for (let n = 0; n < 20; n++) { await vi.advanceTimersByTimeAsync(1_000); clock.wrote() }
+  expect(clock.now.aborted, 'twenty seconds of writing, longer than a window').toBe(false)
+  expect(clock.at()).toBe(first + PROGRESS_MS + 20_000)
+  await vi.advanceTimersByTimeAsync(WRITING_GAP_MS + 1)
+  clock.wrote()
+  expect(clock.at(), 'a silence longer than the gap is not writing').toBe(first + PROGRESS_MS + 20_000)
+  await vi.advanceTimersByTimeAsync(1_000)
+  clock.read()
+  await vi.advanceTimersByTimeAsync(1_000)
+  clock.wrote()
+  expect(clock.at(), 'the time up to the first words after a read is the read\'s').toBe(first + PROGRESS_MS + 20_000)
+  await vi.advanceTimersByTimeAsync(first + PROGRESS_MS + 20_000 - Date.now() - 1)
+  expect(clock.now.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(clock.now.aborted, 'looking with nothing new still ends it').toBe(true)
+  clock.stop()
+})
+
+it('writing never carries a part past the safety cap, and a part told to hand back stays told', async () => {
+  const pages = new Set<string>(), clock = finishClock(pages), start = Date.now()
+  clock.start(start + TEAM_ANSWER_MS)
+  pages.add('https://ferry.example/fares')
+  const first = clock.at()
+  clock.wrote()
+  expect(first + LATE_CEILING_MS - 90_000 - start).toBe(528_000)
+  for (let n = 1; n < 528; n++) { await vi.advanceTimersByTimeAsync(1_000); clock.wrote() }
+  expect(clock.now.aborted, 'a second before the cap').toBe(false)
+  await vi.advanceTimersByTimeAsync(1_000); clock.wrote()
+  expect(clock.now.aborted).toBe(true)
+  const at = clock.at()
+  await vi.advanceTimersByTimeAsync(1_000); clock.wrote()
+  expect(clock.at()).toBe(at)
+  clock.stop()
+})

@@ -244,8 +244,8 @@ export function teamRunner(deps: {
               onUsage: tokens => { heard(); begun(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
               waitingForPerson: () => waitsForPerson(key), ...steering,
               onStep: line => { heard(); stepped(line) },
-              onToken: () => { heard(); begun() },
-              onProgress: heard,
+              onToken: () => { heard(); begun(); finish.wrote() },
+              onProgress: () => { heard(); finish.wrote() },
               ...(me.lookup ? { lookup: true, finishNow: finish.now } : {}),
             }).catch((error: unknown): AgentLoopResult => { if (over && !control.signal.aborted) return { answer: '', steps: [], fellBack: false }; throw error }), control.signal)
             if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
