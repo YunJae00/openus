@@ -23,7 +23,7 @@ vi.mock('../src/main/engine-cloud.js', async (original) => ({
 }))
 vi.mock('../src/main/run-text.js', async (original) => ({ ...await original<typeof import('../src/main/run-text.js')>(), runText: fixture.catalog }))
 vi.mock('../src/main/settings.js', () => ({ loadSettings: fixture.settings }))
-import { CODEX_TIER, CodexEngine, RUNTIME_TOOLS_OFF, closeCodexSessions, disableMcpOverrides, forgetCodexCatalog, warmCodexCatalog } from '../src/main/engine-codex.js'
+import { CODEX_TIER, CodexEngine, RUNTIME_TOOLS_OFF, closeCodexSessions, disableMcpOverrides, forgetCodexCatalog, listedModels, offeredModel, warmCodexCatalog } from '../src/main/engine-codex.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { countLive, sweepSessions } from '../src/main/engine-sessions.js'
 import { liveCap, workerPool } from '../src/main/worker-pool.js'
@@ -31,6 +31,7 @@ import { ClaudeEngine } from '../src/main/engine-claude.js'
 import { claudeEngine } from '../src/main/engine-cloud.js'
 
 const WORKDIR = 'C:/tmp' as EngineCwd
+const toolListReads = (): number => fixture.catalog.mock.calls.filter(call => (call[1] as string[]).includes('mcp')).length
 async function collect(events: AsyncIterable<EngineEvent>): Promise<EngineEvent[]> {
   const result: EngineEvent[] = []
   for await (const event of events) result.push(event)
@@ -71,6 +72,21 @@ describe('text runtime desktop isolation boundary', () => {
     expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gpt-6-luna', effort: 'low' }))
     await collect(engine.run({ prompt: '바다 생물의 차이 설명해줘', workdir: WORKDIR, tier: 'big' }))
     expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gpt-6.2-astra', effort: 'high' }))
+  })
+  it('uses a model the account offers when the runtime does not list the tier\'s own', async () => {
+    const offered = { models: [{ slug: 'kept-aside', visibility: 'hide', priority: 1 }, { slug: 'second-choice', visibility: 'list', priority: 5 }, { slug: 'house-default', visibility: 'list', priority: 2 }, { slug: 'gpt-6-luna', visibility: 'list', priority: 9 }] }
+    fixture.catalog.mockImplementation(async (_binary: string, args: string[]) => args.includes('models') ? { code: 0, out: JSON.stringify(offered) } : { code: 0, out: '[]' })
+    expect(listedModels(JSON.stringify(offered))).toEqual(['house-default', 'second-choice', 'gpt-6-luna'])
+    expect(listedModels('[{"name":"fixture"}]')).toEqual([])
+    expect(listedModels('not json')).toEqual([])
+    expect(offeredModel('gpt-6.2-astra', [])).toBe('gpt-6.2-astra')
+    const engine = new CodexEngine()
+    await collect(engine.run({ prompt: '등대 사진첩을 문서로 엮어줘', workdir: WORKDIR, tier: 'big' }))
+    expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'house-default', effort: 'high' }))
+    await collect(engine.run({ prompt: '등대가 몇 개인지 알려줘', workdir: WORKDIR }))
+    expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gpt-6-luna', effort: 'low' }))
+    await collect(engine.run({ prompt: '등대 지도를 그려줘', workdir: WORKDIR, tier: 'big', model: 'my-own-model' }))
+    expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'my-own-model' }))
   })
   it('routes a delegated museum lookup to the small tier', async () => {
     const engine = { id: 'codex', runTools: vi.fn(async () => ({ answer: '관찰 기록을 찾았어요.' })) } as unknown as CodexEngine
@@ -142,28 +158,28 @@ describe('text runtime desktop isolation boundary', () => {
     const engine = new CodexEngine()
     await collect(engine.run({ prompt: 'Read', workdir: WORKDIR }))
     await collect(engine.run({ prompt: 'Other project', workdir: 'C:/other' as EngineCwd }))
-    expect(fixture.catalog).toHaveBeenCalledOnce()
+    expect(toolListReads()).toBe(1)
     let finish!: (value: { code: number; out: string }) => void
     fixture.catalog.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     vi.setSystemTime(Date.now() + 11 * 60_000)
     expect(await collect(engine.run({ prompt: 'After a long pause', workdir: WORKDIR }))).toEqual([{ type: 'result', text: 'fixture answer' }])
-    expect(fixture.catalog).toHaveBeenCalledTimes(2)
+    expect(toolListReads()).toBe(2)
     await collect(engine.run({ prompt: 'Once more', workdir: WORKDIR }))
-    expect(fixture.catalog).toHaveBeenCalledTimes(2)
+    expect(toolListReads()).toBe(2)
     finish({ code: 0, out: '[]' })
   })
   it('a catalogue warmed at launch is the one the first turn uses, and none is read when the engine is another', async () => {
     await warmCodexCatalog([claudeEngine()], WORKDIR)
     expect(fixture.catalog).not.toHaveBeenCalled()
     await warmCodexCatalog([claudeEngine(), new CodexEngine()], WORKDIR)
-    expect(fixture.catalog).toHaveBeenCalledOnce()
+    expect(toolListReads()).toBe(1)
     await collect(new CodexEngine().run({ prompt: 'First words', workdir: 'C:/v/workspace/tasks/bot-a' as EngineCwd }))
-    expect(fixture.catalog).toHaveBeenCalledOnce()
+    expect(toolListReads()).toBe(1)
   })
   it('shares one catalogue reading among the folders made for bots, even when they start together', async () => {
     const engine = new CodexEngine()
     await Promise.all(['bot-a', 'bot-b', 'spare-1'].map(folder => collect(engine.run({ prompt: 'Read', workdir: `C:/v/.engram/work/${folder}` as EngineCwd }))))
-    expect(fixture.catalog).toHaveBeenCalledOnce()
+    expect(toolListReads()).toBe(1)
   })
   it('forwards explicit effort to both runtimes instead of the small tier\'s', async () => {
     await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR, model: 'fixture', tier: 'small', effort: 'high' }))

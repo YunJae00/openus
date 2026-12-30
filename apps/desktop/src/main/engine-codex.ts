@@ -111,8 +111,12 @@ export class CodexEngine implements CloudEngine {
   private readonly status = new StatusCache()
   forgetStatus(): void { this.status.forget() }
 
-  private selected(job: { tier?: Tier; model?: string; effort?: ToolSessionJob['effort'] }) {
-    return pickEngineTier(CODEX_TIER, job.tier, { model: job.model || brainConnection('codex', this.accountProfile)?.model, ...(job.effort ? { effort: job.effort } : {}) })
+  private async selected(job: { tier?: Tier; model?: string; effort?: ToolSessionJob['effort'] }) {
+    const own = job.model || brainConnection('codex', this.accountProfile)?.model
+    const picked = pickEngineTier(CODEX_TIER, job.tier, { model: own, ...(job.effort ? { effort: job.effort } : {}) })
+    const binary = codexBinary()
+    if (own?.trim() || !binary) return picked
+    return { ...picked, model: offeredModel(picked.model, await offeredModels(binary, withHelpersOnPath(binary, this.env))) }
   }
 
   private async ask(workdir: string, words: string, options: VoiceAsk): Promise<VoiceReply> {
@@ -197,7 +201,7 @@ export class CodexEngine implements CloudEngine {
     }
     const lease = await workerPool.lease(job.signal)
     if (!lease) return
-    const selected = this.selected(job)
+    const selected = await this.selected(job)
     const abort = new AbortController()
     const budget = job.timeoutMs ?? ENGINE_BUDGETS.job
     const timer = setTimeout(() => abort.abort(), budget)
@@ -260,7 +264,7 @@ export class CodexEngine implements CloudEngine {
       try {
         const endpoint = endpointOf(server)
         const catalog = await mcpCatalog(binary, cwd, env, job.signal ?? new AbortController().signal)
-        const selected = this.selected(job)
+        const selected = await this.selected(job)
         job.signal?.throwIfAborted()
         const warmed = await warmCodexSession({ rpc: appServer(binary), env,
           config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpoint }), ...NATIVE_TOOLS_OFF, NATIVE_OUTPUT_LIMIT, ...codexProviderOverrides(this.accountProfile)],
@@ -289,7 +293,7 @@ export class CodexEngine implements CloudEngine {
     const lease = await workerPool.lease(job.signal)
     if (!lease) return { answer: '', error: 'canceled' }
     job = slotted(job, lease)
-    const selected = this.selected(job)
+    const selected = await this.selected(job)
     const metric = modelCall('codex', job.prompt.length + job.system.length, selected.effort, job.tools.length)
     const onToken = job.onToken
     job = { ...job, onToken: text => { metric.token(); onToken?.(text) } }
@@ -373,7 +377,27 @@ export async function warmCodexCatalog(engines: readonly Engine[], cwd: string):
   const binary = codexBinary()
   if (binary && engines.some(engine => engine.id === 'codex')) await mcpCatalog(binary, cwd, withHelpersOnPath(binary, accountEnvironment('codex', activeAccountProfile('codex'))), new AbortController().signal)
 }
-export function forgetCodexCatalog(): void { catalogs.clear() }
+export function forgetCodexCatalog(): void { catalogs.clear(); offers.clear() }
+
+export function offeredModel(wanted: string, offered: readonly string[]): string { return offered.includes(wanted) || !offered.length ? wanted : offered[0]! }
+const offers = new Map<string, { models: Promise<string[]>; at: number }>()
+function offeredModels(binary: string, env: Record<string, string>): Promise<string[]> {
+  const key = JSON.stringify([binary, env['CODEX_HOME'] ?? env['HOME'] ?? env['USERPROFILE'] ?? ''])
+  const held = offers.get(key)
+  if (held && Date.now() - held.at < CATALOG_MS) return held.models
+  const models = runText(binary, ['debug', 'models'], 10_000, env, { signal: new AbortController().signal }).then(result => listedModels(result.out), () => [])
+  offers.set(key, { models: held?.models ?? models, at: Date.now() })
+  void models.then(() => offers.set(key, { models, at: Date.now() }))
+  return held?.models ?? models
+}
+export function listedModels(document: string): string[] {
+  let catalog: unknown
+  try { catalog = JSON.parse(document) } catch { return [] }
+  const rows: unknown = catalog && typeof catalog === 'object' ? (catalog as { models?: unknown }).models : undefined
+  if (!Array.isArray(rows)) return []
+  return (rows as { slug?: unknown; visibility?: unknown; priority?: unknown }[]).filter((row): row is { slug: string; priority?: unknown } => typeof row?.slug === 'string' && row.visibility === 'list')
+    .sort((a, b) => (typeof a.priority === 'number' ? a.priority : Infinity) - (typeof b.priority === 'number' ? b.priority : Infinity)).map(row => row.slug)
+}
 
 export function mcpListJson(result: RunText): string {
   if (result.code !== 0) {

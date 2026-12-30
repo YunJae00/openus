@@ -88,17 +88,26 @@ jobs:
   publish:
     needs: [build, smoke]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
       - uses: actions/download-artifact@v4
         with:
           pattern: installers-*
           path: artifacts
+          merge-multiple: true
+      - name: Check that every built file is there and whole
+        run: node scripts/release-assets-check.mjs artifacts "${TAG#v}"
       - name: Compose the download section
         id: notes
         shell: bash
-        env:
-          TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           version="${TAG#v}"
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
@@ -119,10 +128,16 @@ jobs:
             echo '---'
             echo 'RELEASE_NOTES_EOF'
           } >> "$GITHUB_OUTPUT"
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          draft: false
-          body: ${{ steps.notes.outputs.body }}
-          generate_release_notes: true
-          files: artifacts/**/*
+      - name: Upload to a draft, check what was stored, then publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BODY: ${{ steps.notes.outputs.body }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" != true ]; then
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "$BODY" --generate-notes
+          fi
+          gh release upload "$TAG" artifacts/* --clobber
+          gh release download "$TAG" --dir published
+          node scripts/release-assets-check.mjs published "${TAG#v}" artifacts
+          gh release edit "$TAG" --draft=false

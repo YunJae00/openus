@@ -264,6 +264,11 @@ it('find_files returns name/path candidates only when a finder is available, and
   expect(hit.matches).toHaveLength(1)
   expect(hit.matches[0].name).toBe('Q3 budget.xlsx')
   expect(JSON.stringify(hit)).not.toContain('content')
+  const crate = fileWorkTools({ directory: join(root, 'outputs'), approveRead: async () => true, findFiles: async () => ({ matches: Array.from({ length: 34 }, (_, i) => ({ path: join(root, 'attic', `ledger-${i}.pdf`), name: `ledger-${i}.pdf`, folder: join(root, 'attic') })), limited: false }) }).find((tool) => tool.name === 'find_files')!
+  const all = JSON.parse(await crate.run({ query: 'attic' }, { task: 'sort the attic' }))
+  expect(all.matches).toHaveLength(34)
+  expect(all.matches[33]).toEqual({ path: join(root, 'attic', 'ledger-33.pdf') })
+  expect(all.limited).toBe(false)
   const miss = JSON.parse(await find.run({ query: 'nowhere' }, { task: 'find it' }))
   expect(miss.matches).toEqual([])
   await expect(find.run({ query: '' }, { task: 'find it' })).rejects.toThrow()

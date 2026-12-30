@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, open, realpath, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative } from 'node:path'
 import { reading } from './file-turn.js'
+import { FOUND_MAX } from './file-search.js'
 import type { AgentTool, AgentToolContext } from './agent-loop.js'
 import { documentTools, DOCUMENT_BYTES, DOCUMENT_EXTENSIONS } from './document-tools.js'
 import { calculationTool } from './work-calculation.js'
@@ -10,6 +11,7 @@ import { readPackage, validatePackage } from './document-package.js'
 
 const MAX_BYTES = 20_000_000
 const CONTENT_BYTES = 8_000_000
+const FOUND_DETAILED = 20
 const MAX_CHARS = 24_000
 export const TEXT_FILE_EXTENSIONS = ['.txt', '.md', '.json', '.csv', '.tsv']
 const TEXT = new Set(TEXT_FILE_EXTENSIONS)
@@ -340,12 +342,12 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
         const found = await options.findFiles!(query.trim(), context.signal)
         context.signal?.throwIfAborted()
         options.assertActive?.()
-        const matches = found.matches.slice(0, 20)
+        const matches = found.matches.slice(0, FOUND_MAX), many = matches.length > FOUND_DETAILED
         context.onSources?.(matches.map((f) => f.name))
         return JSON.stringify({
           query: query.trim(),
-          matches: matches.map((f) => ({ path: f.path, name: f.name, folder: f.folder, ...(f.modified ? { modified: f.modified } : {}) })),
-          limited: found.limited || found.matches.length > 20,
+          matches: matches.map((f) => many ? { path: f.path } : { path: f.path, name: f.name, folder: f.folder, ...(f.modified ? { modified: f.modified } : {}) }),
+          limited: found.limited || found.matches.length > FOUND_MAX,
           note: 'This is a bounded filename search, not proof that a file does not exist. Private and hidden folders are excluded. Request an exact path if needed.',
         })
       },

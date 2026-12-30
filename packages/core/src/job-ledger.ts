@@ -93,6 +93,10 @@ export type HelperName = (n: number) => string
 const HELPER: HelperName = n => `${UNNAMED} ${n}`
 export const tagText = (tag: PartTag, helper: HelperName = HELPER): string => { const who = tag.name ?? (tag.helper ? helper(tag.helper) : ''); return who ? tag.covers ? `${who} (${tag.covers})` : who : tag.covers || UNNAMED }
 export const partLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => tagText(partTag(task, m), helper)
+export const OWN_WORK = 'your own work'
+export const OWN_RESULT = `The part named ${OWN_WORK} is what you made yourself: say it as yours in your own words, with its file link once; it is no row of a table and nobody is credited for it.`
+export const resultLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => m.own ? OWN_WORK : partLabel(task, m, helper)
+export const tabledParts = (task: DelegatedTask): TeamMember[] => jobParts(task).filter(m => !m.own)
 export const oneOfEach = (cards: readonly FileCard[]): FileCard[] => [...new Map(cards.map(card => [card.href, card])).values()]
 export const requestFiles = (tasks: readonly DelegatedTask[], job: string, part: string): FileCard[] => oneOfEach(tasks.filter(t => t.from?.job === job && t.from.part === part).flatMap(t => [...(t.team?.members ?? []).flatMap(m => m.review?.note === TAKEN_OFF ? [] : m.cards ?? []), ...t.saved ?? []]))
 export const jobDeadline = (task: DelegatedTask): number => Date.parse(task.createdAt) + (jobParts(task).some(member => member.own) ? 60_000 : jobParts(task).some(member => member.then) ? 45_000 : jobParts(task).length ? 35_000 : 60_000)
@@ -169,7 +173,7 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 const NOTHING_WAY = 'it found nothing'
 export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: its name from Rows, what they found, source link; nothing after it.'
 export function resultRows(task: DelegatedTask, helper?: HelperName): string {
-  const tags = jobParts(task).map(m => partTag(task, m)), told = ({ name, covers }: PartTag): boolean => !!name && name.trim().split(/\s+/).every(word => fold(covers).includes(fold(word))), alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
+  const tags = tabledParts(task).map(m => partTag(task, m)), told = ({ name, covers }: PartTag): boolean => !!name && name.trim().split(/\s+/).every(word => fold(covers).includes(fold(word))), alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
   return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map(tag => tagText(tag.name && (alike || told(tag)) ? { ...tag, covers: '' } : tag, helper)).join('; ')}.` : ''
 }
 export function endedAlike(task: DelegatedTask): string {
@@ -179,7 +183,7 @@ export function endedAlike(task: DelegatedTask): string {
   return ways.size === 1 ? [...ways][0]! : ''
 }
 export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
-  const parts = jobParts(task), facts = parts.map(partFact), label = (m: TeamMember): string => partLabel(task, m, helper), names = (as: PartFate['as']): string => parts.filter((_, at) => facts[at]!.as === as).map(label).join('; ')
+  const parts = jobParts(task), facts = parts.map(partFact), label = (m: TeamMember): string => resultLabel(task, m, helper), names = (as: PartFate['as']): string => parts.filter((_, at) => facts[at]!.as === as).map(label).join('; ')
   const running = names('running'), asking = names('asking'), alike = endedAlike(task)
   const kinds = facts.map(fact => fact.as === 'ended' && fact.reason === 'stopped' ? 'stopped' : fact.as), tally = (kind: string, words: string): string => { const held = parts.filter((_, at) => kinds[at] === kind); return held.length ? `${words} ${held.length} (${held.map(label).join('; ')})` : '' }
   const counts = [tally('found', 'handed something back'), tally('nothing', 'found nothing'), tally('ended', 'ended without a result'), tally('stopped', 'stopped'), tally('running', 'at work'), tally('asking', 'waiting on the person')].filter(Boolean).join(', ')

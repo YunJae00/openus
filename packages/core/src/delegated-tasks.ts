@@ -10,7 +10,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { askCard, closeJob, endedAlike, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultOwed, resultFacts, resultRows, RESULT_TABLE, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
+import { askCard, closeJob, endedAlike, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, OWN_RESULT, OWN_WORK, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultLabel, resultOwed, resultFacts, resultRows, RESULT_TABLE, tabledParts, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -354,11 +354,11 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
   return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
 }
 function partLine(task: DelegatedTask, m: TeamMember, cite: (sources: readonly string[], titles?: Titles) => string, helper?: HelperName): string {
-  const ended = endedTag(m), name = partLabel(task, m, helper)
+  const ended = endedTag(m), name = resultLabel(task, m, helper)
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
   const back = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources, item.titles)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const said = ended && m.failing ? [back, `What failed: ${m.failing}`].filter(Boolean).join('\n') : back
-  return `- ${name} [${state}]${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${said ? `:\n${outside(said, partName(m))}` : ''}`
+  return `- ${name} [${state}]${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${said ? `:\n${outside(said, m.own ? OWN_WORK : partName(m))}` : ''}`
 }
 function resultCard(task: DelegatedTask, helper?: HelperName): string[] {
   const seen: string[] = []
@@ -373,7 +373,7 @@ export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'resta
     restart: 'The app restarted mid-job. The person was already told the job goes on; do only what is left; what the record shows as done stays done.',
     answer: 'The person answered your question. Continue the delegated task with their answer.',
     approved: 'The person decided on the presses you left for them. Where they approved, make exactly that press now; where they declined, leave it. Then finish the unfinished work.',
-    report: endedAlike(task) ? HANDED_BACK : `${HANDED_BACK} ${RESULT_TABLE}`,
+    report: [HANDED_BACK, ...(!endedAlike(task) && tabledParts(task).length > 1 ? [RESULT_TABLE] : []), ...(jobParts(task).some(m => m.own) ? [OWN_RESULT] : [])].join(' '),
   }[reason]
   const rows = reason === 'report' && !endedAlike(task) ? resultRows(task, helper) : ''
   return [lead, ...(rows ? [rows] : []), appTurn(task.goal), ...(detail ? [detail] : []), ...(reason === 'report' ? resultCard(task, helper) : reason === 'restart' ? ['', ...recordCard(task)] : ['', 'The delegated task, verbatim:', task.goal])].join('\n')

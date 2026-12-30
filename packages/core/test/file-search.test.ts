@@ -1,7 +1,7 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { findLocalFiles } from '../src/file-search.js'
+import { findLocalFiles, FOUND_MAX } from '../src/file-search.js'
 import { tmpVaultRoot } from './helpers.js'
 
 it('searches redirected roots by name without entering private or linked folders', async () => {
@@ -25,8 +25,12 @@ it('reports bounded results and supports cancellation instead of claiming an exh
   const root = await tmpVaultRoot('file-search-bounds')
   const privateDir = join(root, 'private'); await mkdir(privateDir)
   await Promise.all(Array.from({ length: 45 }, (_, i) => writeFile(join(root, `budget-${i}.txt`), 'x')))
+  const whole = await findLocalFiles([root], privateDir, 'budget')
+  expect(whole.matches).toHaveLength(45)
+  expect(whole.limited).toBe(false)
+  await Promise.all(Array.from({ length: FOUND_MAX - 40 }, (_, i) => writeFile(join(root, `budget-more-${i}.txt`), 'x')))
   const result = await findLocalFiles([root], privateDir, 'budget')
-  expect(result.matches).toHaveLength(20)
+  expect(result.matches).toHaveLength(FOUND_MAX)
   expect(result.limited).toBe(true)
   const stopped = new AbortController(); stopped.abort()
   await expect(findLocalFiles([root], privateDir, 'budget', stopped.signal)).rejects.toThrow()
