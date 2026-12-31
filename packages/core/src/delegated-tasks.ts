@@ -356,7 +356,7 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
 function partLine(task: DelegatedTask, m: TeamMember, cite: (sources: readonly string[], titles?: Titles) => string, helper?: HelperName): string {
   const ended = endedTag(m), name = resultLabel(task, m, helper)
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
-  const back = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources, item.titles)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
+  const back = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources, item.titles)}`).join('\n') : m.result ? `${m.own && m.cards?.length ? m.result.replace(/\[([^\]\n]*)\]\(engram-artifact:[^)\s]+\)/g, '$1') : m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const said = ended && m.failing ? [back, `What failed: ${m.failing}`].filter(Boolean).join('\n') : back
   return `- ${name} [${state}]${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${said ? `:\n${outside(said, m.own ? OWN_WORK : partName(m))}` : ''}`
 }

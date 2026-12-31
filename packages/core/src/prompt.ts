@@ -57,7 +57,7 @@ export function promptParts(flags: SessionFlags, persona?: Persona, self?: Self)
   const abilities = ABILITIES.filter(([test]) => offered(test)).map(([, ability]) => ability)
   const canDo = [
     ...(abilities.length ? [`You can ${abilities.join(', ')}.`] : []),
-    ...(native ? work ? [`Your files live in ${native.cwd}; a short script there does what no tool covers.`, COMMANDS[native.commands ?? 'open'], APPROVAL[native.mode ?? 'once']] : [`Your files live in ${native.cwd}.`] : []), ...(native?.writeRoots ? [`They opened these folders to you, to read, change and run commands in: ${native.writeRoots.join(', ')}.`] : []),
+    ...(native ? work ? [`Your files live in ${native.cwd}; a short script there does what no tool covers.`, COMMANDS[native.commands ?? 'open'], APPROVAL[native.mode ?? 'once']] : [`Your files live in ${native.cwd}.`] : []), ...(native?.writeRoots ? [`They opened these folders to you, to change, run commands in and reach the network from: ${native.writeRoots.join(', ')}.`] : []),
     ...(native?.workspace ? [`Their workspace folder is ${native.workspace}; a relative path they name is under it.`] : []),
   ].filter(Boolean).join(' ')
   const gates = persona && flags.tools?.length === 0 ? '' : [

@@ -303,7 +303,7 @@ async function namedFolders(said: string | undefined, closed: string[], open: st
   }
   return found
 }
-const FOLDER_CARD = 'Let this bot work in this folder? It can read and change the files in it and run commands there.'
+const FOLDER_CARD = 'Let this bot work in this folder? It can read and change the files in it and run commands there, and those commands can use the internet.'
 
 const sanitized = (channel: string) => channel.replace(/[^A-Za-z0-9_-]+/g, '-')
 const legacyRoot = (paths: VaultPaths) => join(paths.cache, 'work')
@@ -391,7 +391,7 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
     commands: options.commands ?? 'open',
     ...(sandboxed ? { sandbox: {
       enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true,
-      network: { allowedDomains: [], strictAllowlist: true },
+      network: { allowedDomains: granted.length ? ['*'] : [], strictAllowlist: true },
       filesystem: { denyRead: [options.paths.privateDir], denyWrite: reach.filter(root => root !== cwd && !within(root, cwd)), ...(granted.length ? { allowWrite: granted } : {}) },
     } } : {}),
     ...(options.mode ? { mode: options.mode } : {}),

@@ -185,7 +185,7 @@ class CodexSession {
     turn.job.onStart?.()
     const started = await this.rpc.send('turn/start', {
       threadId: this.threadId, input: [{ type: 'text', text: words, text_elements: [] }], approvalPolicy: turn.ready || !this.hands ? 'never' : 'untrusted',
-      sandboxPolicy: this.hands ? { type: 'workspaceWrite', writableRoots: [this.cwd, ...this.opened], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } : { type: 'readOnly' },
+      sandboxPolicy: this.hands ? { type: 'workspaceWrite', writableRoots: [this.cwd, ...this.opened], networkAccess: this.opened.length > 0, excludeTmpdirEnvVar: true, excludeSlashTmp: true } : { type: 'readOnly' },
       ...(turn.job.effort ? { effort: turn.job.effort } : {}),
     })
     turn.turnId = text(object(started['turn'])['id'])

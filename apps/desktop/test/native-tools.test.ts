@@ -445,8 +445,9 @@ describe('where a bot works', () => {
     const options = { paths, channel: 'bot-1', home: HOME, commands: 'sandboxed-ask' as const, mode: 'auto' as const, onStep: vi.fn(), audit: vi.fn(), ask }
     const signal = new AbortController().signal
     const declined = await botNativeTools({ ...options, said: `${project}에서 빌드가 되는지 봐줘` })
-    expect(asked).toEqual([`Let this bot work in this folder? It can read and change the files in it and run commands there.\n${project}`])
+    expect(asked).toEqual([`Let this bot work in this folder? It can read and change the files in it and run commands there, and those commands can use the internet.\n${project}`])
     expect(declined.writeRoots).toBeUndefined()
+    expect((declined.sandbox as { network: unknown }).network).toEqual({ allowedDomains: [], strictAllowlist: true })
     expect((await declined.decide('Read', { file_path: join(project, 'src', 'main.ts') }, signal)).behavior).toBe('deny')
     const opened = await botNativeTools({ ...options, said: `"${project}/" 폴더 다시 부탁해요` })
     expect(asked).toHaveLength(2)
@@ -454,6 +455,7 @@ describe('where a bot works', () => {
     expect(opened.opened).toEqual([project])
     expect(declined.opened).toBeUndefined()
     expect(opened.readRoots).toContain(project)
+    expect((opened.sandbox as { network: unknown }).network).toEqual({ allowedDomains: ['*'], strictAllowlist: true })
     expect((opened.sandbox as { filesystem: { allowWrite?: string[]; denyWrite: string[]; denyRead: string[] } }).filesystem).toMatchObject({ allowWrite: [project], denyRead: [paths.privateDir] })
     expect((await opened.decide('Read', { file_path: join(project, 'src', 'main.ts') }, signal)).behavior).toBe('allow')
     expect((await opened.decide('Write', { file_path: join(project, 'src', 'main.ts'), content: 'x' }, signal)).behavior).toBe('allow')
@@ -468,6 +470,7 @@ describe('where a bot works', () => {
     expect(await standing.closeFolder(project)).toBe(true)
     const closed = await botNativeTools({ ...options, said: '하던 거 마저 해줘' })
     expect(closed.writeRoots).toBeUndefined()
+    expect((closed.sandbox as { network: unknown }).network).toEqual({ allowedDomains: [], strictAllowlist: true })
     expect((await closed.decide('Read', { file_path: join(project, 'src', 'main.ts') }, signal)).behavior).toBe('deny')
     verdicts.push('approve')
     const again = await botNativeTools({ ...options, said: `${project} 폴더 한 번 더 봐줘` })
@@ -484,8 +487,8 @@ describe('where a bot works', () => {
     await rm(project, { recursive: true })
     expect((await botNativeTools({ ...options, said: '이어서' })).writeRoots).toBeUndefined()
     const rules = sessionRules(sessionFlags([{ name: 'file_read' }], { native: { cwd, readRoots: [], writeRoots: [second], commands: 'sandboxed', mode: 'auto', decide: async () => ({ behavior: 'allow' }) } }))
-    expect(rules).toContain(`to read, change and run commands in: ${second}.`)
-    expect(sessionRules(sessionFlags([{ name: 'file_read' }], { kind: 'chat', native: { cwd, readRoots: [], writeRoots: [second], commands: 'sandboxed', mode: 'auto', decide: async () => ({ behavior: 'allow' }) } }))).toContain(`to read, change and run commands in: ${second}.`)
+    expect(rules).toContain(`to change, run commands in and reach the network from: ${second}.`)
+    expect(sessionRules(sessionFlags([{ name: 'file_read' }], { kind: 'chat', native: { cwd, readRoots: [], writeRoots: [second], commands: 'sandboxed', mode: 'auto', decide: async () => ({ behavior: 'allow' }) } }))).toContain(`to change, run commands in and reach the network from: ${second}.`)
   })
   it('preserves concurrent assignments and refuses folders outside its workspace', async () => {
     const paths = vaultPaths(join(root, 'assignments'))

@@ -54,6 +54,15 @@ describe('ChatGPT with its own tools', () => {
     expect(turn).toMatchObject({ approvalPolicy: 'untrusted' })
     expect(turn['sandboxPolicy']).toEqual({ type: 'workspaceWrite', writableRoots: ['C:/work/bot-1'], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true })
   })
+  it('lets commands reach the network only while a folder the person opened is among the writable roots', async () => {
+    const sent: { method: string; params: Data }[] = []
+    const hands = { ...native(vi.fn<NativeTools['decide']>(async () => ({ behavior: 'allow' }))), cwd: 'C:/work/bot-7', readRoots: ['D:/orchard/shed'], writeRoots: ['D:/orchard/shed'] }
+    await runCodexNative(job(hands), spec(fakeServer(async (server) => {
+      server.notify(...completed({ id: 'm1', type: 'agentMessage', text: 'installed' }))
+      server.notify('turn/completed', { turn: { status: 'completed' } })
+    }, sent)))
+    expect(sent.find(one => one.method === 'turn/start')!.params['sandboxPolicy']).toEqual({ type: 'workspaceWrite', writableRoots: ['C:/work/bot-7', 'D:/orchard/shed'], networkAccess: true, excludeTmpdirEnvVar: true, excludeSlashTmp: true })
+  })
   it('cuts the turn for words sent mid-turn and starts the next turn of the same thread with them, keeping what was written, and stops offering once it ends', async () => {
     const sent: { method: string; params: Data }[] = []
     let cut: ((text: string) => Promise<boolean>) | null = null
