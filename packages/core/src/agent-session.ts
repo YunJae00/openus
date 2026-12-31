@@ -285,6 +285,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     description: tool.description,
     argsSchema: tool.argsSchema,
     ...(tool.parallel ? { parallel: true as const } : {}),
+    ...(tool.finishes ? { finishes: true as const } : {}),
     run: async (args) => {
       signal.throwIfAborted()
       if (asked) return give('tool', 'The question is already with the person. Reply with that question and nothing else.') ?? ''
@@ -323,7 +324,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       const toolStarted = performance.now()
       try {
         const clock = tool.finishes ? undefined : options.finishNow
-        const reading = <T>(work: (own: AbortSignal) => Promise<T>): Promise<T> => withinBudget(tool.name, signal, own => !clock ? work(own) : new Promise<T>((done, fail) => {
+        const reading = <T>(work: (own: AbortSignal) => Promise<T>): Promise<T> => tool.finishes ? work(signal) : withinBudget(tool.name, signal, own => !clock ? work(own) : new Promise<T>((done, fail) => {
           let grace: ReturnType<typeof setTimeout> | undefined
           const late = (): void => { grace = setTimeout(() => fail(new Error(CUT_EMPTY)), CUT_GRACE_MS) }
           clock.addEventListener('abort', late, { once: true })
@@ -355,7 +356,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       toolMs += duration
       options.onMetric?.({ kind: 'tool', operation: tool.name, ms: Math.round(duration) })
       options.onMetric?.({ kind: 'observation', fullChars: observation.length, sentChars: (modelObservation ?? observation).length })
-      signal.throwIfAborted()
+      if (!tool.finishes) signal.throwIfAborted()
       await options.onObservation?.(tool.name, observation, committed ? desktopStepArgs(tool.name, args) : undefined)
       const completedStep = { tool: tool.name, args: desktopStepArgs(tool.name, args), observation, ...toldOf(tool, observation), ...actedOf(tool), ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}) }
       if (committedStep) Object.assign(committedStep, completedStep)
@@ -466,11 +467,13 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     const decided = inSequence(async () => {
       try {
         response.turned.delete(turnLater)
+        if (call.finishes && early && signal.aborted) return reply(await early)
         if (gateClosed || signal.aborted) return drop()
         if (!waiting && (gateStopped || estimate() >= line.stop)) await turnWaiting()
         let ran: Outcome | undefined
         if (!waiting) {
           ran = await (early ?? runCall(call, args))
+          if (call.finishes && signal.aborted) return reply(ran)
           if (gateClosed || signal.aborted) return drop()
           if (estimate() + sized(response, ran) <= line.stop) return reply(withFinished(cross(response, ran, line.stop - estimate()).outcome))
           await turnWaiting()

@@ -29,6 +29,7 @@ const CHAIN_CAP_MS = 45_000
 const MAKE_CAP_MS = 60_000
 export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 600_000
+export const OWN_CEILING_MS = 3_600_000
 const PARTIAL_ONCE = { accepted: false as const, keepLooking: true, reason: 'Handed back as partial, so it comes back this once; your next hand-back is taken as it is, and what it still lacks it says in an item. What the ask leaves open is yours to choose and say, and what it asks you to make from what you read (a plan, a pick, a summary) is yours to write. A figure a page or a search row you read gives is found, also when it is not for an exact day: give it and say what it is for. Look up what is still missing, then hand back. With all it asks for in your items, your own choices included, the status is done.' }
 const NOT_LOOKED = { accepted: false as const, reason: 'Nothing has been looked up for this part yet. Look it up with your tools first, then hand back what they return.' }
 export const NOBODY_THERE = 'Nobody answers a question on a part. What the ask leaves open (when, how many, how much, which one) is yours to choose: choose it, say in your items what you chose, and do the whole part with it. A choice of yours is not a missing part.'

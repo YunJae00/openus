@@ -114,6 +114,19 @@ it('a part that passed its work on to another bot waits for that reply: only a p
   for (const one of [idle, passed, refused]) one.end()
 })
 
+it('a part handed another part\'s result has read it: what it wrote from that result is taken with no search of its own, a made-up source name left out, while a part handed nothing is still told to look first', async () => {
+  const brief = '뜨개 모임 봄 전시 안내문 한 장 쓰기'
+  const part = (givenBy?: { task: string; part: string }) => { const made = peerWork({ at: 'j1/p2', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const, ...(givenBy ? { givenBy } : {}) }, goal: brief, language: 'Korean', board: '', hop: 1 }, [], []); made.begin(); return made }
+  const hand = (made: ReturnType<typeof part>) => made.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text: '봄 전시는 4월 둘째 주 토요일, 마을 회관 2층에서 열어요.', sources: ['나래가 넘겨준 조사'] }], status: 'done' }, { task: brief })
+  const alone = part(), handed = part({ task: 'j1', part: 'p1' })
+  expect(JSON.parse(await hand(alone))).toMatchObject({ accepted: false, reason: expect.stringContaining('Nothing has been looked up') })
+  expect(alone.handed.aborted).toBe(false)
+  expect(JSON.parse(await hand(handed))).toMatchObject({ accepted: true, status: 'done' })
+  expect(handed.handed.aborted).toBe(true)
+  expect(handed.back()).toMatchObject({ status: 'done', items: [{ text: '봄 전시는 4월 둘째 주 토요일, 마을 회관 2층에서 열어요.', sources: [] }] })
+  for (const one of [alone, handed]) one.end()
+})
+
 it('a part whose only page read threw has looked: its hand-back with nothing found is taken and it is not sent to look again', async () => {
   const down: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => { throw new Error('the page did not open') } }
   const part = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief: '읍내 약국 여는 시간 알아보기', lookup: true as const }, goal: '읍내 약국 여는 시간 알아보기', language: 'Korean', board: '', hop: 1 }, [down], [])

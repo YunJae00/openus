@@ -90,6 +90,7 @@ export interface ToolSessionCall {
   description: string
   argsSchema: object
   parallel?: true
+  finishes?: true
   run(args: Record<string, unknown>): Promise<string | { text: string; image?: { data: string; mimeType: string } }>
 }
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { jobFacts, listTasks, TASK_TOKEN_BUDGET, teamFiles, updateTask, type AgentTool, type Engine, type ToolSessionJob, type VaultPaths } from 'core'
+import { jobFacts, LATE_CEILING_MS, listTasks, OWN_CEILING_MS, TASK_TOKEN_BUDGET, teamFiles, updateTask, type AgentTool, type Engine, type ToolSessionJob, type VaultPaths } from 'core'
 import { handedBack, peerDesk, said } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 import { rebriefLine, type Made, type MakeJob } from '../src/main/team-runner.js'
@@ -148,6 +148,27 @@ it('an own part whose model is silent for longer than a lookup part may be, and 
   const [job] = await desk.jobs('보람')
   expect(job!.team!.members.map(m => [m.ended, m.attempts, m.result])).toEqual([[undefined, undefined, '안내문을 만들었어요.']])
   expect(OWN_WATCH_MS.silence).toBeGreaterThan(PART_WATCH_MS.silence * 3)
+})
+
+it('an own part whose command is still running long after a lookup part\'s cap is not cut: it ends when the command does, and a question in between is answered', async () => {
+  const jobs: MakeJob[] = []
+  let ended = 0
+  const desk = await peerDesk(['한결'], async step => {
+    if (step.extra?.report) return said('묶음을 다 만들었어요.')
+    if (step.nth === 1) { await step.use('build', { what: '배포 묶음 만들기' }); return said('묶음 만들게요.') }
+    return said('1톤은 1,000킬로그램이에요.')
+  }, undefined, async job => { jobs.push(job); job.onStart(); job.onStep('Bash: make bundle'); for (let n = 0; n < 25; n++) { await new Promise(go => setTimeout(go, 60_000)); job.onProgress() } ended = Date.now(); return { answer: '묶음 파일 312개를 만들었어요.' } })
+  const asked = Date.now()
+  await desk.chat('한결', '배포 묶음 만들어 줘')
+  await vi.waitFor(() => expect(jobs).toHaveLength(1))
+  await desk.chat('한결', '1톤은 몇 킬로그램이야?')
+  await vi.waitFor(async () => expect(await desk.room('한결')).toContain('1톤은 1,000킬로그램이에요.'))
+  expect(ended).toBe(0)
+  await vi.waitFor(async () => expect(await desk.room('한결')).toContain('묶음 파일 312개를 만들었어요.'))
+  expect(ended - asked).toBeGreaterThan(LATE_CEILING_MS * 2)
+  expect(ended - asked).toBeLessThan(OWN_CEILING_MS)
+  expect(jobs.map(job => job.signal.aborted)).toEqual([false])
+  expect((await desk.jobs('한결'))[0]!.team!.members.map(m => [m.ended, m.result])).toEqual([[undefined, '묶음 파일 312개를 만들었어요.']])
 })
 
 it('a build stuck in a step that never returns is cut at its ceiling past the due time, the next build runs, and the one result still comes back', async () => {

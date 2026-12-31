@@ -5,6 +5,7 @@ import { handedBack, peerDesk, said, type Step } from './peer-desk.js'
 import { countedCourier, pageDown } from '../src/main/page-reads.js'
 import { notePartStep } from '../src/main/turn-state.js'
 import { roomJobs } from '../src/main/room-jobs.js'
+import { NEW_PART, peerJob } from '../src/main/part-tools.js'
 
 const part = (who: string, brief: string) => ({ who, brief })
 const states = (task: DelegatedTask | undefined) => (task?.team?.members ?? []).map(m => `${m.role}:${m.state}${m.ended ? `/${m.ended}` : ''}`)
@@ -413,4 +414,22 @@ it('a named teammate whose turn on a request ends with words and unfinished call
   expect((await desk.jobs('하람')).at(-1)).toMatchObject({ state: 'done' })
   expect((await desk.jobs('미르'))[0]!.team!.members.map(m => [m.role, m.ended, m.result])).toEqual([['하람', undefined, '자전거 보관소는 지하 1층에 있어요']])
   expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
+})
+
+it('a teammate\'s later request says it is a new part and that what it handed back before is taken and over; its first request, and a bot never asked before, get no such line', async () => {
+  const desk = await peerDesk(['솔', '가온', '다온'], async step => {
+    if (step.extra?.report) return said('가온이 첫차 시간을 찾아왔어요.')
+    if (step.extra?.peer) return handedBack('읍내 가는 첫 버스는 6시 20분이에요.')
+    await step.use('assign', { ask: '첫차 시간', parts: [part('가온', '읍내 가는 첫 버스 시간')] })
+    return said('가온한테 맡겼어요.')
+  })
+  await desk.chat('솔', '읍내 가는 첫 버스 시간을 가온한테 물어봐 줘')
+  await desk.idle()
+  const [job] = await desk.jobs('솔'), first = `${job!.id}/${job!.team!.members[0]!.id}`
+  const turn = (at: string) => ({ at, from: { id: desk.bots['솔']!.id, name: '솔' }, part: { brief: '읍내에서 오는 막차 시간 알아보기', lookup: true as const }, goal: '읍내에서 오는 막차 시간 알아보기', language: 'Korean', board: '', hop: 1 })
+  const later = (await peerJob(desk.paths, desk.bots['가온']!.id, turn('another-job/m1'))).task
+  expect(later.startsWith(`${NEW_PART}\n\n`)).toBe(true)
+  expect(later).toContain('Your part:\n읍내에서 오는 막차 시간 알아보기')
+  expect((await peerJob(desk.paths, desk.bots['가온']!.id, turn(first))).task).not.toContain(NEW_PART)
+  expect((await peerJob(desk.paths, desk.bots['다온']!.id, turn('another-job/m1'))).task).not.toContain(NEW_PART)
 })

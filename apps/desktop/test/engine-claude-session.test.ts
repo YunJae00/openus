@@ -482,7 +482,7 @@ describe('a spare session for the next bot', () => {
       const next = pool.claimWorkFolder('bot-c', join(work, 'bot-c'))
       await pool.run(job('Another account', { sessionKey: 'c', native: hands(next) }), { ...base, env: { CLAUDE_CONFIG_DIR: 'another-profile' } })
       expect(processes()).toBe(4)
-      expect(optionsSeen[3]!['env']).toEqual({ CLAUDE_CONFIG_DIR: 'another-profile', BASH_MAX_OUTPUT_LENGTH: '8000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '600000', CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: '1', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' })
+      expect(optionsSeen[3]!['env']).toEqual({ CLAUDE_CONFIG_DIR: 'another-profile', BASH_MAX_OUTPUT_LENGTH: '8000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', BASH_DEFAULT_TIMEOUT_MS: '3600000', BASH_MAX_TIMEOUT_MS: '3600000', CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: '1', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' })
       expect(pool.spareReady).toBe(false)
     } finally { pool.closeAll() }
   })
@@ -925,4 +925,33 @@ describe('a room that is shown gets its session before the first message', () =>
       expect(processes()).toBe(6)
     } finally { vi.useRealTimers(); pool.closeAll() }
   })
+})
+
+it('a tool that finishes the turn has its result on the session\'s record before the call is cut, so the next request finds that call taken and not failed; any other tool that ends the turn is cut at once', async () => {
+  for (const finishes of [true, false]) {
+    const order: string[] = []
+    const sdk: SessionSdk = {
+      createSdkMcpServer: (options) => options,
+      tool: (name, description, shape, handler) => ({ name, description, shape, handler }),
+      query: ({ prompt, options }) => {
+        const server = (options?.['mcpServers'] as Record<string, { tools: { handler(args: unknown): Promise<{ content: { text: string }[] }> }[] }>)['engram']!
+        async function* run(): AsyncGenerator<{ type: string; [key: string]: unknown }> {
+          for await (const message of prompt) {
+            order.push(`${message.type === 'user' ? 'recorded' : 'other'} ${await server.tools[0]!.handler({}).then(out => out.content[0]!.text, () => 'cut')}`)
+            yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'call-1' }] } }
+            yield { type: 'result', subtype: 'error_during_execution', result: '' }
+          }
+        }
+        const stream = run() as AsyncGenerator<{ type: string }> & { interrupt(): Promise<unknown> }
+        stream.interrupt = async () => { order.push('interrupt') }
+        return stream
+      },
+    }
+    const pool = new SessionPool(), abort = new AbortController()
+    const ended = await pool.run(job('close the part', { sessionKey: 'k', signal: abort.signal, tools: [{ name: 'close_part', description: 'close', argsSchema: {}, ...(finishes ? { finishes: true as const } : {}), run: async () => { abort.abort(); return 'taken' } }] }), { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'sonnet' })
+    expect(ended.error).toBe('canceled')
+    await vi.waitFor(() => expect(order).toHaveLength(2))
+    expect(order).toEqual(finishes ? ['recorded taken', 'interrupt'] : ['interrupt', 'recorded taken'])
+    pool.closeAll()
+  }
 })

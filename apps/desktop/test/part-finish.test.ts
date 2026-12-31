@@ -68,7 +68,7 @@ const peerOf = () => ({ at: 'j1/p1', from: { id: 'b-lead', name: '미르' }, par
 const SHAPES: [number, number][] = [[1, 3_000], [3, 2_600], [3, 1_000], [5, 1_500], [5, 300]]
 
 for (const id of ['claude', 'codex'] as const) {
-  it.each(SHAPES)(`${id}: a named teammate that read %i pages of %i characters and then reads nothing new is told to finish and does so in its own session with every page and address, and its accepted hand-back ends the call`, async (count, size) => {
+  it.each(SHAPES)(`${id}: a named teammate that read %i pages of %i characters and then reads nothing new is told to finish and does so in its own session with every page and address, and its accepted hand-back ends the call with its own answer kept in the session`, async (count, size) => {
     const { open, opened } = pages(size)
     const work = peerWork(peerOf(), [open], [])
     let started = 0, line = '', refused = '', accepted = '', after: boolean | undefined
@@ -94,7 +94,7 @@ for (const id of ['claude', 'codex'] as const) {
     expect(opened.filter(url => url === STALE)).toHaveLength(DRY_READS + 1)
     const session = given.join('\n')
     for (const [i, url] of urls.entries()) { expect(session).toContain(url); expect(session).toContain(tail(i + 1)) }
-    expect(accepted).toBe('no result: the call was ended')
+    expect(JSON.parse(accepted)).toMatchObject({ accepted: true })
     expect(after).toBe(true)
     expect(work.back()?.items.flatMap(item => item.sources)).toEqual(urls)
     expect(work.cut()).toBe(false)

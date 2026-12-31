@@ -74,3 +74,20 @@ it('a login wall the host cannot ask about is a plain fact, never an instruction
   expect(result.answer).toBe('That report needs a sign-in, so I could not read it.')
   expect(run).toHaveBeenCalledOnce()
 })
+
+it('a tool that finishes the turn hands its own result to the session when it ends the turn, so the session never records its last call as failed; any other call cut by the same end is still dropped', async () => {
+  const seen: Record<string, string> = {}
+  for (const closes of [true, false]) {
+    const turn = new AbortController()
+    const last: AgentTool = { name: closes ? 'close_part' : 'open_page', effect: 'read', description: '', argsSchema: {}, ...(closes ? { finishes: true as const } : {}), run: async () => { turn.abort(); return '{"taken":true}' } }
+    let told: Promise<string> = Promise.resolve('never called')
+    await runToolSession({ engine: engine(async job => {
+      told = job.tools.find(t => t.name === last.name)!.run({}).then(out => typeof out === 'string' ? out : out.text, (cause: Error) => `rejected: ${cause.name}`)
+      await told
+      return { answer: '' }
+    }), workdir, tools: [last] }, 'Close the part.', { signal: turn.signal }).catch(() => undefined)
+    seen[last.name] = await told
+  }
+  expect(seen['close_part']).toContain('{"taken":true}')
+  expect(seen['open_page']).toBe('rejected: AbortError')
+})

@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { toolBudgetMs, withinBudget } from '../src/tool-budget.js'
+import { OWN_CEILING_MS } from '../src/team-hire-tools.js'
 import { noteAction, noteTurn, resumeText, type JobRecord } from '../src/job-record.js'
 import type { AgentLoopResult } from '../src/agent-loop.js'
 import { jobNote } from './job-note.js'
@@ -23,6 +24,22 @@ it.each(['PowerShell', 'Shell'])('allows a 60-second %s call to finish', async n
     })
     await vi.advanceTimersByTimeAsync(60_000)
     expect(await result).toBe('completed once')
+  } finally { vi.useRealTimers() }
+})
+
+it.each(['Bash', 'PowerShell', 'Shell'])('a %s command that runs for 25 minutes is not stopped, and one that never ends is stopped at the hour', async name => {
+  vi.useFakeTimers()
+  try {
+    const long = withinBudget(name, new AbortController().signal, async signal => {
+      await new Promise(resolve => setTimeout(resolve, 25 * 60_000))
+      signal.throwIfAborted()
+      return 'installed'
+    })
+    await vi.advanceTimersByTimeAsync(25 * 60_000)
+    expect(await long).toBe('installed')
+    const stuck = withinBudget(name, new AbortController().signal, () => new Promise<string>(() => undefined)).catch((error: Error) => error.message)
+    await vi.advanceTimersByTimeAsync(OWN_CEILING_MS + 10_000)
+    expect(await stuck).toContain('3600s')
   } finally { vi.useRealTimers() }
 })
 

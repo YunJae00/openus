@@ -1,4 +1,4 @@
-import { LATE_CEILING_MS, NATIVE_OUTPUT_BYTES, rateWait, RETRY_STEP, STEP_IDLE_MS, endsClean, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { OWN_CEILING_MS, NATIVE_OUTPUT_BYTES, rateWait, RETRY_STEP, STEP_IDLE_MS, TURN_SETTLE_MS, endsClean, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
 import { allowedToolNames, toolSchema, TOOL_SERVER } from './engine-claude-tools.js'
 import { inputSchemaOf } from './codex-tool-server.js'
@@ -11,7 +11,7 @@ import { providerErrorKind } from './usage-limit.js'
 import { currentLease, inTurnSlot, type Lease } from './worker-pool.js'
 import { liveRoom, SessionTable, trimSessions } from './engine-sessions.js'
 
-const COMMANDS_RUN_TO_THEIR_END = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', BASH_DEFAULT_TIMEOUT_MS: String(LATE_CEILING_MS), BASH_MAX_TIMEOUT_MS: String(LATE_CEILING_MS) }
+const COMMANDS_RUN_TO_THEIR_END = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', BASH_DEFAULT_TIMEOUT_MS: String(OWN_CEILING_MS), BASH_MAX_TIMEOUT_MS: String(OWN_CEILING_MS) }
 
 export interface SdkUserMessage {
   type: 'user'
@@ -76,7 +76,7 @@ export function signatureOf(job: ToolSessionJob): string {
 
 interface Turn {
   written: string
-  startedAt: number; lease?: Lease; handed?: true
+  startedAt: number; lease?: Lease; handed?: true; closing?: boolean
   lastToolEnd: number
   firstTool: boolean
   resolve(result: Ended): void
@@ -129,6 +129,7 @@ class WarmSession {
   lastUsed = Date.now()
   quiet: Promise<void> = Promise.resolve()
   private hushed: (() => void) | undefined
+  private recorded: (() => void) | undefined
   private readonly queue: SdkUserMessage[] = []
   private wake: (() => void) | null = null
   private closed = false
@@ -165,12 +166,13 @@ class WarmSession {
           const gap = turn ? Math.round(started - turn.lastToolEnd) : 0
           const open = `host:${started}:${Math.random()}`
           turn?.calls.add(open); this.watch()
+          if (turn) turn.closing = !!tool?.finishes
           const outcome = await (async () => {
             try { return tool ? await inTurnSlot(turn?.lease, () => tool.run(args as Record<string, unknown>)) : 'that tool is not available this turn' }
             finally {
               const ended = performance.now()
               turn?.calls.delete(open); this.watch()
-              if (turn) turn.lastToolEnd = ended
+              if (turn) { turn.lastToolEnd = ended; turn.closing = false }
               flog('engine-tool-latency', `tool=${one.name} between_tools_ms=${gap} tool_ms=${Math.round(ended - started)}`)
             }
           })()
@@ -237,6 +239,7 @@ class WarmSession {
     let failure: unknown
     try {
       for await (const message of stream) {
+        if (this.recorded && message.type === 'user' && blocks((message as { message?: { content?: unknown } }).message?.content).some(block => block.type === 'tool_result')) this.recorded()
         if (this.turn) {
           const tokens = this.usage(message)
           if (tokens) this.turn.onUsage?.(tokens)
@@ -411,8 +414,10 @@ class WarmSession {
     return new Promise<Ended>((resolve) => {
       const onAbort = (): void => {
         if (this.turn !== turn) return
+        const closing = turn.closing
         this.finish({ answer: turn.answer, error: 'canceled' })
-        this.hush()
+        if (closing) this.hushOnceRecorded()
+        else this.hush()
       }
       const now = performance.now()
       const turn: Turn = { job, written: '', maxInput: 0, calls: new Set(), steers: [], unsteer: () => job.onSteerable?.(null), lease: currentLease(), resolve, answer: '', detachAbort: () => job.signal?.removeEventListener('abort', onAbort), startedAt: now, lastToolEnd: now, firstTool: false, ...(job.onToken ? { onToken: job.onToken } : {}), ...(job.onProgress ? { onProgress: job.onProgress } : {}), ...(job.onReset ? { onReset: job.onReset } : {}), ...(job.onContextReset ? { onContextReset: job.onContextReset } : {}) }
@@ -427,6 +432,13 @@ class WarmSession {
       this.wake?.()
       this.wake = null
       this.watch()
+    })
+  }
+
+  private hushOnceRecorded(): void {
+    this.quiet = new Promise<void>(done => {
+      const late = setTimeout(() => this.recorded?.(), TURN_SETTLE_MS)
+      this.recorded = () => { clearTimeout(late); this.recorded = undefined; this.hush(); void this.quiet.then(done) }
     })
   }
 
