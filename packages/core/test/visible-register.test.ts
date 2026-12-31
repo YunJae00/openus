@@ -14,9 +14,14 @@ describe('every text that writes what the person sees sets one register, and the
 
   it('the result rule puts each part on a row of its own with its name, what was found and the source link, in that order', () => {
     const row = RESULT_TABLE.slice(RESULT_TABLE.indexOf('a row per part'))
-    const at = ['its name from Rows', 'what they found', 'source link'].map(word => row.indexOf(word))
+    const at = ['its name from Rows', 'what they handed back for the ask card', 'source link'].map(word => row.indexOf(word))
     expect(at.every(one => one > 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
+  })
+
+  it('a row of the result holds what its part made, a plan with its days and prices, and never only says that the part made one', () => {
+    expect(RESULT_TABLE).toMatch(/A cell holds what they made itself, each price, pick and day of a plan, never a remark that they made it\.$/)
+    expect(RESULT_TABLE).not.toContain('what they found')
   })
 
   it('assign says the lead leaves the parts alone, a hand-over goes to another teammate and the merged result comes back by itself, so no part is spent on merging', () => {

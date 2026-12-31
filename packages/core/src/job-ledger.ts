@@ -94,7 +94,7 @@ const HELPER: HelperName = n => `${UNNAMED} ${n}`
 export const tagText = (tag: PartTag, helper: HelperName = HELPER): string => { const who = tag.name ?? (tag.helper ? helper(tag.helper) : ''); return who ? tag.covers ? `${who} (${tag.covers})` : who : tag.covers || UNNAMED }
 export const partLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => tagText(partTag(task, m), helper)
 export const OWN_WORK = 'your own work'
-export const OWN_RESULT = `The part named ${OWN_WORK} is what you made yourself: say it as yours in your own words, and when it made a file, with that file's link once; it is no row of a table and nobody is credited for it.`
+export const OWN_RESULT = `The part named ${OWN_WORK} is what you made yourself: give it as yours, the text it wrote whole (a draft, a list, a plan) and never only a remark that it is written, and when it made a file, that file's link once; it is no row of a table and nobody is credited for it.`
 export const resultLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => m.own ? OWN_WORK : partLabel(task, m, helper)
 export const tabledParts = (task: DelegatedTask): TeamMember[] => jobParts(task).filter(m => !m.own)
 export const oneOfEach = (cards: readonly FileCard[]): FileCard[] => [...new Map(cards.map(card => [card.href, card])).values()]
@@ -171,7 +171,7 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 }
 
 const NOTHING_WAY = 'it found nothing'
-export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: its name from Rows, what they found, source link; nothing after it.'
+export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: its name from Rows, what they handed back for the ask card, source link; nothing after it. A cell holds what they made itself, each price, pick and day of a plan, never a remark that they made it.'
 export function resultRows(task: DelegatedTask, helper?: HelperName): string {
   const tags = tabledParts(task).map(m => partTag(task, m)), told = ({ name, covers }: PartTag): boolean => !!name && name.trim().split(/\s+/).every(word => fold(covers).includes(fold(word))), alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
   return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map(tag => tagText(tag.name && (alike || told(tag)) ? { ...tag, covers: '' } : tag, helper)).join('; ')}.` : ''

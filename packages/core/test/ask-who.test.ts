@@ -14,7 +14,7 @@ async function crew(names: string[]) {
   if (names.length) await teamTool(paths, () => {}).run({ add: names.map(name => ({ name, role: '배송 기사' })) }, { task: '' })
   const ask = botTools({ paths, retrieve: async () => [] }).find(tool => tool.name === 'ask_person')!
   const led = choosesFirst(ask), schema = led.argsSchema as { required: string[]; properties: { why: { enum: string[] } } }
-  return { paths, whys: { required: schema.required, enum: schema.properties.why.enum }, ask: (args: Record<string, unknown>) => ask.run(args, { task: '' }), lead: (args: Record<string, unknown>, before: string[] = []) => led.run(args, { task: '', steps: before.map(tool => ({ tool, args: {}, observation: '' })) }) }
+  return { paths, whys: { required: schema.required, enum: schema.properties.why.enum }, ask: (args: Record<string, unknown>) => ask.run(args, { task: '' }), lead: (args: Record<string, unknown>, before: string[] = [], earlier: string[] = []) => led.run(args, { task: '', steps: [...before.map(tool => ({ tool, args: tool === 'ask_person' ? { question: args['question'] } : {}, observation: '' })), ...earlier.map(question => ({ tool: 'ask_person', args: { question }, observation: '' }))] }) }
 }
 
 describe('ask_person who', () => {
@@ -41,6 +41,14 @@ describe('ask_person who', () => {
     expect(parseAsk(await lead({ question: '누구한테 맡길까요?', who: true, why: 'a choice' }))?.options).toHaveLength(2)
     expect(parseAsk(await ask(choice))).toEqual(choice)
     expect(whys).toEqual({ required: ['question', 'why'], enum: ['only they know', 'before a delete, send or buy', 'a choice'] })
+  })
+
+  it('another question after the first one of a turn is given back as the first was, the same question asked again is shown however it is spaced, and a third question is shown', async () => {
+    const { lead } = await crew(['한결', '새솔'])
+    const label = { question: '상자 이름표는 품목으로 붙일까요, 날짜로 붙일까요?', options: ['품목', '날짜'], why: 'a choice' }
+    expect(JSON.parse(await lead(label, [], ['배송은 몇 시까지 받을 수 있어요?']))).toMatchObject({ asked: false, started: false })
+    expect(parseAsk(await lead(label, [], ['상자  이름표는 품목으로 붙일까요,  날짜로 붙일까요?']))).toEqual({ question: label.question, options: label.options })
+    expect(parseAsk(await lead(label, [], ['배송은 몇 시까지 받을 수 있어요?', '창고 열쇠는 누가 갖고 있어요?']))).toEqual({ question: label.question, options: label.options })
   })
 
   it('asks nothing with fewer than two teammates, and asks with no options past six', async () => {

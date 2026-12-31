@@ -12,5 +12,5 @@ it('has no second model that speaks before the lead: the quick voice, its line q
 it('starts the lead itself on every message, so the first visible words are the lead\'s own', () => {
   const answer = readFileSync(main('answer.ts'), 'utf8')
   expect(answer).not.toMatch(/await quick|ack\(/)
-  expect(answer).toContain("step('lead', notes,")
+  expect(answer).toContain("step('lead', native?.writeRoots ? { ...notes, folders: openedFolders(native.writeRoots) } : notes,")
 })

@@ -1010,7 +1010,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-tools.ts": {
-      "prose": 1495,
+      "prose": 1513,
       "owner": "step3-pgen-c"
     },
     "packages/core/src/collection-progress.ts": {
@@ -1066,7 +1066,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-ledger.ts": {
-      "prose": 185,
+      "prose": 508,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-record.ts": {

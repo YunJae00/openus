@@ -44,7 +44,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
   it('the merge turn opens with the one constant, and its result card says each part\'s state plainly', () => {
     const inReport = continuationPrompt(task, 'report')
     expect(inReport.split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
-    expect(`${HANDED_BACK} ${RESULT_TABLE}`.length).toBe(326)
+    expect(`${HANDED_BACK} ${RESULT_TABLE}`.length).toBe(455)
     expect(HANDED_BACK).toContain('not how it was made. Send it as one message with no blank line: the answer first')
     expect(inReport.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하람 (전시) [done]:', '- 이든 (공연) [still working]'])
     const failed = continuationPrompt({ ...task, team: { ...task.team!, members: [part('m3', '소라', { title: '축제', state: 'failed', result: 'Failed: it ended without an answer.' })] } }, 'report')

@@ -333,11 +333,11 @@ it('a choice the bot can make, a question before an act that has its own card, a
   const open = JSON.parse(await led.run({ ...words, why: 'only they know' }, { task: '' })) as { asked: boolean; started: boolean; reason: string }
   expect(open).toMatchObject({ asked: false, started: false })
   expect(open.reason).toContain('yours to choose and say')
-  expect(open.reason).toContain('ask again and it is shown')
+  expect(open.reason).toContain('ask the same question again and it is shown')
   expect(await led.run({ ...words, why: 'only they know' }, { task: '', steps: [{ tool: 'ask_person', args: words, observation: JSON.stringify(open) }] }), 'asked again in the same turn, it is shown').toBe(formatAsk(words.question, ['지우기', '두기']))
   expect(await led.run({ question: '누구한테 맡길까요?', who: true, why: 'only they know' }, { task: '' }), 'which teammate is asked at once').toBe(formatAsk('누구한테 맡길까요?', ['지우기', '두기']))
   expect(await choice.run(words, { task: '' })).toBe(formatAsk(words.question, ['지우기', '두기']))
   const answer = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
-  expect(answer).toContain("step('lead', notes, lead, undefined, handed.signal)")
+  expect(answer).toContain("step('lead', native?.writeRoots ? { ...notes, folders: openedFolders(native.writeRoots) } : notes, lead, undefined, handed.signal)")
   expect(answer).toContain('everyTool, native)')
 })

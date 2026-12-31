@@ -15,6 +15,7 @@ import { loadBots } from './bots.js'
 import { carriesSecret } from './secrets.js'
 import { str } from './page-report.js'
 import { type HarnessMetric } from './harness-metrics.js'
+import { fold } from './desk-skills.js'
 
 export function noteBodyIn(read: string, label: string): string | null {
   const want = label.trim().toLowerCase()
@@ -77,7 +78,7 @@ function record(args: Record<string, unknown>, key: string): Record<string, stri
 const REMEMBERED = 'You remember:'
 const ASK_WHY = ['only they know', 'before a delete, send or buy', 'a choice'] as const
 const OWN: Record<string, string> = {
-  'only they know': 'what the ask leaves open (when, how many, how much, which one) is yours to choose and say: start the work now with the sensible answer. Only when no work at all can start without their answer, ask again and it is shown',
+  'only they know': 'what the ask leaves open (when, how many, how much, which one) is yours to choose and say: start the work now with the sensible answer. Only when no work at all can start without their answer, ask the same question again and it is shown',
   'a choice': 'a choice is yours: take the sensible answer, start the work and say what you chose',
   'before a delete, send or buy': 'the act has its own card, which shows them what it is and asks: call the tool that does it now',
 }
@@ -87,7 +88,8 @@ export function choosesFirst(tool: AgentTool): AgentTool {
     ...tool,
     argsSchema: { ...schema, required: [...schema.required ?? [], 'why'], properties: { ...schema.properties, why: { type: 'string', enum: ASK_WHY } } },
     run: async (args, context) => {
-      const reason = args['who'] === true || context.steps?.some(step => step.tool === tool.name) ? undefined : OWN[String(args['why'])]
+      const asked = context.steps?.filter(step => step.tool === tool.name).map(step => fold(str(step.args, 'question'))) ?? []
+      const reason = args['who'] === true || asked.length > 1 || asked.includes(fold(str(args, 'question'))) ? undefined : OWN[String(args['why'])]
       return reason ? JSON.stringify({ asked: false, started: false, reason }) : tool.run(args, context)
     },
   }

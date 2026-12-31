@@ -99,6 +99,7 @@ export interface NativeTools {
   cwd: string
   readRoots: string[]
   writeRoots?: string[]
+  opened?: string[]
   workspace?: string
   mode?: PermissionMode
   commands?: 'sandboxed' | 'sandboxed-ask' | 'open'

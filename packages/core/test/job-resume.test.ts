@@ -130,6 +130,7 @@ it('tells the result step a part the bot made itself as its own work: never by t
   const alone = continuationPrompt(job({ state: 'waiting', awaitingEmployees: true, team: team(structuredClone(own)) }), 'report')
   expect(alone).toContain('- your own work [done]:')
   expect(alone).toContain('The part named your own work is what you made yourself')
+  expect(alone).toContain('give it as yours, the text it wrote whole (a draft, a list, a plan) and never only a remark that it is written')
   expect(alone).not.toContain('one table')
   expect(alone).not.toContain('Create a seating chart')
   expect(alone).not.toContain('Rows, each one')

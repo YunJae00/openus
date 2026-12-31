@@ -97,7 +97,7 @@ export type ModelRole = 'lead' | 'teammate' | 'helper' | 'answer' | 'chore' | 'h
 export const MODEL_TIER: Record<ModelRole, Tier> = { lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', hands: 'small', build: 'big' }
 export const SESSION_BASE = 'You are a colleague in a messenger chat. The first message holds your rules, context and tools; follow it.'
 export const UTILITY_BASE = `You do one small background job for an app. Do only what the message asks and answer in the form it asks for. ${OUTSIDE_RULE}`
-export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; language?: string; build?: { what: string } }
+export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; language?: string; folders?: string; build?: { what: string } }
 export interface PromptInput {
   task: string
   flags: SessionFlags
@@ -118,7 +118,7 @@ function buildLine(build?: PromptContext['build']): string {
 }
 
 export function contextText(context: PromptContext = {}): string {
-  return [context.self?.brief ? `Their standing brief for you: ${context.self.brief}` : '', context.roster, context.services?.length ? `Connected services: ${context.services.join(', ')}.` : '', context.friends, context.attachments ? outside(context.attachments, 'attached files') : '', context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', [context.calendar, context.language ? roomLine(context.language) : ''].filter(Boolean).join('\n'), buildLine(context.build)].filter(Boolean).join('\n\n')
+  return [context.self?.brief ? `Their standing brief for you: ${context.self.brief}` : '', context.roster, context.services?.length ? `Connected services: ${context.services.join(', ')}.` : '', context.friends, context.attachments ? outside(context.attachments, 'attached files') : '', context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', [context.calendar, context.language ? roomLine(context.language) : ''].filter(Boolean).join('\n'), context.folders, buildLine(context.build)].filter(Boolean).join('\n\n')
 }
 
 function assembled({ task, flags, persona, memory, history, onScreen, context, resume, lastJob, skills }: PromptInput, keep: { earlier?: boolean; recent?: number }): SessionPrompt {

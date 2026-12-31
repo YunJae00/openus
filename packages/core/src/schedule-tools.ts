@@ -35,6 +35,13 @@ export async function pauseKept(paths: VaultPaths, id: string, paused: boolean, 
   return !!owner
 }
 
+const TIMETABLE_SHOWN = 12
+export function timetableLine(tasks: readonly KeptTask[]): string {
+  const kept = tasks.filter(keptItem)
+  const rows = kept.slice(0, TIMETABLE_SHOWN).map(task => `${JSON.stringify(task.goal.slice(0, 80))} ${task.schedule ? scheduleWords(task.schedule) : 'when something new appears'}${task.paused ? ', paused' : ''}${task.owner ? `, ${task.owner}'s` : ''}`)
+  return rows.length ? `Their timetable, ${kept.length} kept by schedule: ${rows.join('; ')}.` : ''
+}
+
 const watchWords = (watch: TaskWatch): string => watch.tool === 'files' && typeof watch.args['folder'] === 'string' ? `files in ${watch.args['folder']}` : watch.tool
 
 const CHANGED = { remove: 'removed', pause: 'paused', resume: 'resumed', run: 'started' } as const

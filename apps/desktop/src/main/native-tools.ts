@@ -289,7 +289,7 @@ function closeFolder(paths: VaultPaths, folder: string): Promise<boolean> {
   grantWrites = pending.catch(() => undefined)
   return pending
 }
-export const standingStore = (approvals: { list(): Promise<ApprovalRule[]>; forget(fingerprint: string): Promise<void> }, paths: VaultPaths) => ({ list: () => approvals.list(), forget: (fingerprint: string) => approvals.forget(fingerprint), folders: () => grantedFolders(paths), closeFolder: (folder: string) => closeFolder(paths, folder) })
+export const standingStore = (approvals: { list(): Promise<ApprovalRule[]>; forget(fingerprint: string): Promise<void> }, paths: VaultPaths, opened: readonly string[] = []) => ({ list: () => approvals.list(), forget: (fingerprint: string) => approvals.forget(fingerprint), folders: () => grantedFolders(paths), opened, closeFolder: (folder: string) => closeFolder(paths, folder) })
 async function namedFolders(said: string | undefined, closed: string[], open: string[], home = homedir()): Promise<string[]> {
   const found: string[] = []
   for (const [written] of (said ?? '').matchAll(/(?:~|[A-Za-z]:)?[\\/][^\s"'`<>|*?]+/g)) {
@@ -368,11 +368,13 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
   const reach = [cwd, ...(cwd === lead ? [] : [lead]), artifactDirectory(options.paths), ...options.home]
   const wanted = options.ask ? await namedFolders(options.said, [options.paths.privateDir, options.paths.cache], [...reach, options.paths.workspace]) : []
   let granted = await grantedFolders(options.paths)
+  const opened: string[] = []
   for (const folder of wanted.filter(folder => !granted.some(root => within(root, folder)))) {
     const verdict = await options.ask!({ words: `${FOLDER_CARD}\n${folder}`, url: pathToFileURL(folder).href })
     if (verdict !== 'approve' && verdict !== 'always') continue
     await grantFolder(options.paths, folder)
     granted = [...granted, folder]
+    opened.push(folder)
   }
   const roots = [...reach, ...granted]
   const consentKey = `${await realpath(cwd)}:${sandboxed ? 'sandboxed' : 'full'}`
@@ -385,6 +387,7 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
     workspace: options.paths.workspace,
     readRoots: roots,
     ...(granted.length ? { writeRoots: granted } : {}),
+    ...(opened.length ? { opened } : {}),
     commands: options.commands ?? 'open',
     ...(sandboxed ? { sandbox: {
       enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true,

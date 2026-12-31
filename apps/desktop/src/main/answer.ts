@@ -1,11 +1,12 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
 import { botNativeTools, commandSandbox, standingStore } from './native-tools.js'
+import { openedFolders } from './approval-tools.js'
 import type { OfficePort } from './office-live.js'
 import type { Ask } from './page-actions.js'
 import { taskOutputs, taskRoot } from './file-work.js'
@@ -150,7 +151,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
     },
     files: { readable: [], workFolder, consent: machine ? { ask: machine.ask } : {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted(), trash: async path => { await mkdir(join(paths.cache, 'trash'), { recursive: true }); await renameWithRetry(path, join(paths.cache, 'trash', `${Date.now()}-${basename(path)}`)) } } },
     ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), assertActive: () => signal?.throwIfAborted() } } : {}),
-    host: { activity: async () => null, notifications: async () => [], approvals: standingStore(approvalsStore(paths.cache), paths), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
+    host: { activity: async () => null, notifications: async () => [], approvals: standingStore(approvalsStore(paths.cache), paths, own?.opened), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
     ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal), make: job => makePart(world, job.resumed?.prompt ?? message, job, menuFor(world, job.lane, message, job.signal, own), own) }, changed: () => {} } } : {}),
     pages: { engine: world.engine, step: () => {}, language: spokenIn(world.history, message) },
     ...(machine ? { apps: { desk: machine.desk, office: machine.office, ask: machine.ask, engine: world.engine, step: () => {}, language: spokenIn(world.history, message) }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message, card: what => machine.ask(what) } } : {}),
@@ -360,7 +361,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (!services.length && !/https?:\/\//i.test(message)) everyTool = everyTool.filter(tool => tool.name !== 'use_connector')
     const desk = world.friends ?? world.machine?.friends
     const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
-    const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), roster: [roster, handedOut].filter(Boolean).join('\n\n'), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), language }
+    const timetable = everyTool.some(tool => tool.name === 'schedule') ? timetableLine(bots.flatMap(bot => (bot.tasks ?? []).map(task => bot.id === botId ? task : { ...task, owner: bot.name }))) : ''
+    const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), roster: [roster, handedOut, timetable].filter(Boolean).join('\n\n'), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), language }
     const chat = chatMenu(everyTool)
     const handed = new AbortController()
     const passing: AgentTool = { ...PASS_TOOL, effect: 'act', facts: true, run: async () => { nothingToAdd = true; handed.abort(); return 'Passed.' } }
@@ -368,7 +370,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const lead = [...chat.filter(tool => tool.name !== BUILD_TOOL.name), ...making, ...pass ? [passing] : []]
     try {
       if (loop.role && loop.role !== 'lead') result = await step(loop.role, teammate ? { language } : notes, everyTool, native)
-      else result = await step('lead', notes, lead, undefined, handed.signal)
+      else result = await step('lead', native?.writeRoots ? { ...notes, folders: openedFolders(native.writeRoots) } : notes, lead, undefined, handed.signal)
     } catch (cause) {
       if (!nothingToAdd || signal?.aborted) throw cause
       streamed = ''

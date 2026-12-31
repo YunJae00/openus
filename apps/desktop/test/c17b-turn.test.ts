@@ -71,7 +71,7 @@ describe('a correction reaches the model as typed, and the thread says what it c
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
     expect(ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).match(/result\.answer = \w+/g)).toBeNull()
     expect(own).not.toMatch(/changedNote|askNow|routeAsk|What the person asks for now/)
-    expect(own).toContain("const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), roster: [roster, handedOut].filter(Boolean).join('\\n\\n'), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), language }")
+    expect(own).toContain("const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), roster: [roster, handedOut, timetable].filter(Boolean).join('\\n\\n'), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), language }")
     expect(own).toContain('context: notes,')
     expect(sessionRules({ engineId: 'claude', desktop: false })).toContain(SPEAK_RULE)
   })
@@ -125,7 +125,7 @@ describe('a correction reaches the model as typed, and the thread says what it c
     for (const gone of ['namedText', 'namedBy', 'askNow', 'routeAsk', 'fileGiven', 'const meant', 'deskLane', 'deskKind', 'deskLight']) expect(own).not.toContain(gone)
     expect(ipc.split('\n').filter(line => /\brouted\b|\bdeskLane\(|\bdeskKind\(|\brouteAsk\(/.test(line))).toEqual([])
     expect(own).toContain("const lead = [...chat.filter(tool => tool.name !== BUILD_TOOL.name), ...making, ...pass ? [passing] : []]")
-    expect(own).toContain("else result = await step('lead', notes, lead, undefined, handed.signal)")
+    expect(own).toContain("else result = await step('lead', native?.writeRoots ? { ...notes, folders: openedFolders(native.writeRoots) } : notes, lead, undefined, handed.signal)")
     expect(ipc).toMatch(/await deliverAnswer\(result\.answer, result\.asked \? result\.options : \[\], result\.files\)/)
   })
   it('a reshape keeps every fact and constraint, and a changed fact is the model\'s to carry', async () => {

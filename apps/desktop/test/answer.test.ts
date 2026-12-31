@@ -9,7 +9,7 @@ import { answer, openWorld } from '../src/main/answer.js'
 const KOREAN_THREAD = roomLine('Korean')
 import { SPEAK_RULE, roomLine } from '../../../packages/core/src/prompt.js'
 import { PERSON_MEMORY, recordFacts } from '../../../packages/core/src/bot-memory.js'
-import { createBot, updateBot } from '../../../packages/core/src/bots.js'
+import { addBotTask, createBot, updateBot } from '../../../packages/core/src/bots.js'
 import { steerTool, tellParts, type AssignHost } from '../../../packages/core/src/company-tools.js'
 import { listTasks, updateTask, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
 import type { VaultPaths } from '../../../packages/core/src/vault.js'
@@ -67,6 +67,32 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(job!.prompt).toBe(`Task: ${task}`)
     expect(job!.tools.map(tool => tool.name)).toEqual(['read_note'])
     expect(job!.native).toBeUndefined()
+  })
+
+  it('the step that answers the person has their kept routines in front of it, each with its time and another bot\'s by that bot\'s name, and nothing is said when none is kept', async () => {
+    const seen: ToolSessionJob[] = []
+    const engine = fake(async job => { seen.push(job); return '네.' })
+    const world = await openWorld(await temp(), engine), kit = { name: 'schedule', description: '', argsSchema: { type: 'object', properties: {} }, run: async () => '' } as AgentTool
+    await answer(world, '이번 주에 잡힌 거 있어?', { tools: [kit] })
+    const helper = await createBot(world.paths, { name: '모아' })
+    await addBotTask(world.paths, world.botId, { name: '화분', goal: '베란다 화분 물 주라고 알려 줘', schedule: { days: [2, 6], hour: 7, minute: 30 } })
+    await addBotTask(world.paths, helper.id, { name: '장부', goal: '반찬 가게 장부 맞춰 줘', schedule: { days: [], hour: 21, minute: 0, on: '2031-03-09' } })
+    await answer(world, '이번 주에 잡힌 거 있어?', { tools: [kit] })
+    await answer(world, '이번 주에 잡힌 거 있어?', { tools: [] })
+    const line = 'Their timetable, 2 kept by schedule: "베란다 화분 물 주라고 알려 줘" Tue, Sat 07:30; "반찬 가게 장부 맞춰 줘" 2031-03-09 21:00, once, 모아\'s.'
+    expect(seen.map(job => job.prompt.includes(line))).toEqual([false, true, false])
+    expect(seen[0]!.prompt).not.toContain('Their timetable')
+  })
+
+  it('the step that answers the person is told which folders they opened to the bot, beside the task and not in its rules, and is told nothing when none is open', async () => {
+    const seen: ToolSessionJob[] = []
+    const engine = fake(async job => { seen.push(job); return '네.' })
+    const world = await openWorld(await temp(), engine), cwd = await temp()
+    await answer(world, '과수원 폴더는 이제 닫아 줘', { tools: [], native: { cwd, writeRoots: ['/srv/barn/orchard'] } })
+    await answer(world, '헛간 문은 몇 시에 잠가?', { tools: [], native: { cwd } })
+    const line = 'They opened these folders to you: /srv/barn/orchard. build reads, changes and runs commands in them; standing_approvals closes one when they want it closed.'
+    expect(seen.map(job => job.prompt.includes(line))).toEqual([true, false])
+    expect(seen.map(job => job.system.includes('/srv/barn/orchard'))).toEqual([false, false])
   })
 
   it('tells the lead the thread is Korean on every step of a Korean thread, in the turn\'s notes and not in the rules, and says nothing for another language', async () => {
