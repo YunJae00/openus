@@ -255,3 +255,26 @@ test('beside the hand-off tool, a teammate added with the part it starts on is h
   expect(JSON.parse(await team!.run({}, { task: '' }) as string)).not.toHaveProperty('nobody')
   expect(handed).toEqual([])
 })
+
+test('a field a model fills with nothing asks for nothing: an empty avatar list or a rename row with every field blank does not refuse the teammates added in the same call', async () => {
+  const { run, named } = await team()
+  const out = await run({ add: [{ name: '꽃집 포장', role: '포장 담당' }, { name: '꽃집 배달', role: '배달 담당' }], rename: [{ who: '', name: '', role: '' }], remove: [], avatar: [] })
+  expect(out['refused']).toBeUndefined()
+  expect((out['added'] as { name: string }[]).map(one => one.name)).toEqual(['꽃집 포장', '꽃집 배달'])
+  expect(await named('꽃집 배달')).toBeTruthy()
+  expect((await run({ add: [{ name: '꽃집 장부', role: '장부 담당' }], avatar: ['', ''] }))['changed']).toBe(true)
+  expect((await run({ rename: [{ who: '', name: '새 이름' }] }))['refused']).toEqual([{ who: '', reason: 'No teammate by that name.' }])
+  expect((await run({ avatar: ['없는 봇', 'none'] }))['refused']).toEqual([{ who: '없는 봇', reason: 'No teammate by that name.' }])
+})
+
+test('work for now that only repeats what the bot is for starts nothing: the teammate is added, and one whose work differs from its role still starts', async () => {
+  const paths = await initVault(await tmpVaultRoot('team-tool-now-role'), { git: false })
+  const handed: Record<string, unknown>[] = []
+  const assign: AgentTool = { name: 'assign', effect: 'act', description: '', argsSchema: { type: 'object' }, run: async args => { handed.push(args); return JSON.stringify({ started: (args['parts'] as { who: string }[]).map(part => ({ who: part.who })) }) } }
+  const [tool] = addsWithWork([teamTool(paths, () => {}), assign], () => '꽃집 일 맡을 봇 둘 만들어줘')
+  const out = JSON.parse(await tool!.run({ add: [{ name: '포장봇', role: '꽃다발 포장을 맡아요.', now: '꽃다발 포장을 맡아요.' }, { name: '배달봇', role: '배달 담당', how: '배달 경로를 짜요.', now: ' 배달 경로를 짜요. ' }] }, { task: '' }) as string) as { added: { name: string }[] }
+  expect(handed).toEqual([])
+  expect(out.added.map(one => one.name)).toEqual(['포장봇', '배달봇'])
+  await tool!.run({ add: [{ name: '장부봇', role: '장부 담당', now: '지난달 매입 합계' }] }, { task: '' })
+  expect(handed).toEqual([{ ask: '꽃집 일 맡을 봇 둘 만들어줘', parts: [{ who: '장부봇', covers: '지난달 매입 합계' }] }])
+})

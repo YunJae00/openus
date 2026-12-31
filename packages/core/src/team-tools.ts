@@ -101,7 +101,7 @@ export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[]
       description: tool.description.replace(` ${NOT_WORK}`, ''),
       argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, now: { ...text, description: 'Work wanted now, not what the bot is for. Else empty.' } } } } } },
       async run(args, context) {
-        const asked = rows(args['add']), working = asked.filter(row => said(row['now'], BOT_LABEL_CHARS))
+        const asked = rows(args['add']), working = asked.filter(row => { const now = botNameKey(said(row['now'], BOT_LABEL_CHARS)); return now && now !== botNameKey(said(row['role'], BOT_LABEL_CHARS)) && now !== botNameKey(said(row['how'], BOT_LABEL_CHARS)) })
         if (!working.length) {
           const out = await tool.run(args, context), team = parsed(out)['team']
           return Array.isArray(team) && !team.length ? JSON.stringify({ ...parsed(out), nobody: NOBODY }) : out
@@ -160,7 +160,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[], removed
         else { returning.push(bot); held.set(name, bot) }
       }
       const renaming: { bot: Bot; name?: string; role?: string; how?: string; voice?: string }[] = []
-      for (const row of rows(args['rename'])) {
+      for (const row of rows(args['rename']).filter(row => Object.values(row).some(value => said(value, 1)))) {
         const from = said(row['who'], 60), bot = held.get(from)
         const name = cleanName(row['name']), role = said(row['role'], BOT_LABEL_CHARS), how = String(row['how'] ?? '').trim().slice(0, 1900), spoken = said(row['voice'], 80)
         if (!bot) { nobody(from); continue }
@@ -174,7 +174,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[], removed
         if (!Object.keys(change).length) { refused.push({ who: from, reason: 'Nothing would change: name holds the new name, role, how or voice the new value.' }); continue }
         renaming.push({ bot, ...change })
       }
-      const face = Array.isArray(args['avatar']) ? args['avatar'].map(one => said(one, 200)) : undefined, faceWho = face?.[0] ?? '', faceTo = face?.[1] ?? '', faceBot = face && held.get(faceWho)
+      const face = Array.isArray(args['avatar']) && args['avatar'].some(one => said(one, 1)) ? args['avatar'].map(one => said(one, 200)) : undefined, faceWho = face?.[0] ?? '', faceTo = face?.[1] ?? '', faceBot = face && held.get(faceWho)
       const tint = TINTS.indexOf(faceTo as typeof TINTS[number])
       let avatar: BotAvatar | undefined
       if (face && !faceBot) nobody(faceWho)

@@ -89,7 +89,8 @@ export function choosesFirst(tool: AgentTool): AgentTool {
     argsSchema: { ...schema, required: [...schema.required ?? [], 'why'], properties: { ...schema.properties, why: { type: 'string', enum: ASK_WHY } } },
     run: async (args, context) => {
       const asked = context.steps?.filter(step => step.tool === tool.name).map(step => fold(str(step.args, 'question'))) ?? []
-      const reason = args['who'] === true || asked.length > 1 || asked.includes(fold(str(args, 'question'))) ? undefined : OWN[String(args['why'])]
+      const several = context.steps?.some(step => step.observation.includes('"reason":"several-match"'))
+      const reason = args['who'] === true || several || asked.length > 1 || asked.includes(fold(str(args, 'question'))) ? undefined : OWN[String(args['why'])]
       return reason ? JSON.stringify({ asked: false, started: false, reason }) : tool.run(args, context)
     },
   }

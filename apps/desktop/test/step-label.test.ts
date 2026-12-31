@@ -30,5 +30,7 @@ it('a Korean room names the words searched for only when they read in its langua
   expect(stepLabel(ko, 'search_web: Gunsan old town walking season guide official')).toBe('검색하는 중')
   expect(stepLabel(ko, 'search_web: Gunsan 근대 거리 walking season guide official tips')).toBe('검색하는 중')
   expect(stepLabel(ko, 'search_web: LG gram 무게')).toBe('“LG gram 무게” 검색하는 중')
+  expect(stepLabel(ko, 'search_web: 통영 섬 배편 시간표 ferry timetable Tongyeong islands')).toBe('검색하는 중')
+  expect(stepLabel(ko, 'search_web: 통영 ferry 시간표 Tongyeong 섬 배편')).toBe('“통영 ferry 시간표 Tongyeong 섬 배편” 검색하는 중')
   expect(stepLabel(t, 'search_web: Gunsan old town walking season guide official')).toBe('Searching the web for “Gunsan old town walking season guide official”')
 })

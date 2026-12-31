@@ -77,4 +77,12 @@ describe('ask_person who', () => {
     await writeFile(join(paths.cache, 'bot-chats', `${room.id}.jsonl`), `${JSON.stringify({ role: 'assistant', text: '언제 보낼까요?', at: 'a', options: 'x' })}\n${JSON.stringify({ role: 'assistant', text: '언제 보낼까요?', at: 'b', options: ['오전', '오후'] })}\n`)
     expect(await readBotTranscript(paths, room.id)).toEqual([{ id: 'r0', role: 'assistant', text: '언제 보낼까요?', at: 'a' }, { id: 'r1', role: 'assistant', text: '언제 보낼까요?', at: 'b', options: ['오전', '오후'] }])
   })
+  it('a question after a file tool of the turn found several files of one name is shown at once, whatever reason the model gives for asking', async () => {
+    const { paths } = await crew([])
+    const led = choosesFirst(botTools({ paths, retrieve: async () => [] }).find(tool => tool.name === 'ask_person')!)
+    const which = { question: '주차증.pdf가 두 군데 있어요. 어느 쪽을 버릴까요?', options: ['문서', '바탕화면'], why: 'before a delete, send or buy' }
+    const found = { tool: 'delete_file', args: { name: '주차증.pdf' }, observation: JSON.stringify({ deleted: false, reason: 'several-match', matches: ['~/Documents/주차증.pdf', '~/Desktop/주차증.pdf'] }) }
+    expect(parseAsk(await led.run(which, { task: '', steps: [found] }))).toEqual({ question: which.question, options: which.options })
+    expect(JSON.parse(await led.run(which, { task: '', steps: [{ ...found, observation: JSON.stringify({ deleted: false, reason: 'no-match', matches: [] }) }] }) as string)).toMatchObject({ asked: false })
+  })
 })
