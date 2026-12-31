@@ -67,7 +67,8 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const outside = (item: HandBack['items'][number]): boolean => !!member.period && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && !dated(item)
       const refused = (reply: { accepted: false; reason: string }): string => {
         const passed = back.items.filter(item => sound(item) && item.sources.every(read) && (told() ? !outside(item) : writtenIn(item.text, language) && dated(item)))
-        const last = told() || !fresh
+        const last = told() || !fresh && back.status === 'done'
+        if (back.status !== 'done' && !told()) part?.dry?.()
         const status = last && back.status === 'done' ? 'done' : 'partial'
         if (passed.length) receive(kept({ ...back, items: passed, status }), last)
         else if (told()) receive(undefined, true, back.items.filter(sound).map(handedText).join('\n') || context.wrote)

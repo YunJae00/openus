@@ -373,7 +373,7 @@ export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'resta
     restart: 'The app restarted mid-job. The person was already told the job goes on; do only what is left; what the record shows as done stays done.',
     answer: 'The person answered your question. Continue the delegated task with their answer.',
     approved: 'The person decided on the presses you left for them. Where they approved, make exactly that press now; where they declined, leave it. Then finish the unfinished work.',
-    report: [HANDED_BACK, ...(!endedAlike(task) && tabledParts(task).length > 1 ? [RESULT_TABLE] : []), ...(jobParts(task).some(m => m.own) ? [ownResult(jobParts(task).some(m => m.own && !!m.cards?.length))] : [])].join(' '),
+    report: [HANDED_BACK, ...(!endedAlike(task) && tabledParts(task).length > 1 ? [RESULT_TABLE] : []), ...(jobParts(task).some(m => m.own) ? [ownResult(jobParts(task).some(m => m.own && !!m.cards?.length), jobParts(task).length === 1)] : [])].join(' '),
   }[reason]
   const rows = reason === 'report' && !endedAlike(task) ? resultRows(task, helper) : ''
   return [lead, ...(rows ? [rows] : []), appTurn(task.goal), ...(detail ? [detail] : []), ...(reason === 'report' ? resultCard(task, helper) : reason === 'restart' ? ['', ...recordCard(task)] : ['', 'The delegated task, verbatim:', task.goal])].join('\n')

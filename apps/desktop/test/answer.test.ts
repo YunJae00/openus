@@ -426,7 +426,7 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
     expect(jobs[0]!.tools.map(one => one.name)).not.toContain('file_create_workbook')
     expect(jobs[1]!.tools.map(one => one.name)).toContain('file_create_workbook')
     expect(jobs[1]!.tools.map(one => one.name)).not.toContain('build')
-    expect(jobs[1]!.prompt).toContain('The lead handed this job to you to make: "동호회 예산 비교 엑셀"')
+    expect(jobs[1]!.prompt).toContain('Your note on the Task: "동호회 예산 비교 엑셀"')
   })
 
   it('words the person sent while the lead ran reach the lead, which hands the changed scope to its own part', async () => {

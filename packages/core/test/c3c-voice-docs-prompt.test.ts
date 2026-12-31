@@ -9,7 +9,7 @@ const rules = sessionRules(flags)
 
 it('asks for nothing before the first tool call, and a build step is told only the job it makes', () => {
   expect(rules).not.toContain('Before the first tool call, say')
-  expect(leadPrompt({ context: { build: { what: '날씨 표' } } })).toContain('The lead handed this job to you to make: "날씨 표".')
+  expect(leadPrompt({ context: { build: { what: '날씨 표' } } })).toContain('Your note on the Task: "날씨 표". Do it; stops only the note set are void.')
   expect(rules).not.toMatch(/first line/)
   expect(leadPrompt({ context: { build: { what: '날씨 표' } } })).not.toMatch(/write nothing before your first tool call|first line/)
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)

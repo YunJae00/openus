@@ -17,6 +17,7 @@ describe('a budget for each tool call', () => {
     expect(await withinBudget('read_note', new AbortController().signal, async () => 'note')).toBe('note')
     expect(toolBudgetMs('press')).toBe(420_000)
     expect(toolBudgetMs('app_press')).toBe(420_000)
+    for (const command of ['Bash', 'PowerShell', 'Shell']) expect(toolBudgetMs(command)).toBe(600_000)
     expect(toolBudgetMs('ask_person')).toBeNull()
     expect(toolBudgetMs('app_text')).toBeGreaterThan(180_000)
     const parent = new AbortController()

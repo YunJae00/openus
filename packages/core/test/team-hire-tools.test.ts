@@ -91,11 +91,26 @@ describe('team hire tools', () => {
     expect(received.at(-1)!.ready).toBe(false)
     expect(await call([hours, loose, seats])).toEqual({ accepted: true, status: 'done', dropped: 1 })
     expect(received.at(-1)).toEqual({ back: { items: [hours, seats], status: 'done' }, ready: true })
-    expect(await call([hours, loose], 'partial')).toEqual({ accepted: true, status: 'partial', dropped: 1 })
-    expect(received.at(-1)).toEqual({ back: { items: [hours], status: 'partial' }, ready: true })
+    expect((await call([hours, loose], 'partial')).accepted).toBe(false)
+    expect(received.at(-1)).toEqual({ back: { items: [hours], status: 'partial' }, ready: false })
     const before = received.length
     expect((await call([loose])).accepted).toBe(false)
     expect(received).toHaveLength(before)
+  })
+  it('a partial hand-back with a bad item is never taken for coming twice: each return counts as a step that brought nothing new, and it is taken once the part is told to hand back now', async () => {
+    const received: { back: HandBack | undefined; ready: boolean }[] = []
+    let told = false, dry = 0
+    const tool = handBackTool({ brief: '구민 체육관 대관료와 빈 날' }, (back, ready) => received.push({ back, ready }), new Set(), () => told, undefined, { looked: () => true, landed: () => [], refused: () => undefined, dry: () => { dry += 1 } })
+    const call = (items: unknown[], status: string) => tool.run({ items, status }, { task: '' }).then(JSON.parse)
+    const fee = { text: '대관료는 두 시간에 4만 원이에요.', sources: ['https://gym.example/fee'] }, vague = { text: '빈 날은 다음 주예요.', sources: ['체육관 게시판 어딘가'] }
+    expect((await call([fee, vague], 'partial')).accepted).toBe(false)
+    expect((await call([fee, vague], 'partial')).accepted).toBe(false)
+    expect(dry).toBe(2)
+    expect(received.every(one => !one.ready)).toBe(true)
+    expect((await call([fee, vague], 'done')).accepted).toBe(true)
+    told = true
+    expect(await call([fee, vague], 'partial')).toEqual({ accepted: true, status: 'partial', dropped: 1 })
+    expect(received.at(-1)).toEqual({ back: { items: [fee], status: 'partial' }, ready: true })
   })
   it('a hand-back that has not seen that a mate with the same ask just landed is given it once and kept meanwhile, also when it comes again with nothing new read and once after the word to hand back now; other news or nothing found never holds it up', async () => {
     const received: { text: string | undefined; ready: boolean }[] = []

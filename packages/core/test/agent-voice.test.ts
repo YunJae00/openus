@@ -59,7 +59,7 @@ describe('a bot sounds like a coworker who commits to the job', () => {
   })
 
   it('opens with the job and its outcome, and a build step is told the job it makes', () => {
-    expect(promptFor({ task: 't', flags: BASE, context: { build: { what: 'deck' } } }).prompt).toContain('The lead handed this job to you to make: "deck".')
+    expect(promptFor({ task: 't', flags: BASE, context: { build: { what: 'deck' } } }).prompt).toContain('Your note on the Task: "deck". Do it; stops only the note set are void.')
     expect(openRuleLines().join('\n')).not.toContain('세 도시 날씨 조사해서 PDF로 정리해줄게요.')
     expect(openRuleLines().join('\n')).not.toMatch(/not a step or what you will look at first/)
   })

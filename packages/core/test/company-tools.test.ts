@@ -355,6 +355,14 @@ test('a working part that has stopped taking steers because it is finishing is n
   expect(o.rebriefed).toEqual([])
 })
 
+test('a hand-over whose giver is nobody on the team is refused alone: every row of the call still starts, the receiver on its own row', async () => {
+  const o = await office()
+  const told = facts(await o.assign({ ask: '동네 목욕탕 세 곳 입욕료와 쉬는 날', parts: [{ who: '지민', covers: '중앙탕 입욕료', brief: '중앙탕 입욕료 찾아줘' }, { who: '서연', covers: '세 곳 쉬는 날', brief: '세 곳 쉬는 날 찾아줘' }, { who: '하린', covers: '한 장으로 묶기', brief: '둘이 찾은 걸 한 장으로 묶어줘' }], then: { who: '하린', brief: '둘의 결과를 묶어줘', after: '지민, 서연' } }))
+  expect(told.started.map((one: { who: string }) => one.who).sort()).toEqual(['서연', '지민', '하린'])
+  expect(told.refused).toEqual([expect.objectContaining({ reason: 'giver-not-on-team' })])
+  expect(o.task.team!.members.map(m => [m.role, !!m.then])).toEqual(expect.arrayContaining([['지민', false], ['서연', false], ['하린', false]]))
+})
+
 test('tell gives one line to every part still open, a named teammate and a part waiting to hand over included, and to no finished one; it is on the ask card once, opens no part and uses no room under any limit', async () => {
   const o = await office()
   await o.assign({ ask: '가을 등산 코스', parts: [{ brief: '설악산 코스 찾아줘' }, { brief: '지리산 코스 찾아줘' }, { who: '지민', brief: '한라산 코스 찾아줘' }], then: { who: '서연', brief: '코스 소개 문구 써줘', after: '지민' } })

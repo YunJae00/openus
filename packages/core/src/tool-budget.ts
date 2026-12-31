@@ -1,3 +1,5 @@
+import { LATE_CEILING_MS } from './team-hire-tools.js'
+
 const DEFAULT_MS = 45_000
 const INPUT_MS = 7 * 60_000
 const BUDGETS: Record<string, number | null> = {
@@ -6,7 +8,7 @@ const BUDGETS: Record<string, number | null> = {
   ppt_build: 120_000, word_write: 120_000, excel_write: 120_000, compose_live_document: 120_000, edit_live_document: 120_000,
   press: INPUT_MS, press_point: INPUT_MS, app_press: INPUT_MS, page_steps: INPUT_MS,
   desktop_action: INPUT_MS, desktop_sequence: INPUT_MS, upload_file: INPUT_MS, run_procedure: INPUT_MS,
-  Bash: INPUT_MS, PowerShell: INPUT_MS, Shell: INPUT_MS,
+  Bash: LATE_CEILING_MS, PowerShell: LATE_CEILING_MS, Shell: LATE_CEILING_MS,
   use_web: INPUT_MS,
   ask_person: null,
 }

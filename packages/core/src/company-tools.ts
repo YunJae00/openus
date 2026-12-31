@@ -477,7 +477,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const out = new Set(refusals.map(one => one.who)), rest = [...parts, ...noted].filter(part => !out.has(part.who)), after = then && !out.has(then.who) && !out.has(then.after) ? then : undefined
     return besides(refusals, [...rest, ...(!after && then?.own && !out.has(then.who) ? [then.own] : [])], after)
   }
-  if (source && !staff.has(source)) return JSON.stringify({ started: [], refused: [{ who: source, reason: 'Not on the team, so there is no work of theirs to hand over.' }] })
+  if (source && !staff.has(source)) return besides([{ who: source, reason: 'giver-not-on-team' }], [...parts, ...noted, ...(then!.own ? [then!.own] : [])])
   const from = source ? staff.get(source) : undefined
   const who = [...new Set([...hiring.keys(), ...[...parts, ...noted].map(part => part.who || partWords(part)), ...(then ? [then.who] : [])])].join(', ')
   const next = ({ who: name, brief, own }: Then): NonNullable<TeamMember['then']> => { const bot = staff.get(name)!, voice = voiceOf(bot); return { botId: bot.id, who: name, brief, ...(voice ? { voice } : {}), ...(own ? { own: { covers: partWords(own), brief: own.brief } } : {}) } }
