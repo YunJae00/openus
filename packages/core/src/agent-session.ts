@@ -226,7 +226,9 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     const picture = PICTURE.test(file)
     if (PAGED.test(file) || picture && (response.pictures >= STEP_PICTURES || (() => { try { return statSync(resolve(options.native!.cwd, file)).size > PICTURE_FILE_BYTES } catch { return false } })())) return give('tool', PICTURE_LINE)
     const cost = picture ? PICTURE_COUNT : NATIVE_OUTPUT_BYTES
-    if (response.waiting || gateStopped || estimate() + cost > line.stop) return refuse() ? give('refusal', OUT_OF_CALLS) : undefined
+    const lowered = response.own !== undefined
+    const value = lowered ? Math.min(estimate(), response.own! + crossed - response.from) : estimate()
+    if (response.waiting || !lowered && gateStopped || value + cost > line.stop) return refuse() ? give('refusal', OUT_OF_CALLS) : undefined
     return cost
   }
   const countNative = (name: string, input: Record<string, unknown>, cost: number): void => {

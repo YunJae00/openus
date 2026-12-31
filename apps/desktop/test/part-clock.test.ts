@@ -150,7 +150,7 @@ it('a part whose early partial was returned and which then ends its turn with no
   looked.end()
 })
 
-it('a partial hand-back is returned once to look further; sent again with no new page read since it is taken as it is, and after a new page it is returned once more', async () => {
+it('a partial hand-back is returned while the part can still go on: sent again with no new page it comes back with that fact, it is taken only when its steps in a row have brought nothing new, and a new page starts that count again', async () => {
   const brief = '과수원 오두막 요금과 이틀 걷기 일정 짜기'
   const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async args => `page "Cabins" at ${String(args['url'])}\nCabins from 64,000 won a night.` }
   const made = (at: string) => { const part = peerWork({ at, from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', hop: 1 }, [page], []); part.begin(); return part }
@@ -160,13 +160,18 @@ it('a partial hand-back is returned once to look further; sent again with no new
   expect(JSON.parse(await call(stuck, 'hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
   await vi.advanceTimersByTimeAsync(240_000)
   expect(stuck.limits.finishNow?.aborted, 'four minutes later nothing has told it to stop').toBe(false)
-  expect(JSON.parse(await call(stuck, 'hand_back', early)), 'nothing new was read since, so it cannot go further').toMatchObject({ accepted: true, status: 'partial' })
+  const again = JSON.parse(await call(stuck, 'hand_back', early)) as { accepted: boolean; keepLooking?: boolean; reason: string }
+  expect(again, 'giving up without a look is not a part that cannot go further').toMatchObject({ accepted: false, keepLooking: true })
+  expect(again.reason).toContain('nothing new was read since it last came back')
+  for (let n = 3; n < DRY_READS; n++) expect(JSON.parse(await call(stuck, 'hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
+  expect(JSON.parse(await call(stuck, 'hand_back', early)), 'five steps in a row brought nothing new').toMatchObject({ accepted: true, status: 'partial' })
+  expect(stuck.limits.finishNow?.aborted).toBe(true)
   stuck.end()
   const finding = made('j1/p3')
   await call(finding, 'open_page', { url: 'https://orchard.example/cabins' })
   expect(JSON.parse(await call(finding, 'hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
   await call(finding, 'open_page', { url: 'https://orchard.example/walks' })
-  expect(JSON.parse(await call(finding, 'hand_back', early)), 'a new page was read, so it is sent on once more').toMatchObject({ accepted: false, keepLooking: true })
+  for (let n = 2; n < DRY_READS; n++) expect(JSON.parse(await call(finding, 'hand_back', early)), 'the new page started the count again').toMatchObject({ accepted: false, keepLooking: true })
   expect(JSON.parse(await call(finding, 'hand_back', { ...early, status: 'done' }))).toMatchObject({ accepted: true, status: 'done' })
   finding.end()
 })

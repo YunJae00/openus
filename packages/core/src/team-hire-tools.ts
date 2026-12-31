@@ -30,6 +30,7 @@ const MAKE_CAP_MS = 60_000
 export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 600_000
 const PARTIAL_EARLY = { accepted: false as const, keepLooking: true, reason: 'Handed back as partial while the part can still go on. What the ask leaves open is yours to choose and say, and what it asks you to make from what you read (a plan, a pick, a summary) is yours to write, with the pages it rests on as its sources; look up what is still missing with your tools, then hand back again. With all it asks for in your items, your own choices included, the status is done.' }
+const PARTIAL_AGAIN = { accepted: false as const, keepLooking: true, reason: 'Returned again: nothing new was read since it last came back. A part is taken as partial only once its reads stop bringing anything new. Look up what your items name as missing, with other words or on another site, write what the ask has you make, then hand back.' }
 const NOT_LOOKED = { accepted: false as const, reason: 'Nothing has been looked up for this part yet. Look it up with your tools first, then hand back what they return.' }
 export const NOBODY_THERE = 'Nobody answers a question on a part. What the ask leaves open (when, how many, how much, which one) is yours to choose: choose it, say in your items what you chose, and do the whole part with it. A choice of yours is not a missing part.'
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
@@ -43,7 +44,7 @@ export interface MemberOutcome { answer: string; asked?: boolean; handBack?: Han
 type Item = HandBack['items'][number]
 const titled = (item: Item, titles?: ReadonlyMap<string, string>): Item => { const own = item.sources.flatMap(source => { const title = titles?.get(lettersOf(source)); return title ? [[source, title] as const] : [] }); return own.length ? { ...item, titles: Object.fromEntries(own) } : item }
 export const wordsBack = (words: string, sources: Iterable<string>, titles?: ReadonlyMap<string, string>): HandBack | undefined => words.trim() ? { items: [titled({ text: words.trim(), sources: [...sources].filter(source => !isSearchPage(source)) }, titles)], status: 'partial' } : undefined
-export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void; found?(): number; early?(): void }): AgentTool {
+export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void; found?(): number; early?(): void; dry?(): void }): AgentTool {
   const unseen = (): boolean => !told() && part?.looked() === false
   const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
   let heldLate = false, heldAt = -1
@@ -80,9 +81,11 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (back.items.some(item => !writtenIn(item.text, language))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
-      if ((back.status === 'nothing' || missing > 0) && !told() && fresh) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, missing }) }
-      if (back.status === 'nothing' && unseen()) return JSON.stringify(NOT_LOOKED)
-      if (back.status === 'partial' && !told() && fresh) { receive(kept(back), false); part?.early?.(); return JSON.stringify(PARTIAL_EARLY) }
+      const short = back.status === 'nothing' || missing > 0
+      if ((short || back.status === 'partial') && !told()) part?.dry?.()
+      if (back.status === 'nothing' && unseen() && !fresh) return JSON.stringify(NOT_LOOKED)
+      if (short && !told() && (fresh || part?.dry)) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, missing }) }
+      if (back.status === 'partial' && !told() && (fresh || part?.dry)) { receive(kept(back), false); part?.early?.(); return JSON.stringify(fresh ? PARTIAL_EARLY : PARTIAL_AGAIN) }
       const landed = !back.items.length || heldLate ? [] : part?.landed() ?? []
       if (landed.some(line => line.endsWith(SAME_ASK))) { heldLate = told(); receive(kept(back), false); return JSON.stringify({ accepted: false, landed, reason: 'This landed before yours. Send yours again if it is a different one.' }) }
       receive(kept(back), true)

@@ -211,7 +211,7 @@ export function teamRunner(deps: {
         } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup), laneNotes = (): string[] => [...takeNotes(lane), ...takeOwed(key)]
-          const handBack = handBackTool(me, (back, ready, wrote) => { if (back) candidate = back; if (ready) { handed = back; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup, landed: laneNotes, refused: text => { words = text || words }, found: () => sources.size })
+          const handBack = handBackTool(me, (back, ready, wrote) => { if (back) candidate = back; if (ready) { handed = back; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup, landed: laneNotes, refused: text => { words = text || words }, found: () => sources.size, dry: finish.read })
           const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
             if (tool.effect !== 'read') acted = true
             inTools++

@@ -328,3 +328,27 @@ it('counts the wait for a stopped turn\'s end from when its commands are gone, s
   expect(await leftover).toBe(false)
   expect(await endsClean(Promise.reject(new Error('gone')), done => done())).toBe(false)
 })
+
+it('measures a second command of one step against the input the vendor reported, not the first guess', async () => {
+  const run = async (reported: number | undefined): Promise<string[]> => {
+    let job!: ToolSessionJob
+    const engine = { id: 'claude', firstCallBytes: () => 50_000, runTools: (next: ToolSessionJob) => { job = next; return new Promise(() => {}) } } as unknown as Engine
+    const stop = new AbortController()
+    void runToolSession({ engine, workdir: process.cwd(), tools: [] } as never, 'Tidy the greenhouse ledger', {
+      signal: stop.signal,
+      native: { cwd: process.cwd(), readRoots: [], decide: async () => ({ behavior: 'allow' }) },
+    }).catch(() => undefined)
+    await vi.waitFor(() => expect(job).toBeDefined())
+    if (reported !== undefined) job.onCallInput!(reported)
+    const decisions = [
+      await job.native!.decide('Bash', { command: 'ls' }, stop.signal),
+      await job.native!.decide('Read', { file_path: 'ledger.txt' }, stop.signal),
+      await job.native!.decide('Bash', { command: 'sh tally.sh' }, stop.signal),
+    ]
+    stop.abort()
+    return decisions.map(one => one.behavior)
+  }
+  expect(await run(undefined)).toEqual(['allow', 'deny', 'deny'])
+  expect(await run(30_000)).toEqual(['allow', 'allow', 'allow'])
+  expect(await run(110_000)).toEqual(['allow', 'deny', 'deny'])
+})
