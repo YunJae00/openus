@@ -2,7 +2,6 @@ import { expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { LINES, READ_BYTES, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
 import { READS_AT_ONCE } from '../src/read-gate.js'
-import { HAND_BACK_MS, TEAM_ANSWER_MS } from '../src/team-hire-tools.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 const workdir = 'C:/tmp' as EngineCwd
@@ -220,12 +219,9 @@ const MEASURED = {
   teammateFirstCallBytes: 14_462,
 }
 
-it('derives the read caps from measured page costs: a read at the slowest p90 fits before the hand-back, three reads fit a teammate line, and two rounds of three plus the hand-back fit its time', () => {
-  const slowest = Math.max(MEASURED.search_web.p90Ms, MEASURED.open_page.p90Ms)
-  expect(TEAM_ANSWER_MS - HAND_BACK_MS).toBeGreaterThanOrEqual(slowest)
+it('derives the read caps from measured page costs: the largest search fits one read, and three reads fit a teammate line', () => {
   expect(READ_BYTES).toBeGreaterThanOrEqual(MEASURED.search_web.maxChars)
   expect(MEASURED.teammateFirstCallBytes + READS_AT_ONCE * READ_BYTES).toBeLessThanOrEqual(LINES.reading.stop)
-  expect(2 * slowest + HAND_BACK_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
 })
 
 it('a part that reads is cut off by how much it has read no sooner than the bot that asked: both stop at the same line, so only its progress ends a long search', () => {

@@ -238,7 +238,7 @@ async function inventory(): Promise<Record<string, string>> {
     document: documentTools(stub as never, stub as never, stub as never), liveDocument: [...liveDocumentTools(stub as never), liveDocumentCompose(stub as never)],
     fileWork: [...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w')], evidence: evidenceTools(stub as never),
     learning: [keepInMindTool(stub as never), keepHowToTool(stub as never), searchChatsTool(stub as never)],
-    team: [teamTool(PATHS, () => undefined), assignTool(PATHS, stub as never, () => undefined), steerTool(PATHS, stub as never, () => undefined), stopTool(async () => []), handBackTool(member1, () => 1, () => undefined), askTeammateTool(['{name 1}', '{name 2}'], { ask: async () => '' })],
+    team: [teamTool(PATHS, () => undefined), assignTool(PATHS, stub as never, () => undefined), steerTool(PATHS, stub as never, () => undefined), stopTool(async () => []), handBackTool(member1, () => undefined), askTeammateTool(['{name 1}', '{name 2}'], { ask: async () => '' })],
     connectors: connectorTools({ paths: PATHS, named: () => '', client: stub as never, allowed: () => undefined }),
     friends: [friendTool({ paths: PATHS, desk: stub as never, named: () => '' })],
     work: [calculationTool(), taskPlan([]).tool, collectionProgress([]).tool, browserReadBatch(stub as never), preferences(stub as never).tool(), pageEachTool(stub as never)! as AgentTool],

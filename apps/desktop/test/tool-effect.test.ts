@@ -42,7 +42,7 @@ it('every tool the app registers on either engine declares its effect, and only 
 
 it('the tools added outside the app menu declare theirs: a part\'s hand-back and teammate ask, the friend answer step, the session\'s own and the evidence tools', () => {
   const extra: AgentTool[] = [
-    handBackTool(member, () => 10_000, () => undefined), askTeammateTool([], { ask: async () => '' }),
+    handBackTool(member, () => undefined), askTeammateTool([], { ask: async () => '' }),
     askOwnerTool({ ask: async () => 'approve' } as unknown as Parameters<typeof askOwnerTool>[0]),
     taskPlan([]).tool, collectionProgress([]).tool,
     ...evidenceTools({} as Parameters<typeof evidenceTools>[0]),
@@ -57,7 +57,7 @@ it('the tools added outside the app menu declare theirs: a part\'s hand-back and
 it('a wrapper keeps the effect the tool declared', () => {
   for (const effect of ['read', 'act'] as const) {
     const tool: AgentTool = { name: 'search_web', effect, description: '', argsSchema: {}, run: async () => '' }
-    const wrapped = [skipWalls(tool), keepSources(tool, new Set()), keepNames(tool, new Set()), checkedSearch(tool, { ask: () => '', due: () => 0 })]
+    const wrapped = [skipWalls(tool), keepSources(tool, new Set()), keepNames(tool, new Set()), checkedSearch(tool, { ask: () => '' })]
     expect(wrapped.map(one => one.effect)).toEqual(wrapped.map(() => effect))
   }
 })

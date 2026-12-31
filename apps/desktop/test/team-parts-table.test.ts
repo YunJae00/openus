@@ -124,13 +124,13 @@ it('a helper cut off for time after it read something is told to finish in the r
   expect(one).not.toHaveProperty('ended')
 })
 
-it('a helper cut off for time that read nothing is not told to finish and ends as out of time', async () => {
+it('a helper that read nothing is told to hand back at the safety cap and ends as out of time at the hard end', async () => {
   let runs = 0, told: boolean | undefined
   const w = await desk('helper-empty', async (deps, _prompt, options: Options = {}) => { runs++; options.onStart?.(); options.onToken?.('첫'); options.signal!.addEventListener('abort', () => { told = options.finishNow!.aborted }, { once: true }); void deps.tools.find(tool => tool.name === 'open_page')!.run({ url: page }, { task: '' }); return hang(options.signal) }, {}, 0, [slowPage])
   await w.assign([{ brief: lone }])
   const [one] = await w.settled()
   expect(runs).toBe(1)
-  expect(told).toBe(false)
+  expect(told).toBe(true)
   expect(one).toMatchObject({ ended: 'timed-out' })
 })
 

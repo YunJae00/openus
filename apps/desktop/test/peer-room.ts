@@ -1,4 +1,4 @@
-import { finish, jobBoard, listTasks, partWindowMs, peerThread, runBot, sendPeer, TEAM_ANSWER_MS, type EnqueueResult, type InboxItem, type PeerSend } from 'core'
+import { finish, jobBoard, listTasks, peerThread, runBot, sendPeer, TEAM_ANSWER_MS, type EnqueueResult, type InboxItem, type PeerSend } from 'core'
 import { partWrote, peerJob, peerWork } from '../src/main/part-tools.js'
 import { teamRunner as realTeam, type TurnKit } from '../src/main/team-runner.js'
 
@@ -25,7 +25,7 @@ export function teamRunner(deps: Deps): Team {
     const kit = kits.get(`bot-${send.task.botId}`) ?? last
     if (!task || !member || !kit) { live.delete(key); return team.peerBack(job, part, { state: 'failed' }) }
     deps.memberStarted?.(job, part)
-    const peer = { at: key, from: send.from, part: member, goal: task.goal, board: jobBoard(task, part), window: partWindowMs(task, member), hop: peerThread(send.task, part).hop }
+    const peer = { at: key, from: send.from, part: member, goal: task.goal, board: jobBoard(task, part), hop: peerThread(send.task, part).hop }
     const work = peerWork(peer, await kit.toolsFor(`bot-${send.to.id}`), await team.asking(`bot-${send.to.id}`), scale, at => [...notes.get(key)?.splice(0) ?? [], ...team.owed(at)], (at, back) => void team.picked(at, back)), { persona, task: brief } = await peerJob(paths, send.to.id, peer)
     const step = (prompt: string, tools: typeof work.tools, signal: AbortSignal) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
       signal, persona, session: send.to.id, guided: kit.guided, role: 'teammate',

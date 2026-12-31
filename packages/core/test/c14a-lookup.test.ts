@@ -6,7 +6,7 @@ import { unwrapped } from './outside-text.js'
 import { navigationTools } from '../src/bot-navigation-tools.js'
 import type { BotToolDeps } from '../src/bot-tools.js'
 import { continuationPrompt, type MemberData, type TeamMember } from '../src/delegated-tasks.js'
-import { HAND_BACK_MS, keepSources, MEMBER_RULE, memberPersona, settleMember, TEAM_ANSWER_MS, wordsBack } from '../src/team-hire-tools.js'
+import { keepSources, MEMBER_RULE, memberPersona, settleMember, wordsBack } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 import { readCard, type CardPart } from './result-card.js'
 
@@ -91,11 +91,9 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     expect(wordsBack('네 곳이 인수됐어요.', seen)!.items).toEqual([{ text: '네 곳이 인수됐어요.', sources: [] }])
   })
 
-  it('the deadline is the one clock: a call made 15 s into the turn still runs whole, with no closing line', async () => {
+  it('no clock stands over a search: a call runs whole whenever in the turn it is made, with no closing line', async () => {
     const { tool, fetched } = finder(four)
-    const now = 15_000
     const { got, raw } = await session(tool, ASK, [ASK])
-    expect(TEAM_ANSWER_MS - now).toBeGreaterThanOrEqual(HAND_BACK_MS)
     expect(fetched).toHaveLength(1)
     expect(got).toEqual(raw)
     expect(addresses(got[0]!)).toHaveLength(4)

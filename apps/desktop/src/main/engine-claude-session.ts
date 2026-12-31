@@ -1,4 +1,4 @@
-import { NATIVE_OUTPUT_BYTES, rateWait, RETRY_STEP, STEP_IDLE_MS, endsClean, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { LATE_CEILING_MS, NATIVE_OUTPUT_BYTES, rateWait, RETRY_STEP, STEP_IDLE_MS, endsClean, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
 import { allowedToolNames, toolSchema, TOOL_SERVER } from './engine-claude-tools.js'
 import { inputSchemaOf } from './codex-tool-server.js'
@@ -10,6 +10,8 @@ import { logCallInputs } from './session-diagnostics.js'
 import { providerErrorKind } from './usage-limit.js'
 import { currentLease, inTurnSlot, type Lease } from './worker-pool.js'
 import { liveRoom, SessionTable, trimSessions } from './engine-sessions.js'
+
+const COMMANDS_RUN_TO_THEIR_END = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', BASH_DEFAULT_TIMEOUT_MS: String(LATE_CEILING_MS), BASH_MAX_TIMEOUT_MS: String(LATE_CEILING_MS) }
 
 export interface SdkUserMessage {
   type: 'user'
@@ -188,7 +190,7 @@ class WarmSession {
       prompt: this.input(),
       options: {
         cwd: job.native?.cwd ?? spec.workdir,
-        env: claudeEnv(job.native ? { ...spec.env, BASH_MAX_OUTPUT_LENGTH: String(NATIVE_OUTPUT_BYTES / 3) } : spec.env, job.effort),
+        env: claudeEnv(job.native ? { ...spec.env, BASH_MAX_OUTPUT_LENGTH: String(NATIVE_OUTPUT_BYTES / 3), ...COMMANDS_RUN_TO_THEIR_END } : spec.env, job.effort),
         pathToClaudeCodeExecutable: spec.binary,
         spawnClaudeCodeProcess: (options: Parameters<typeof spawnRuntime>[0]) => (this.child = spawnRuntime({ ...options, killTree: true })),
         abortController: this.abort,

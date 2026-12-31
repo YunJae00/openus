@@ -9,7 +9,7 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { ANSWER_NOW, runToolSession } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 import { SAME_ASK } from '../src/job-ledger.js'
-import { handBackTool, MEMBER_RULE, TEAM_ANSWER_MS, HAND_BACK_MS, ANSWER_FROM_THIS, keepNames, keepSources, calendarLine, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
+import { handBackTool, MEMBER_RULE, TEAM_ANSWER_MS, ANSWER_FROM_THIS, keepNames, keepSources, calendarLine, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { askPart, assignTool, steerTool, teamContext, TEAM_LINES_CHARS, type AssignHost } from '../src/company-tools.js'
 import { peerRefusal } from '../src/bot-inbox.js'
@@ -66,10 +66,11 @@ describe('team hire tools', () => {
     expect(prompt).toContain('Count: 2.\nDates: 2026-11-01–2026-11-30.')
     expect(prompt.length).toBeLessThanOrEqual(909)
   })
-  it('a refused hand-back still leaves its sound items as what the part has, so a part cut for time right after is not empty', async () => {
+  it('a refused hand-back still leaves its sound items as what the part has while it goes on reading, so a part ended right after is not empty', async () => {
     const received: { back: HandBack; ready: boolean }[] = []
-    const tool = handBackTool({ brief: '동네 수영장 자유 수영 시간' }, () => 9000, (back, ready) => received.push({ back: back!, ready }), new Set(['수영장 안내문.pdf']))
-    const call = (items: unknown[]) => tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse)
+    let read = 0
+    const tool = handBackTool({ brief: '동네 수영장 자유 수영 시간' }, (back, ready) => received.push({ back: back!, ready }), new Set(['수영장 안내문.pdf']), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => read })
+    const call = (items: unknown[]) => { read++; return tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse) }
     const open = { text: '평일 자유 수영은 아침 6시부터예요.', sources: ['https://pool.example/hours'] }, fee = { text: '한 번에 4,000원이에요.', sources: ['수영장 안내문.pdf'] }
     expect(await call([open, { text: '주말 시간은 못 찾았어요.', sources: [] }, fee])).toEqual({ accepted: false, reason: 'Every item needs text and sources.' })
     expect(received).toEqual([{ back: { items: [open, fee], status: 'partial' }, ready: false }])
@@ -80,16 +81,14 @@ describe('team hire tools', () => {
     expect(await call([open, fee])).toMatchObject({ accepted: true })
     expect(received.at(-1)).toEqual({ back: { items: [open, fee], status: 'done' }, ready: true })
   })
-  it('with no time left for another round a hand-back with a bad item is taken with the items that pass, and one with none that pass is still refused', async () => {
+  it('a hand-back with a bad item that comes again with nothing new read since is taken with the items that pass, and one with none that pass is still refused', async () => {
     const received: { back: HandBack; ready: boolean }[] = []
-    let left = 9000
-    const tool = handBackTool({ brief: '시립 도서관 열람실 여는 시간' }, () => left, (back, ready) => received.push({ back: back!, ready }), new Set(['도서관 소식지.pdf']))
+    const tool = handBackTool({ brief: '시립 도서관 열람실 여는 시간' }, (back, ready) => received.push({ back: back!, ready }), new Set(['도서관 소식지.pdf']))
     const call = (items: unknown[], status = 'done') => tool.run({ items, status }, { task: '' }).then(JSON.parse)
     const hours = { text: '열람실은 아침 7시에 열어요.', sources: ['https://library.example/hours'] }, seats = { text: '자리는 240석이에요.', sources: ['도서관 소식지.pdf'] }
     const loose = { text: '휴관일은 둘째 월요일이에요.', sources: ['도서관 휴관 안내 어딘가'] }
     expect((await call([hours, loose, seats])).accepted).toBe(false)
     expect(received.at(-1)!.ready).toBe(false)
-    left = 2000
     expect(await call([hours, loose, seats])).toEqual({ accepted: true, status: 'done', dropped: 1 })
     expect(received.at(-1)).toEqual({ back: { items: [hours, seats], status: 'done' }, ready: true })
     expect(await call([hours, loose], 'partial')).toEqual({ accepted: true, status: 'partial', dropped: 1 })
@@ -98,10 +97,10 @@ describe('team hire tools', () => {
     expect((await call([loose])).accepted).toBe(false)
     expect(received).toHaveLength(before)
   })
-  it('a hand-back that has not seen that a mate with the same ask just landed is given it once and kept meanwhile, also with too little time left for another search and once after the word to hand back now; other news or nothing found never holds it up', async () => {
+  it('a hand-back that has not seen that a mate with the same ask just landed is given it once and kept meanwhile, also when it comes again with nothing new read and once after the word to hand back now; other news or nothing found never holds it up', async () => {
     const received: { text: string | undefined; ready: boolean }[] = []
-    let left = 9000, late = false, news: string[] = []
-    const tool = handBackTool({ brief: '집들이 선물 하나 고르기' }, () => left, (back, ready) => received.push({ text: back?.items[0]?.text, ready }), new Set(), () => late, undefined, { looked: () => true, landed: () => news.splice(0), refused: () => undefined })
+    let late = false, news: string[] = []
+    const tool = handBackTool({ brief: '집들이 선물 하나 고르기' }, (back, ready) => received.push({ text: back?.items[0]?.text, ready }), new Set(), () => late, undefined, { looked: () => true, landed: () => news.splice(0), refused: () => undefined })
     const call = (text: string, status = 'done') => tool.run({ items: text ? [{ text, sources: ['https://gift.example/a'] }] : [], status }, { task: '' }).then(JSON.parse)
     const same = `Landed on the job board: 가온 (집들이 선물): 화분이에요.\n${SAME_ASK}`
     news = ['Landed on the job board: 나래 (주차): 두 시간 무료예요.', same]
@@ -111,36 +110,35 @@ describe('team hire tools', () => {
     expect(received.at(-1)).toEqual({ text: '수건 세트를 골랐어요.', ready: true })
     news = ['Landed on the job board: 나래 (주차): 두 시간 무료예요.']
     expect(await call('화분을 골랐어요.')).toMatchObject({ accepted: true })
-    news = [same]; left = 2000
+    news = [same]
     expect(await call('화분을 골랐어요.')).toMatchObject({ accepted: false, landed: [same] })
     expect(received.at(-1)).toEqual({ text: '화분을 골랐어요.', ready: false })
     expect(await call('디퓨저를 골랐어요.')).toMatchObject({ accepted: true })
     news = [same]
-    left = 9000; late = true
+    late = true
     expect(await call('화분을 골랐어요.')).toMatchObject({ accepted: false, landed: [same] })
     expect(received.at(-1)).toEqual({ text: '화분을 골랐어요.', ready: false })
     news = [same]
     expect(await call('방향제를 골랐어요.')).toMatchObject({ accepted: true })
     expect(received.at(-1)).toEqual({ text: '방향제를 골랐어요.', ready: true })
-    left = 5000; late = false
+    late = false
     expect(await call('', 'nothing')).toMatchObject({ accepted: true, status: 'nothing' })
   })
   it('keeps ferry timetable item bytes and addresses through the shared lifecycle', async () => {
     const state = { task: { id: 't1', goal: 'Compare ferry timetables', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
     const one = memberLifecycle.create(state.task, null, { role: 'Ulleungdo', brief: 'Find November ferry departures', want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }, '2026-11-30T00:00:00.000Z')
-    const received: { back: Parameters<Parameters<typeof handBackTool>[2]>[0]; ready: boolean }[] = []
-    let left = 9000
-    const tool = handBackTool(one, () => left, (back, ready) => received.push({ back: back!, ready }))
+    const received: { back: Parameters<Parameters<typeof handBackTool>[1]>[0]; ready: boolean }[] = []
+    let read = 0
+    const tool = handBackTool(one, (back, ready) => received.push({ back: back!, ready }), new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => read })
     const item = { text: '  09:15  Ulleungdo → Pohang  ', sources: ['https://ferry.example/schedule?day=01&boat=A', 'https://port.example/notice'], date: '2026-11-10' }
-    const call = (items: unknown[], status = 'done') => tool.run({ items, status }, { task: '' }).then(JSON.parse)
+    const call = (items: unknown[], status = 'done', looked = true) => { if (looked) read++; return tool.run({ items, status }, { task: '' }).then(JSON.parse) }
     expect((await call([{ ...item, sources: [] }])).reason).toContain('source')
     expect((await call([{ ...item, date: '2026-12-01' }])).reason).toContain('period')
     expect((await call([], 'nothing')).keepLooking).toBe(true)
     expect((await call([item])).keepLooking).toBe(true)
     expect(received.at(-1)).toEqual({ back: { items: [item], status: 'done' }, ready: false })
-    left = 2000
-    expect(await call([item])).toMatchObject({ accepted: true, status: 'partial', missing: 1 })
+    expect(await call([item], 'done', false)).toMatchObject({ accepted: true, status: 'partial', missing: 1 })
     memberLifecycle.finish(one, { answer: 'ignored', handBack: received.at(-1)!.back }, '2026-11-30T00:01:00.000Z')
     expect(one.handBack!.items[0]).toEqual(item)
     expect(one.result).toBe(`${item.text} (${item.date})`)
@@ -151,13 +149,11 @@ describe('team hire tools', () => {
     const state = { task: { id: 't1', goal: 'Compare museum opening slots', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
     const one = memberLifecycle.create(state.task, null, { role: 'Gallery', brief: 'Find two opening slots', want: 2 }, '2026-11-30T00:00:00.000Z')
-    let left = 9000
-    let received: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
-    const tool = handBackTool(one, () => left, back => { received = back })
+    let received: Parameters<Parameters<typeof handBackTool>[1]>[0] | undefined
+    const tool = handBackTool(one, back => { received = back })
     const items = [{ text: 'Opens at 10:00', sources: ['https://museum.example/calendar'] }, { text: 'Opens at 10:00', sources: ['https://arts.example/notice'] }]
     const call = () => tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse)
     expect(await call()).toMatchObject({ accepted: false, keepLooking: true, missing: 1 })
-    left = 2000
     expect(await call()).toMatchObject({ accepted: true, status: 'partial', missing: 1 })
     memberLifecycle.finish(one, { answer: '', handBack: received }, '2026-11-30T00:01:00.000Z')
     expect(one.handBack?.status).toBe('partial')
@@ -166,10 +162,10 @@ describe('team hire tools', () => {
     const state = { task: { id: 't1', goal: 'List every museum room', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
     const one = memberLifecycle.create(state.task, null, { role: 'Gallery', brief: 'Describe every room' }, '2026-11-30T00:00:00.000Z')
-    let received: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
+    let received: Parameters<Parameters<typeof handBackTool>[1]>[0] | undefined
     const text = Array.from({ length: 120 }, (_, i) => `Room ${i + 1} shows prints from the late Joseon period.`).join('\n')
     expect(text.length).toBeGreaterThan(5000)
-    expect(JSON.parse(await handBackTool(one, () => 0, back => { received = back }).run({ items: [{ text, sources: ['https://museum.example/rooms'] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: true })
+    expect(JSON.parse(await handBackTool(one, back => { received = back }).run({ items: [{ text, sources: ['https://museum.example/rooms'] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: true })
     memberLifecycle.finish(one, { answer: '', handBack: received }, '2026-11-30T00:01:00.000Z')
     expect(one.result).toBe(text)
   })
@@ -314,8 +310,7 @@ describe('team hire tools', () => {
     expect((TEAM_ANSWER_MS - 6_000 - PLAN_MS) / 2).toBeGreaterThanOrEqual(5_000)
     expect(REVIEW_MS).toBeLessThan(MERGE_MS)
     const told = await toldToFinish([{ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => 'read' }], [0, 0], [0])
-    const back = handBackTool({ id: 'm1', parentId: null, depth: 1, role: 'r', brief: 'b', lookup: true, state: 'working', sessionKey: 'k', hiredAt: '' }, () => 0, () => undefined)
-    expect(HAND_BACK_MS).toBeLessThan(TEAM_ANSWER_MS / 2)
+    const back = handBackTool({ id: 'm1', parentId: null, depth: 1, role: 'r', brief: 'b', lookup: true, state: 'working', sessionKey: 'k', hiredAt: '' }, () => undefined)
     expect(judged(MEMBER_RULE, reader)).toEqual(JUDGED)
     expect(told.before[0]).toBe('read')
     expect(MEMBER_RULE).not.toMatch(/"[^"]*"/)
@@ -370,18 +365,16 @@ describe('team hire tools', () => {
     expect(back(members).parts.map(r => [r.who, r.sources])).toEqual([['helper 1', ['https://bakery.example/open']], ['helper 2', ['https://park.example/notice/7']], ['helper 3', undefined]])
   })
 
-  it('an empty lookup part is sent back to keep looking while time is left, and its nothing is accepted once no round fits', async () => {
-    let left = 9000
-    const tool = handBackTool(part('m1', '흑산도', { lookup: true }), () => left, () => undefined)
-    expect(JSON.parse(await tool.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: false, keepLooking: true, timeLeftMs: 9000, missing: 0 })
-    left = 1000
+  it('an empty lookup part is sent back to keep looking once, and its nothing is accepted when it comes again with nothing new read since', async () => {
+    const tool = handBackTool(part('m1', '흑산도', { lookup: true }), () => undefined)
+    expect(JSON.parse(await tool.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: false, keepLooking: true, missing: 0 })
     expect(JSON.parse(await tool.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: true, status: 'nothing', missing: 0 })
   })
 
   it('a book fair part that hands back a fair from the wrong month is told to resend without it against its own dates, and the rest is accepted when resent', async () => {
     const one = part('m1', '도서전', { lookup: true, want: 1, period: { from: '2027-01-01', to: '2027-01-31' } })
     const received: unknown[] = []
-    const tool = handBackTool(one, () => 9000, back => received.push(back))
+    const tool = handBackTool(one, back => received.push(back))
     const inside = { text: '1월 16일 지역 도서전', sources: ['https://books.example/fairs'], date: '2027-01-16' }
     const before = { text: '12월 27일 겨울 책 장터', sources: ['https://books.example/fairs'], date: '2026-12-27' }
     const refused = JSON.parse(await tool.run({ items: [inside, before], status: 'done' }, { task: '' })) as { accepted: boolean; reason: string }
@@ -393,11 +386,11 @@ describe('team hire tools', () => {
   })
 
   it('a refused off-period hand-back says the same few words whatever was handed, no longer than the old refusal', async () => {
-    const tool = handBackTool(part('m1', '모종 시장', { lookup: true, period: { from: '2027-04-01', to: '2027-04-30' } }), () => 9000, () => {})
+    const tool = () => handBackTool(part('m1', '모종 시장', { lookup: true, period: { from: '2027-04-01', to: '2027-04-30' } }), () => {})
     const april = { text: '4월 둘째 주 장', sources: ['https://garden.example/market'], date: '2027-04-10' }
     const march = { text: '3월 말 장', sources: ['https://garden.example/market'], date: '2027-03-29' }
     const undated = { text: '봄 모종 장터 소개 '.repeat(200), sources: ['https://garden.example/archive'] }
-    const outs = await Promise.all([[april, march], [march, april, march], [undated], [april, undated, march, march]].map(items => tool.run({ items, status: 'done' }, { task: '' })))
+    const outs = await Promise.all([[april, march], [march, april, march], [undated], [april, undated, march, march]].map(items => tool().run({ items, status: 'done' }, { task: '' })))
     expect(new Set(outs).size).toBe(1)
     expect(outs[0]!.length).toBeLessThanOrEqual(JSON.stringify({ accepted: false, reason: 'An item date is missing or outside the requested period.' }).length)
   })
@@ -435,12 +428,10 @@ describe('team hire tools', () => {
     expect(w.later).toEqual([['m1']])
   })
 
-  it('a short pottery part is kept looking only while a round fits; at the due time its partial is kept with the missing count', async () => {
-    let left = 7000
-    const tool = handBackTool(part('m1', 'Studio', { lookup: true, want: 3 }), () => left, () => undefined)
+  it('a short pottery part is kept looking once; sent again with nothing new read its partial is kept with the missing count', async () => {
+    const tool = handBackTool(part('m1', 'Studio', { lookup: true, want: 3 }), () => undefined)
     const items = [{ text: 'Sat 10:00 wheel class', sources: ['https://studio.example/classes'] }]
     expect(JSON.parse(await tool.run({ items, status: 'done' }, { task: '' }))).toMatchObject({ accepted: false, keepLooking: true, missing: 2 })
-    left = 5000
     expect(JSON.parse(await tool.run({ items, status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'partial', missing: 2 })
   })
 
@@ -507,7 +498,7 @@ describe('team hire tools', () => {
   it('a part handed back as partial before it is told to hand back is kept looking once, and taken the second time or once told', async () => {
     const received: boolean[] = []
     let told = false
-    const make = () => handBackTool({ brief: 'Lighthouse ferry fares and berth prices' }, () => -5000, (_back, ready) => received.push(ready), new Set(), () => told)
+    const make = () => handBackTool({ brief: 'Lighthouse ferry fares and berth prices' }, (_back, ready) => received.push(ready), new Set(), () => told)
     const items = [{ text: 'Deck fare 18,000 won; berth price not found yet', sources: ['https://ferry.example/fares'] }]
     const early = make()
     expect(JSON.parse(await early.run({ items, status: 'partial' }, { task: '' }))).toMatchObject({ accepted: false, keepLooking: true })
@@ -520,19 +511,20 @@ describe('team hire tools', () => {
     expect(JSON.parse(await make().run({ items, status: 'done' }, { task: '' }))).toMatchObject({ accepted: true, status: 'done' })
   })
 
-  it('a partial sent again with no new page read since is returned again while a round fits and says so; a new page makes the next one a first return, and with no round left it is taken', async () => {
-    const received: boolean[] = [], fresh: boolean[] = []
-    let left = 20_000, found = 3
-    const tool = handBackTool({ brief: 'Orchard cabin rates and a two-day walk plan' }, () => left, (_back, ready) => received.push(ready), new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => found, early: one => fresh.push(one) })
-    const send = async () => JSON.parse(await tool.run({ items: [{ text: 'Cabin 64,000 won a night; walk plan not written yet', sources: ['https://orchard.example/cabins'] }], status: 'partial' }, { task: '' })) as { accepted: boolean; keepLooking?: boolean; reason?: string }
-    expect((await send()).reason).toContain('while the part still has time')
-    const again = await send()
-    expect(again).toMatchObject({ accepted: false, keepLooking: true })
-    expect(again.reason).toContain('again with no new page or address read since')
+  it('a partial sent again with no new page read since is taken as it is; a new page makes the next one a first return, whatever time has passed', async () => {
+    const received: boolean[] = []
+    let found = 3, sentOn = 0
+    const tool = handBackTool({ brief: 'Orchard cabin rates and a two-day walk plan' }, (_back, ready) => received.push(ready), new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => found, early: () => { sentOn++ } })
+    const send = async () => JSON.parse(await tool.run({ items: [{ text: 'Cabin 64,000 won a night; walk plan not written yet', sources: ['https://orchard.example/cabins'] }], status: 'partial' }, { task: '' })) as { accepted: boolean; keepLooking?: boolean; reason?: string; timeLeftMs?: number }
+    const first = await send()
+    expect(first.reason).toContain('while the part can still go on')
+    expect(first.reason).not.toMatch(/time/)
+    expect(first.timeLeftMs).toBeUndefined()
     found++
-    expect((await send()).reason).toContain('while the part still has time')
-    expect(fresh).toEqual([true, false, true])
-    left = 4_000
+    expect(await send()).toMatchObject({ accepted: false, keepLooking: true })
+    found++
+    expect(await send()).toMatchObject({ accepted: false, keepLooking: true })
+    expect(sentOn).toBe(3)
     expect(await send()).toMatchObject({ accepted: true, status: 'partial' })
     expect(received).toEqual([false, false, false, true])
   })
@@ -577,9 +569,9 @@ describe('team hire tools', () => {
 
   it('no host step checks an address: a hand-back keeps every source it was given, also one that no longer answers', async () => {
     const items = [{ text: '밀밭 빵집은 3월 4일에 열어요.', sources: ['https://gone.example/b'] }, { text: '호두 과자점은 3월 9일에 열어요.', sources: ['https://a.example/a', 'http://localhost:3000/x'] }]
-    let kept: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
+    let kept: Parameters<Parameters<typeof handBackTool>[1]>[0] | undefined
     const one = part('m1', '빵집', { lookup: true })
-    await handBackTool(one, () => 0, got => { kept = got }).run({ items, status: 'done' }, { task: '' })
+    await handBackTool(one, got => { kept = got }).run({ items, status: 'done' }, { task: '' })
     memberLifecycle.finish(one, { answer: '', handBack: kept }, 'now')
     expect(one.handBack!.items).toEqual(items)
     expect(back([one]).parts[0]!.sources).toEqual(['https://gone.example/b', 'https://a.example/a', 'http://localhost:3000/x'])
@@ -602,9 +594,9 @@ describe('team hire tools', () => {
   })
 
   it('a hand-back source that is neither a web address nor something this part read is refused', async () => {
-    const tool = handBackTool(part('m1', '빵집', { lookup: true }), () => 0, () => undefined, new Set(['장부 메모']))
+    const tool = handBackTool(part('m1', '빵집', { lookup: true }), () => undefined, new Set(['장부 메모']))
     expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "예전 기억". Give the address, or the name as your tool returned it. With nothing found, hand back status nothing with no items.' })
-    const bare = handBackTool(part('m1', '빵집', { lookup: true }), () => 0, () => undefined)
+    const bare = handBackTool(part('m1', '빵집', { lookup: true }), () => undefined)
     expect(JSON.parse(await bare.run({ items: [{ text: '창고 선반 목록은 못 찾았어요', sources: ['메모 검색: 선반 (없음)'] }], status: 'partial' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "메모 검색: 선반 (없음)". No note, chat or file was read here, so only a web address can be a source. With nothing found, hand back status nothing with no items.' })
     expect(JSON.parse(await bare.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: true, status: 'nothing', missing: 0 })
     expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['https://refused.example/404'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
@@ -830,7 +822,7 @@ describe('what a part read and wrote is what it hands back when its time is up',
   it('after the line to hand back now, the items of the call are the result even undated or in another language, and never the words written before the call; an item dated outside the period is still left out, and when nothing passes the items come home as the part\'s words with their dates, ahead of what it wrote beside the call, which stands only when the call holds no item with text', async () => {
     const received: { back: HandBack | undefined; ready: boolean; wrote?: string }[] = []
     const one = { brief: '다음 달 도자기 장터 일정', period: { from: '2027-03-01', to: '2027-03-31' } }
-    const tool = handBackTool(one, () => 0, (back, ready, wrote) => received.push({ back, ready, ...(wrote === undefined ? {} : { wrote }) }), new Set(), () => true)
+    const tool = handBackTool(one, (back, ready, wrote) => received.push({ back, ready, ...(wrote === undefined ? {} : { wrote }) }), new Set(), () => true)
     const english = { text: 'Kiln market, March 13, at the old station yard.', sources: ['https://pottery.example/market'], date: '2027-03-13' }
     const undated = { text: '봄 그릇 장터는 둘째 주말에 열려요.', sources: ['https://pottery.example/spring'] }
     const may = { text: '오월 찻잔 장터', sources: ['https://pottery.example/may'], date: '2027-05-02' }
@@ -852,7 +844,7 @@ describe('what a part read and wrote is what it hands back when its time is up',
 
   it('before that line the same undated or other-language items are still sent back to be written again', async () => {
     const received: unknown[] = []
-    const tool = handBackTool({ brief: '다음 달 도자기 장터 일정', period: { from: '2027-03-01', to: '2027-03-31' } }, () => 9000, back => received.push(back))
+    const tool = handBackTool({ brief: '다음 달 도자기 장터 일정', period: { from: '2027-03-01', to: '2027-03-31' } }, back => received.push(back))
     expect(JSON.parse(await tool.run({ items: [{ text: 'Kiln market, March 13.', sources: ['https://pottery.example/market'], date: '2027-03-13' }], status: 'done' }, { task: '' })).accepted).toBe(false)
     expect(JSON.parse(await tool.run({ items: [{ text: '봄 그릇 장터는 둘째 주말에 열려요.', sources: ['https://pottery.example/spring'] }], status: 'done' }, { task: '' })).accepted).toBe(false)
     expect(received).toEqual([])

@@ -966,7 +966,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/part-tools.ts": {
-      "prose": 455,
+      "prose": 456,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/render-file.ts": {
@@ -1010,7 +1010,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-tools.ts": {
-      "prose": 1277,
+      "prose": 1495,
       "owner": "step3-pgen-c"
     },
     "packages/core/src/collection-progress.ts": {
@@ -1146,16 +1146,12 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/team-hire-tools.ts": {
-      "prose": 1374,
+      "prose": 1082,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/team-tools.ts": {
       "prose": 416,
       "owner": "step3-pgen-c"
-    },
-    "packages/core/src/teammate-search.ts": {
-      "prose": 190,
-      "owner": "step3-pgen-d"
     },
     "packages/core/src/tool-args.ts": {
       "prose": 287,

@@ -37,7 +37,7 @@ it('the pages a search opens for a part are chosen with the words of the ask beh
   const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, acts: false, run: async () => ['results for "온실" at https://search.example/?q=x:', ...rows].join('\n') }
   const opened = async (wider?: string): Promise<string[]> => {
     const urls: string[] = []
-    await checkedSearch(search, { ask: () => '온실', due: () => Date.now() + 60_000, ...(wider ? { wider: () => wider } : {}), pages: { read: async url => { urls.push(url); return '' }, got: () => undefined } }).run({ query: '온실' }, { task: '' })
+    await checkedSearch(search, { ask: () => '온실', ...(wider ? { wider: () => wider } : {}), pages: { read: async url => { urls.push(url); return '' }, got: () => undefined } }).run({ query: '온실' }, { task: '' })
     return urls
   }
   expect(await opened()).not.toContain('https://garden.example/fee')

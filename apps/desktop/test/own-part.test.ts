@@ -116,7 +116,7 @@ it('O4 O2: a second build waits as hired until the first own part ends, and a th
   expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
 })
 
-it('a build whose model call goes silent is ended as stalled, its next build on the same bot starts, and the one result still comes back', async () => {
+it('a build whose model call goes silent is started once more and then ended as stalled, its next build on the same bot starts, and the one result still comes back', async () => {
   const jobs: MakeJob[] = []
   const desk = await peerDesk(['누리'], async step => {
     if (step.extra?.report) return said('명단은 못 만들었고 시간표는 만들었어요.')
@@ -125,7 +125,7 @@ it('a build whose model call goes silent is ended as stalled, its next build on 
   }, undefined, job => { jobs.push(job); if (job.what === '행사 시간표') return Promise.resolve({ answer: '시간표를 만들었어요.' }); job.onStart(); job.onToken(); return new Promise<Made>(() => undefined) })
   await desk.chat('누리', '명단이랑 시간표 만들어 줘')
   await vi.waitFor(async () => expect(await desk.room('누리')).toContain('명단은 못 만들었고 시간표는 만들었어요.'))
-  expect(jobs.map(job => [job.what, job.signal.aborted])).toEqual([['참가자 명단', true], ['행사 시간표', false]])
+  expect(jobs.map(job => [job.what, job.signal.aborted])).toEqual([['참가자 명단', true], ['참가자 명단', true], ['행사 시간표', false]])
   const [job] = await desk.jobs('누리')
   expect(job!.state).toBe('done')
   expect(job!.team!.members.map(m => [m.ended, m.result])).toEqual([['stalled', undefined], [undefined, '시간표를 만들었어요.']])

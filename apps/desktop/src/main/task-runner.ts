@@ -84,8 +84,6 @@ import {
   loadBots,
   peerRestart,
   replyItemId,
-  partWindowMs,
-  TEAM_ANSWER_MS,
   updateTask,
   withoutReplies,
   withoutSecrets,
@@ -127,7 +125,7 @@ import { cardFate, DELETE_CARD } from '../shared/task-waits.js'
 
 const FIXED_KEY = /^(sign-in|usage):/
 
-export interface PeerTurn { at: string; from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; ask?: string; language: string; board: string; window: number; hop: number }
+export interface PeerTurn { at: string; from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; ask?: string; language: string; board: string; hop: number }
 export interface TurnOutcome { cause?: PartCause; passed?: true; delegated?: true; handBack?: HandBack; firstKey?: string; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
 export interface RoomTurn { id: string; turn?: string; unaddressed?: true }
 export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; answers?: true; background?: true; forPerson?: true; stored?: true; ask?: string }
@@ -565,7 +563,7 @@ export function taskRunner(deps: {
   async function peerTurn(task: DelegatedTask, tasks: readonly DelegatedTask[]): Promise<PeerTurn> {
     const from = task.from!, job = tasks.find(one => one.id === from.job), part = job?.team?.members.find(m => m.id === from.part)
     const sender = part?.givenBy?.botId ?? from.botId, name = (await loadBots(paths)).find(bot => bot.id === sender)?.name.trim() ?? ''
-    return { at: `${from.job}/${from.part}`, from: { id: sender, name }, part: part ?? { brief: task.goal }, goal: job?.goal ?? task.goal, ...(job && askCard(job.team) ? { ask: `${askCard(job.team)}\n${job.goal}` } : {}), language: await askedIn(paths, job ?? task), board: job ? jobBoard(job, from.part) : '', window: job && part ? partWindowMs(job, part) : TEAM_ANSWER_MS, hop: from.hop }
+    return { at: `${from.job}/${from.part}`, from: { id: sender, name }, part: part ?? { brief: task.goal }, goal: job?.goal ?? task.goal, ...(job && askCard(job.team) ? { ask: `${askCard(job.team)}\n${job.goal}` } : {}), language: await askedIn(paths, job ?? task), board: job ? jobBoard(job, from.part) : '', hop: from.hop }
   }
 
   const withScheduled = (task: DelegatedTask, line: string): string => task.scheduled ? `${scheduledTurn(task.context)}\n\n${line}` : line

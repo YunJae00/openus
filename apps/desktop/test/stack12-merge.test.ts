@@ -45,12 +45,12 @@ describe('stack-12 merge: time and the anonymous helpers', () => {
   it('c12b left the lookup limits as c12a\'s reserve reads them', () => {
     expect([TEAM_ANSWER_MS, LATE_CEILING_MS]).toEqual([28_000, 600_000])
     expect(src('../src/main/team-runner.ts')).toMatch(/answerMs = deps\.answerMs \?\? TEAM_ANSWER_MS/)
-    expect(src('../src/main/team-runner.ts')).toMatch(/windowMs = Math\.max\(partWindowMs\(task, m\), MIN_PART_MS\) \* scale/)
+    expect(src('../src/main/team-runner.ts')).not.toMatch(/windowMs|partWindowMs|MIN_PART_MS/)
   })
   it('an unnamed helper part gets no reserve round, no stand-in, no kind check, and a team ask no lone-lookup verdict', () => {
     const runner = src('../src/main/team-runner.ts')
     expect(runner).not.toMatch(/answerNow/)
-    expect(src('../src/main/part-tools.ts')).toMatch(/if \(peer\.part\.lookup\) finish\.start\(due, scale\)/)
+    expect(src('../src/main/part-tools.ts')).toMatch(/if \(peer\.part\.lookup\) finish\.start\(scale\)/)
     expect(runner).not.toMatch(/const structured/)
     expect(runner).toContain('memberLifecycle.finish(m, outcome, now())')
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/\bsolo\b|teamAsk/)

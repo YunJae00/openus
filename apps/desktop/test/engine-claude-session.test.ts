@@ -482,7 +482,7 @@ describe('a spare session for the next bot', () => {
       const next = pool.claimWorkFolder('bot-c', join(work, 'bot-c'))
       await pool.run(job('Another account', { sessionKey: 'c', native: hands(next) }), { ...base, env: { CLAUDE_CONFIG_DIR: 'another-profile' } })
       expect(processes()).toBe(4)
-      expect(optionsSeen[3]!['env']).toEqual({ CLAUDE_CONFIG_DIR: 'another-profile', BASH_MAX_OUTPUT_LENGTH: '8000', CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: '1', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' })
+      expect(optionsSeen[3]!['env']).toEqual({ CLAUDE_CONFIG_DIR: 'another-profile', BASH_MAX_OUTPUT_LENGTH: '8000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '600000', CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: '1', CLAUDE_CODE_EXTRA_BODY: '{"stop_sequences":["\\n\\nHuman:"]}' })
       expect(pool.spareReady).toBe(false)
     } finally { pool.closeAll() }
   })

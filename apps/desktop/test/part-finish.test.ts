@@ -1,15 +1,17 @@
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { ANSWER_FROM_THIS, HAND_BACK_MS, createBot, createTask, jobDueMs, listTasks, partWindowMs, runBot, updateTask, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
+import { ANSWER_FROM_THIS, LATE_CEILING_MS, createBot, createTask, jobDueMs, listTasks, runBot, updateTask, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
-import { finishClock, MIN_PART_MS, peerWork, PROGRESS_MS } from '../src/main/part-tools.js'
+import { DRY_READS, finishClock, peerWork } from '../src/main/part-tools.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
 
+const LOOKS_MS = 18_000, WRITES_MS = 10_000, STALE = 'https://harbour.example/berth-0'
 interface Turn { job: ToolSessionJob; call(name: string, args: Record<string, unknown>): Promise<string>; cut(): Promise<string> }
 function vendor(id: 'claude' | 'codex', model: (turn: Turn) => Promise<string>) {
   const sessions: string[] = [], given: string[] = []
@@ -17,6 +19,7 @@ function vendor(id: 'claude' | 'codex', model: (turn: Turn) => Promise<string>) 
     sessions.push(job.sessionKey ?? '')
     given.push(job.prompt)
     job.onStart?.()
+    const began = Date.now()
     const call = async (name: string, args: Record<string, unknown>): Promise<string> => {
       given.push(JSON.stringify(args))
       const out = await job.tools.find(tool => tool.name === name)!.run(args)
@@ -28,7 +31,16 @@ function vendor(id: 'claude' | 'codex', model: (turn: Turn) => Promise<string>) 
       let over = false
       const beat = (): void => { if (over) return; job.onToken?.('읽는 중 '); setTimeout(beat, 5_000) }
       beat()
-      const text = await new Promise<string>(take => job.onSteerable?.(async words => { take(words); return true }))
+      const wait = LOOKS_MS - (Date.now() - began)
+      if (wait > 0) await new Promise(go => setTimeout(go, wait))
+      const told = new Promise<string>(take => job.onSteerable?.(async words => { take(words); return true }))
+      let line = ''
+      for (let n = 0; n <= DRY_READS && !line; n++) {
+        const out = await Promise.resolve(job.tools.find(tool => tool.name === 'open_page')!.run({ url: STALE })).catch(() => '')
+        const read = typeof out === 'string' ? out : out.text
+        if (read.includes(ANSWER_FROM_THIS)) line = read
+      }
+      const text = line || await told
       over = true
       job.onSteerable?.(null)
       given.push(text)
@@ -52,13 +64,13 @@ function pages(size: number, slow = new Set<number>()) {
   } }
   return { open, opened, dropped }
 }
-const peerOf = (window: number) => ({ at: 'j1/p1', from: { id: 'b-lead', name: '미르' }, part: { brief: '선석별 접안료 알아봐 줘', lookup: true as const }, goal: '선석별 접안료 알아봐 줘', language: 'Korean', board: '', window, hop: 1 })
+const peerOf = () => ({ at: 'j1/p1', from: { id: 'b-lead', name: '미르' }, part: { brief: '선석별 접안료 알아봐 줘', lookup: true as const }, goal: '선석별 접안료 알아봐 줘', language: 'Korean', board: '', hop: 1 })
 const SHAPES: [number, number][] = [[1, 3_000], [3, 2_600], [3, 1_000], [5, 1_500], [5, 300]]
 
 for (const id of ['claude', 'codex'] as const) {
-  it.each(SHAPES)(`${id}: a named teammate that read %i pages of %i characters and is cut for time finishes in its own session with every page and address, and its accepted hand-back ends the call`, async (count, size) => {
+  it.each(SHAPES)(`${id}: a named teammate that read %i pages of %i characters and then reads nothing new is told to finish and does so in its own session with every page and address, and its accepted hand-back ends the call`, async (count, size) => {
     const { open, opened } = pages(size)
-    const work = peerWork(peerOf(20_000), [open], [])
+    const work = peerWork(peerOf(), [open], [])
     let started = 0, line = '', refused = '', accepted = '', after: boolean | undefined
     const urls = Array.from({ length: count }, (_, i) => address(i + 1))
     const { engine, sessions, given } = vendor(id, async turn => {
@@ -76,9 +88,10 @@ for (const id of ['claude', 'codex'] as const) {
     work.end()
     expect(sessions).toEqual(['bot-berth'])
     expect(line).toContain(ANSWER_FROM_THIS)
-    expect(started).toBe(Math.max(20_000 - HAND_BACK_MS, PROGRESS_MS))
+    expect(started).toBeLessThan(LOOKS_MS + 1_000)
     expect(refused).toBe(ANSWER_FROM_THIS)
-    expect(opened).toEqual(urls)
+    expect(opened.filter(url => url !== STALE)).toEqual(urls)
+    expect(opened.filter(url => url === STALE)).toHaveLength(DRY_READS + 1)
     const session = given.join('\n')
     for (const [i, url] of urls.entries()) { expect(session).toContain(url); expect(session).toContain(tail(i + 1)) }
     expect(accepted).toBe('no result: the call was ended')
@@ -88,13 +101,16 @@ for (const id of ['claude', 'codex'] as const) {
     expect(work.timedOut()).toBe(false)
   })
 
-  it(`${id}: a read still running at the finish moment that holds nothing is ended, says it was cut with nothing and gives the finish line, in the same session`, async () => {
+  it(`${id}: a read still running when the part is told to finish, that holds nothing, is ended, says it was cut with nothing and gives the finish line, in the same session`, async () => {
     const { open, dropped } = pages(900, new Set([2]))
-    const work = peerWork(peerOf(20_000), [open], [])
+    const work = peerWork(peerOf(), [open], [])
     let late = '', done = false
     const { engine, sessions } = vendor(id, async turn => {
       await turn.call('open_page', { url: address(1) })
-      late = await turn.call('open_page', { url: address(2) })
+      for (let n = 1; n < DRY_READS; n++) await turn.call('open_page', { url: address(1) })
+      const slow = turn.call('open_page', { url: address(2) })
+      await turn.call('open_page', { url: address(1) })
+      late = await slow
       await turn.call('hand_back', { items: [{ text: tail(1), sources: [address(1)] }], status: 'partial' }).catch(() => undefined)
       done = true
       return ''
@@ -114,7 +130,7 @@ for (const id of ['claude', 'codex'] as const) {
     let now = 0, release = (): void => {}
     const both = new Promise<void>(go => { release = go })
     const open: AgentTool = { name: 'open_page', effect: 'read', acts: false, parallel: true, description: '', argsSchema: {}, run: async args => { running.push(++now); if (now === 2) release(); await both; now--; return body(Number(String(args['url']).at(-1)), 300) } }
-    const work = peerWork(peerOf(20_000), [open], [])
+    const work = peerWork(peerOf(), [open], [])
     const { engine } = vendor(id, async turn => { await Promise.all([turn.call('open_page', { url: address(1) }), turn.call('open_page', { url: address(2) })]); await turn.call('hand_back', { items: [{ text: tail(1), sources: [address(1)] }], status: 'done' }).catch(() => undefined); return '' })
     await runBot({ engine, workdir: '/w' as EngineCwd, tools: work.tools }, '선석별 접안료 알아봐 줘', { signal: work.handed, session: 'bot-berth', guided: false, role: 'teammate', onStart: () => work.begin(), ...work.limits }).catch(() => undefined)
     work.end()
@@ -131,7 +147,7 @@ for (const id of ['claude', 'codex'] as const) {
 
   it(`${id}: a named teammate that answers a change with a promise has not ended its part: it is told nothing is handed back, an empty hand-back before any read does not end it either, and it does the part`, async () => {
     const { open, opened } = pages(300)
-    const work = peerWork(peerOf(20_000), [open], [])
+    const work = peerWork(peerOf(), [open], [])
     let rounds = 0
     const { engine, given } = vendor(id, async turn => {
       if (++rounds === 1) return '네, 야간 접안료 위주로 알아볼게요.'
@@ -151,7 +167,7 @@ for (const id of ['claude', 'codex'] as const) {
   it(`${id}: a part that hands back what it only believes, before any look, is sent to look and not told to give nothing; what it wrote there is its partial result when it never looks`, async () => {
     for (const looks of [true, false]) {
       const { open } = pages(300)
-      const work = peerWork(peerOf(20_000), [open], [])
+      const work = peerWork(peerOf(), [open], [])
       const guess = { items: [{ text: '야간 접안료는 낮의 두 배로 알고 있어요.', sources: ['항만 상식'] }], status: 'done' }
       const said: string[] = []
       const { engine } = vendor(id, async turn => {
@@ -171,7 +187,7 @@ for (const id of ['claude', 'codex'] as const) {
 
   it(`${id}: a part that read a page and never hands back keeps its words with the page it read, and one that made a file is not asked again`, async () => {
     const { open } = pages(300)
-    const read = peerWork(peerOf(20_000), [open], [])
+    const read = peerWork(peerOf(), [open], [])
     let rounds = 0
     const reader = vendor(id, async turn => { if (++rounds === 1) await turn.call('open_page', { url: address(1) }); return tail(1) })
     const ran = await asTeammate(reader.engine, read)
@@ -189,39 +205,45 @@ for (const id of ['claude', 'codex'] as const) {
   })
 }
 
-it('a part that read nothing by the finish moment is not told to finish, and its first read is not dropped at the finish moment or the due', async () => {
+it('a part whose first read never arrives is not told to finish by any clock of the part: the read ends at the tool\'s own limit and the part goes on', async () => {
   const { open, dropped } = pages(900, new Set([1]))
-  const work = peerWork(peerOf(20_000), [open], [])
+  const work = peerWork(peerOf(), [open], [])
   let started = 0
   const { engine, given } = vendor('claude', async turn => turn.call('open_page', { url: address(1) }))
-  await runBot({ engine, workdir: '/w' as EngineCwd, tools: work.tools }, '선석별 접안료 알아봐 줘', { signal: work.handed, session: 'bot-berth', guided: false, role: 'teammate', onStart: () => { started = Date.now(); work.begin() }, ...work.limits }).catch(() => undefined)
+  await runBot({ engine, workdir: '/w' as EngineCwd, tools: work.tools }, '선석별 접안료 알아봐 줘', { signal: work.handed, session: 'bot-berth', guided: false, role: 'teammate', onStart: () => { started ||= Date.now(); work.begin() }, ...work.limits }).catch(() => undefined)
   work.end()
-  expect(dropped).toHaveLength(1)
+  expect(dropped.length).toBeGreaterThan(0)
   expect(dropped[0]).toBeGreaterThan(started + 20_000)
   expect(given.join('\n')).not.toContain(ANSWER_FROM_THIS)
   expect(work.cut()).toBe(false)
 })
 
-it('a part\'s window is the job\'s cap less the result step less what the lead spent before handing it out, and a part added later counts from its own message', () => {
+it('the job has a time for its first result and a part has none: nothing gives a part a window, a due time or a time left', () => {
   const at = Date.parse('2026-12-28T01:00:00.000Z'), iso = (ms: number): string => new Date(at + ms).toISOString()
-  const member = (hiredAt: string, askedAt?: string) => ({ id: 'm1', parentId: null, depth: 1, role: '도우미', brief: '', state: 'hired' as const, sessionKey: '', background: true as const, lookup: true as const, hiredAt, ...(askedAt ? { askedAt } : {}) })
-  const first = member(iso(6_000)), added = member(iso(23_500), iso(20_000))
-  const task = { createdAt: iso(0), team: { members: [first, added], hires: 2, maxHires: 6, maxDepth: 2, big: false } }
-  expect(jobDueMs(task.team.members)).toBe(35_000 - 7_000)
-  expect(partWindowMs(task, first)).toBe(35_000 - 7_000 - 6_000)
-  expect(partWindowMs(task, added)).toBe(35_000 - 7_000 - 3_500)
-  expect(partWindowMs({ ...task, record: { resumedAt: iso(60_000) } as never }, member(iso(61_000)))).toBe(35_000 - 7_000 - 1_000)
-  expect(MIN_PART_MS).toBeLessThan(partWindowMs(task, first))
+  const member = (hiredAt: string) => ({ id: 'm1', parentId: null, depth: 1, role: '도우미', brief: '', state: 'hired' as const, sessionKey: '', background: true as const, lookup: true as const, hiredAt })
+  expect(jobDueMs([member(iso(6_000)), member(iso(23_500))])).toBe(35_000 - 7_000)
+  const source = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8')
+  expect(source('../src/main/part-tools.ts')).not.toMatch(/\bdue\b|windowMs|left\(\)|PROGRESS_MS/)
+  expect(source('../../../packages/core/src/team-hire-tools.ts')).not.toMatch(/partWindowMs|timeLeftMs|HAND_BACK_MS|ROUND_LEFT_MS/)
+  expect(source('../../../packages/core/src/teammate-search.ts')).not.toMatch(/\bdue\b/)
 })
 
-it('the lead spent six seconds before handing out: the part that found nothing new for the progress window is told to finish no sooner than one hand-back before the cap less the result step less six, counted from its start', async () => {
+it('however long a part goes on finding pages it is not told to finish: it is told only when its reads stop bringing anything new', async () => {
   const { open } = pages(400)
-  const work = peerWork(peerOf(35_000 - 7_000 - 6_000), [open], [])
-  let began = 0, told = 0
-  const { engine } = vendor('codex', async turn => { await turn.call('open_page', { url: address(1) }); await turn.cut(); told = Date.now(); await turn.call('hand_back', { items: [{ text: tail(1), sources: [address(1)] }], status: 'partial' }).catch(() => undefined); return '' })
+  const work = peerWork(peerOf(), [open], [])
+  let began = 0, told = 0, untold: boolean | undefined
+  const { engine } = vendor('codex', async turn => {
+    for (let n = 1; n <= 12; n++) { await turn.call('open_page', { url: address(n) }); turn.job.onToken?.('·'); await new Promise(go => setTimeout(go, 10_000)) }
+    untold = work.limits.finishNow?.aborted === false
+    await turn.cut(); told = Date.now()
+    await turn.call('hand_back', { items: [{ text: tail(1), sources: [address(1)] }], status: 'partial' }).catch(() => undefined)
+    return ''
+  })
   await runBot({ engine, workdir: '/w' as EngineCwd, tools: work.tools }, '선석별 접안료 알아봐 줘', { signal: work.handed, session: 'bot-berth', guided: false, role: 'teammate', onStart: () => { began = Date.now(); work.begin() }, ...work.limits }).catch(() => undefined)
   work.end()
-  expect(told - began).toBe(Math.max(35_000 - 7_000 - 6_000 - HAND_BACK_MS, PROGRESS_MS))
+  expect(untold).toBe(true)
+  expect(told - began).toBeGreaterThanOrEqual(120_000)
+  expect(work.back()?.items).toHaveLength(1)
 })
 
 async function room(tag: string, engine: Engine, open: AgentTool) {
@@ -240,7 +262,7 @@ async function room(tag: string, engine: Engine, open: AgentTool) {
   return { members, assign, reported, created: Date.parse(created.createdAt) }
 }
 
-it.each(SHAPES)('an unnamed helper that read %i pages of %i characters and is cut for time finishes in its own session with every page and address', async (count, size) => {
+it.each(SHAPES)('an unnamed helper that read %i pages of %i characters and then reads nothing new is told to finish and does so in its own session with every page and address', async (count, size) => {
   const { open } = pages(size)
   const urls = Array.from({ length: count }, (_, i) => address(i + 1))
   let line = '', after: boolean | undefined
@@ -284,7 +306,7 @@ it('a part added twelve seconds in does not hold the first result: it is written
   expect(added).toMatchObject({ askedAt: expect.any(String), state: 'done' })
   expect(first!.askedAt).toBeUndefined()
   expect(w.reported[0]! - w.created).toBeLessThan(jobDueMs([first!, second!]))
-  expect(w.reported[1]! - w.created).toBeGreaterThanOrEqual(12_000 + jobDueMs([added!]) - HAND_BACK_MS)
+  expect(w.reported[1]! - w.created).toBeGreaterThanOrEqual(12_000 + LOOKS_MS)
 })
 
 it('first parts that land a moment after the due time, while a part added later still works, get the first result then and not when the added part lands', async () => {
@@ -294,7 +316,7 @@ it('first parts that land a moment after the due time, while a part added later 
     const mine = ++jobs
     await turn.call('open_page', { url: address(mine) })
     await turn.cut()
-    await new Promise(go => setTimeout(go, HAND_BACK_MS - 500))
+    await new Promise(go => setTimeout(go, WRITES_MS - 500))
     await turn.call('hand_back', { items: [{ text: tail(mine), sources: [address(mine)] }], status: 'partial' }).catch(() => undefined)
     return ''
   })
@@ -319,7 +341,7 @@ const writing = async (tag: string, over: number) => {
     const mine = ++jobs
     await turn.call('open_page', { url: address(mine) })
     await turn.cut()
-    if (mine === 2) for (let wrote = 0; wrote < HAND_BACK_MS + over; wrote += 100) { turn.job.onToken?.('접'); await new Promise(go => setTimeout(go, 100)) }
+    if (mine === 2) for (let wrote = 0; wrote < WRITES_MS + over; wrote += 100) { turn.job.onToken?.('접'); await new Promise(go => setTimeout(go, 100)) }
     await turn.call('hand_back', { items: [{ text: tail(mine), sources: [address(mine)] }], status: 'partial' }).catch(() => undefined)
     return ''
   })
@@ -423,10 +445,10 @@ it('named teammates that land a moment after the due time, while a teammate adde
   await vi.waitFor(() => expect(reported.length).toBe(2))
 })
 
-it('the finish moment comes with its timer, also when the timer wakes a moment before the clock says so', () => {
+it('the safety cap comes with its timer, also when the timer wakes a moment before the clock says so', () => {
   const clock = finishClock(new Set(['https://harbour.example/berth-1'])), start = Date.now()
-  clock.start(start + 20_000)
-  const wall = vi.spyOn(Date, 'now').mockReturnValue(clock.at() - 1)
+  clock.start()
+  const wall = vi.spyOn(Date, 'now').mockReturnValue(start + LATE_CEILING_MS - 90_000 - 1)
   vi.advanceTimersToNextTimer()
   wall.mockRestore()
   expect(clock.now.aborted).toBe(true)

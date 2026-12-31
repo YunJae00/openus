@@ -141,7 +141,7 @@ test('a part that handed back keeps its words for the item whatever they begin w
   memberLifecycle.start(m)
   await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 't1', to: { id: o.kim.id, name: '지민' }, parts: [{ id: m.id, brief }], at })
   const words = 'Failed: the billing rollout on Dec 9, rolled back within ten minutes'
-  const out = JSON.parse(await handBackTool(m, () => 1000, back => memberLifecycle.finish(m, { answer: '', handBack: back }, at)).run({ items: [{ text: words, sources: ['https://status.example/billing'] }], status: 'done' }, { task: '' }))
+  const out = JSON.parse(await handBackTool(m, back => memberLifecycle.finish(m, { answer: '', handBack: back }, at)).run({ items: [{ text: words, sources: ['https://status.example/billing'] }], status: 'done' }, { task: '' }))
   expect(out.accepted).toBe(true)
   await notePartEnd(o.paths, task, m.id)
   expect((await readBotTranscript(o.paths, o.kim.id)).map(turn => [turn.role, turn.text])).toEqual([['user', brief]])

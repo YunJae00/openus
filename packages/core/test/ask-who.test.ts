@@ -23,14 +23,17 @@ describe('ask_person who', () => {
     expect(parseAsk(await ask({ question: '누구한테 맡길까요?', who: true, options: ['아무나', '없는사람'] }))).toEqual({ question: '누구한테 맡길까요?', options: ['한결', '새솔', '보람'] })
   })
 
-  it('in the lead\'s chat a question it calls a choice or one before an act with its own card is given back, once, whatever answers it names; what only they know reaches the person at once', async () => {
+  it('in the lead\'s chat a question it calls a choice or one before an act with its own card is given back, once, whatever answers it names; what it says only they know is given back once too and shown when asked again', async () => {
     const { ask, lead, whys } = await crew(['한결', '새솔'])
     const choice = { question: '표로 정리할까요, 글로 정리할까요?', options: ['표', '글'] }
     const back = await lead({ ...choice, why: 'a choice' }, ['search_web'])
     expect(JSON.parse(back)).toMatchObject({ asked: false, started: false })
     expect(back).not.toMatch(/\p{Script=Hangul}/u)
     expect(parseAsk(await lead({ ...choice, why: 'a choice' }, ['ask_person']))).toEqual(choice)
-    expect(parseAsk(await lead({ question: '몇 층에 사세요?', options: ['1층', '2층'], why: 'only they know' }))).toEqual({ question: '몇 층에 사세요?', options: ['1층', '2층'] })
+    const floor = { question: '몇 층에 사세요?', options: ['1층', '2층'] }, open = await lead({ ...floor, why: 'only they know' })
+    expect(JSON.parse(open)).toMatchObject({ asked: false, started: false })
+    expect(open).toContain('yours to choose')
+    expect(parseAsk(await lead({ ...floor, why: 'only they know' }, ['ask_person']))).toEqual(floor)
     const act = { question: '낡은 이름표 파일을 버릴까요?', options: ['버리기', '두기'], why: 'before a delete, send or buy' }, card = await lead(act)
     expect(JSON.parse(card)).toMatchObject({ asked: false, started: false })
     expect(card).toContain('its own card')

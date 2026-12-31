@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { HAND_BACK_MS, LATE_CEILING_MS, TEAM_ANSWER_MS, type AgentTool } from 'core'
+import { LATE_CEILING_MS, type AgentTool } from 'core'
 import { readFileSync } from 'node:fs'
-import { KEPT_LOOKING, finishClock, partWrote, peerWork, PROGRESS_MS, WRITING_GAP_MS } from '../src/main/part-tools.js'
+import { DRY_READS, KEPT_LOOKING, finishClock, partWrote, peerWork } from '../src/main/part-tools.js'
 import { inCallerSlot, WorkerPool } from '../src/main/worker-pool.js'
 
 const rows = (query: string): string => `results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:\n- 결과 — https://a.example/1 — 요약 — 12월 17일`
@@ -9,17 +9,17 @@ const reader = (name: string, seen: string[]): AgentTool => ({ name, effect: 're
 
 beforeEach(() => { vi.useFakeTimers() })
 
-function work(brief: string, window: number, seen: string[]) {
-  const peer = { at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', window, hop: 1 }
+function work(brief: string, seen: string[]) {
+  const peer = { at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', hop: 1 }
   return peerWork(peer, [reader('search_web', seen), reader('open_page', seen)], [])
 }
 
 it.each([
   ['내일 아침 부산행 KTX 첫차 시간 알아봐 줘', 0],
-  ['테슬라 오늘 종가 찾아봐 줘', TEAM_ANSWER_MS],
-])('a part that waited for a free slot long past the job\'s due still runs its first lookup and is told to keep looking (%s)', async (brief, waited) => {
+  ['테슬라 오늘 종가 찾아봐 줘', 28_000],
+])('a part that waited long for a free slot still runs its first lookup and is told to keep looking (%s)', async (brief, waited) => {
   const seen: string[] = []
-  const part = work(brief, TEAM_ANSWER_MS, seen)
+  const part = work(brief, seen)
   await vi.advanceTimersByTimeAsync(waited + 60_000)
   part.begin()
   const search = part.tools.find(tool => tool.name === 'search_web')!
@@ -32,21 +32,19 @@ it.each([
   part.end()
 })
 
-it('the time a part has is counted from when its bot starts on it, and it is told to finish one hand-back before that time is up', async () => {
+it('no clock tells a part to hand back short of the safety cap: minutes of work leave it untold, it is told one closing time before the cap and ended at the cap', async () => {
   const seen: string[] = []
-  const part = work('제주 렌터카 가격 비교해 줘', 2 * TEAM_ANSWER_MS, seen)
-  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS)
+  const part = work('제주 렌터카 가격 비교해 줘', seen)
+  await vi.advanceTimersByTimeAsync(120_000)
   part.begin()
-  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS)
   await part.tools.find(tool => tool.name === 'search_web')!.run({ query: '제주 렌터카' }, { task: '' })
+  await vi.advanceTimersByTimeAsync(LATE_CEILING_MS - 90_000 - 1)
   expect(part.limits.finishNow?.aborted).toBe(false)
   expect(part.timedOut()).toBe(false)
-  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS - HAND_BACK_MS - 1)
-  expect(part.limits.finishNow?.aborted).toBe(false)
   await vi.advanceTimersByTimeAsync(1)
   expect(part.limits.finishNow?.aborted).toBe(true)
   expect(part.handed.aborted).toBe(false)
-  await vi.advanceTimersByTimeAsync(HAND_BACK_MS + LATE_CEILING_MS - 1)
+  await vi.advanceTimersByTimeAsync(90_000 - 1)
   expect(part.handed.aborted).toBe(false)
   await vi.advanceTimersByTimeAsync(1)
   expect(part.handed.aborted).toBe(true)
@@ -54,31 +52,27 @@ it('the time a part has is counted from when its bot starts on it, and it is tol
   part.end()
 })
 
-it('four parts sent at once, the last taken from the queue of its busy bot long after the job was due, each hands back what it read instead of running out of time empty', async () => {
+it('four parts sent at once, the last taken from the queue of its busy bot minutes later: none is told to hand back for the wait, and each hands back what it read', async () => {
   const briefs = ['리스본 3월 초 왕복 항공권 최저가 알아봐 줘', '하노이 3월 초 왕복 항공권 최저가 알아봐 줘', '시드니 3월 초 왕복 항공권 최저가 알아봐 줘', '밴쿠버 3월 초 왕복 항공권 최저가 알아봐 줘']
-  const parts = briefs.slice(0, 3).map(brief => ({ brief, part: work(brief, TEAM_ANSWER_MS, []) }))
+  const parts = briefs.slice(0, 3).map(brief => ({ brief, part: work(brief, []) }))
   const lookUp = async ({ brief, part }: (typeof parts)[number]) => { part.begin(); await part.tools.find(tool => tool.name === 'search_web')!.run({ query: brief }, { task: brief }) }
   const close = async ({ brief, part }: (typeof parts)[number]) => {
-    expect(part.limits.finishNow?.aborted, brief).toBe(true)
-    expect(part.handed.aborted, brief).toBe(false)
-    expect(part.cut(), brief).toBe(true)
+    expect(part.limits.finishNow?.aborted, brief).toBe(false)
+    expect(part.cut(), brief).toBe(false)
     const back = part.tools.find(tool => tool.name === 'hand_back')!
-    expect(JSON.parse(await back.run({ items: [{ text: `${brief.split(' ')[0]} 왕복 최저가 정보`, sources: ['https://a.example/1'] }], status: 'partial' }, { task: brief }))).toMatchObject({ accepted: true })
+    expect(JSON.parse(await back.run({ items: [{ text: `${brief.split(' ')[0]} 왕복 최저가 정보`, sources: ['https://a.example/1'] }], status: 'done' }, { task: brief }))).toMatchObject({ accepted: true })
     expect(part.handed.aborted, brief).toBe(true)
     part.end()
-    expect(part.cut(), brief).toBe(false)
     expect(part.timedOut(), brief).toBe(false)
     expect(part.back()?.items, brief).toHaveLength(1)
   }
   for (const one of parts.slice(0, 3)) await lookUp(one)
-  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS - HAND_BACK_MS)
+  await vi.advanceTimersByTimeAsync(60_000)
   for (const one of parts.slice(0, 3)) await close(one)
-  await vi.advanceTimersByTimeAsync(5 * TEAM_ANSWER_MS)
-  parts.push({ brief: briefs[3]!, part: work(briefs[3]!, TEAM_ANSWER_MS, []) })
-  await vi.advanceTimersByTimeAsync(5_000)
-  expect(parts[3]!.part.timedOut()).toBe(false)
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  parts.push({ brief: briefs[3]!, part: work(briefs[3]!, []) })
   await lookUp(parts[3]!)
-  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS - HAND_BACK_MS)
+  await vi.advanceTimersByTimeAsync(60_000)
   await close(parts[3]!)
 })
 
@@ -110,7 +104,7 @@ it('a part cut for time finishes in its own turn: no second answer is started fo
 
 it('a part that passed its work on to another bot waits for that reply: only a part that started nothing is told that nothing is handed back', async () => {
   const asker = (delivered: boolean): AgentTool => ({ name: 'ask_teammate', effect: 'act', acts: true, description: '', argsSchema: {}, run: async () => JSON.stringify(delivered ? { delivered: true, to: '한결' } : { delivered: false, reason: 'hop' }) })
-  const part = (ask?: AgentTool) => { const made = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief: '마을 축제 날짜 알아보기', lookup: true as const }, goal: '마을 축제 날짜 알아보기', language: 'Korean', board: '', window: TEAM_ANSWER_MS, hop: 1 }, [], ask ? [ask] : []); made.begin(); return made }
+  const part = (ask?: AgentTool) => { const made = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief: '마을 축제 날짜 알아보기', lookup: true as const }, goal: '마을 축제 날짜 알아보기', language: 'Korean', board: '', hop: 1 }, [], ask ? [ask] : []); made.begin(); return made }
   const idle = part(), passed = part(asker(true)), refused = part(asker(false))
   expect(passed.limits.owed()).toContain('"handedBack":false')
   for (const one of [passed, refused]) await one.tools.find(tool => tool.name === 'ask_teammate')!.run({ who: '한결', question: '축제가 언제예요?' }, { task: '마을 축제 날짜 알아보기' })
@@ -122,7 +116,7 @@ it('a part that passed its work on to another bot waits for that reply: only a p
 
 it('a part whose only page read threw has looked: its hand-back with nothing found is taken and it is not sent to look again', async () => {
   const down: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => { throw new Error('the page did not open') } }
-  const part = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief: '읍내 약국 여는 시간 알아보기', lookup: true as const }, goal: '읍내 약국 여는 시간 알아보기', language: 'Korean', board: '', window: TEAM_ANSWER_MS, hop: 1 }, [down], [])
+  const part = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief: '읍내 약국 여는 시간 알아보기', lookup: true as const }, goal: '읍내 약국 여는 시간 알아보기', language: 'Korean', board: '', hop: 1 }, [down], [])
   part.begin()
   expect(part.limits.owed()).toContain('"handedBack":false')
   await expect(part.tools.find(tool => tool.name === 'open_page')!.run({ url: 'https://pharmacy.example/hours' }, { task: '읍내 약국 여는 시간 알아보기' })).rejects.toThrow('the page did not open')
@@ -136,7 +130,7 @@ it('a part whose only page read threw has looked: its hand-back with nothing fou
 it('a part whose early partial was returned and which then ends its turn with nothing looked up since goes on once in the same session; one that looked again, or was already sent on, is not told twice', async () => {
   const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => 'Ferry to the island: 07:40 and 13:10, 4,200 won one way.' }
   const brief = '섬 가는 배 시간과 요금, 하루 일정 짜기'
-  const made = () => { const part = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', window: TEAM_ANSWER_MS, hop: 1 }, [page], []); part.begin(); return part }
+  const made = () => { const part = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', hop: 1 }, [page], []); part.begin(); return part }
   const call = (part: ReturnType<typeof made>, name: string, args: Record<string, unknown>) => part.tools.find(tool => tool.name === name)!.run(args, { task: brief })
   const early = { items: [{ text: '배는 07:40, 13:10에 있고 편도 4,200원이에요.', sources: ['https://ferry.example/times'] }], status: 'partial' }
   const stopped = made()
@@ -156,130 +150,81 @@ it('a part whose early partial was returned and which then ends its turn with no
   looked.end()
 })
 
-it('a part whose partial hand-back is returned gets the progress window anew from that moment, a second return with no new page read since gives no more time, and a part not yet at its first moment is not moved', async () => {
-  const pages = new Set<string>(['https://orchard.example/cabins']), clock = finishClock(pages), start = Date.now()
-  clock.start(start + TEAM_ANSWER_MS)
-  const first = clock.at()
-  clock.more()
-  expect(clock.at(), 'the first moment is further off than a window, so nothing moves').toBe(first)
-  await vi.advanceTimersByTimeAsync(first - start - 2_000)
-  clock.more()
-  expect(clock.at()).toBe(Date.now() + PROGRESS_MS)
-  await vi.advanceTimersByTimeAsync(PROGRESS_MS - 1)
-  expect(clock.now.aborted).toBe(false)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(clock.now.aborted).toBe(true)
-  clock.stop()
-
+it('a partial hand-back is returned once to look further; sent again with no new page read since it is taken as it is, and after a new page it is returned once more', async () => {
   const brief = '과수원 오두막 요금과 이틀 걷기 일정 짜기'
-  const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => 'Cabins from 64,000 won a night.' }
-  const part = peerWork({ at: 'j1/p2', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', window: TEAM_ANSWER_MS, hop: 1 }, [page], [])
-  part.begin()
-  const call = (name: string, args: Record<string, unknown>) => part.tools.find(tool => tool.name === name)!.run(args, { task: brief })
+  const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async args => `page "Cabins" at ${String(args['url'])}\nCabins from 64,000 won a night.` }
+  const made = (at: string) => { const part = peerWork({ at, from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', hop: 1 }, [page], []); part.begin(); return part }
   const early = { items: [{ text: '오두막은 1박 64,000원부터예요.', sources: ['https://orchard.example/cabins'] }], status: 'partial' }
-  await call('open_page', { url: 'https://orchard.example/cabins' })
-  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS - HAND_BACK_MS - 1_000)
-  expect(JSON.parse(await call('hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
-  await vi.advanceTimersByTimeAsync(PROGRESS_MS - 7_000)
-  expect(part.limits.finishNow?.aborted, 'the return gave a window of its own').toBe(false)
-  expect(JSON.parse(await call('hand_back', early)).reason).toContain('again with no new page or address read since')
-  await vi.advanceTimersByTimeAsync(2_000)
-  expect(JSON.parse(await call('hand_back', early)), 'no round fits any more').toMatchObject({ accepted: true, status: 'partial' })
-  part.end()
+  const stuck = made('j1/p2'), call = (part: ReturnType<typeof made>, name: string, args: Record<string, unknown>) => part.tools.find(tool => tool.name === name)!.run(args, { task: brief })
+  await call(stuck, 'open_page', { url: 'https://orchard.example/cabins' })
+  expect(JSON.parse(await call(stuck, 'hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
+  await vi.advanceTimersByTimeAsync(240_000)
+  expect(stuck.limits.finishNow?.aborted, 'four minutes later nothing has told it to stop').toBe(false)
+  expect(JSON.parse(await call(stuck, 'hand_back', early)), 'nothing new was read since, so it cannot go further').toMatchObject({ accepted: true, status: 'partial' })
+  stuck.end()
+  const finding = made('j1/p3')
+  await call(finding, 'open_page', { url: 'https://orchard.example/cabins' })
+  expect(JSON.parse(await call(finding, 'hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
+  await call(finding, 'open_page', { url: 'https://orchard.example/walks' })
+  expect(JSON.parse(await call(finding, 'hand_back', early)), 'a new page was read, so it is sent on once more').toMatchObject({ accepted: false, keepLooking: true })
+  expect(JSON.parse(await call(finding, 'hand_back', { ...early, status: 'done' }))).toMatchObject({ accepted: true, status: 'done' })
+  finding.end()
 })
 
-it('a part that keeps finding new pages is not told to hand back at the first moment: it goes on while each new page comes inside the progress window, is told once the window passes with nothing new, and a part that only reads the same page again is told at the first moment', async () => {
-  const pages = new Set<string>(), clock = finishClock(pages), start = Date.now()
-  clock.start(start + TEAM_ANSWER_MS)
-  for (let n = 1; n < 13; n++) { await vi.advanceTimersByTimeAsync(10_000); pages.add(`https://tide.example/table-${n}`); clock.read() }
-  expect(Date.now() - start).toBe(120_000)
-  expect(clock.now.aborted).toBe(false)
-  expect(clock.moved()).toBeGreaterThan(90_000)
-  await vi.advanceTimersByTimeAsync(PROGRESS_MS - 1)
-  expect(clock.now.aborted).toBe(false)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(clock.now.aborted).toBe(true)
+it('a part that keeps finding new pages is never told to hand back for the time it takes; one whose reads bring nothing new several times in a row is told, and a new page in between starts that count again', async () => {
+  const pages = new Set<string>(), clock = finishClock(pages)
+  clock.start()
+  for (let n = 1; n < 40; n++) { await vi.advanceTimersByTimeAsync(10_000); pages.add(`https://tide.example/table-${n}`); clock.read() }
+  expect(clock.now.aborted, 'six and a half minutes of new pages').toBe(false)
   clock.stop()
   const same = new Set<string>(['https://tide.example/table-1']), looping = finishClock(same)
-  looping.start(Date.now() + TEAM_ANSWER_MS)
-  for (let n = 0; n < 3; n++) { await vi.advanceTimersByTimeAsync(6_000); same.add('https://tide.example/table-1'); looping.read() }
+  looping.start()
+  for (let n = 1; n < DRY_READS; n++) looping.read()
+  expect(looping.now.aborted).toBe(false)
+  same.add('https://tide.example/table-2'); looping.read()
+  for (let n = 1; n < DRY_READS; n++) looping.read()
+  expect(looping.now.aborted, 'the new page started the count again').toBe(false)
+  looping.read()
   expect(looping.now.aborted).toBe(true)
-  expect(looping.moved()).toBe(0)
   looping.stop()
 })
 
-it('a part that never stops finding new pages is told to hand back at the safety cap, with the time one hand-back takes still left before it is ended', async () => {
+it('a part that never stops finding new pages is told to hand back at the safety cap, with a closing time still left before it is ended', async () => {
   const pages = new Set<string>(), clock = finishClock(pages), start = Date.now()
-  clock.start(start + TEAM_ANSWER_MS)
-  const told = TEAM_ANSWER_MS - HAND_BACK_MS + LATE_CEILING_MS - 90_000
-  for (let n = 1; n < 106; n++) { await vi.advanceTimersByTimeAsync(5_000); pages.add(`https://quay.example/log-${n}`); clock.read() }
-  expect(Date.now() - start).toBe(told - 3_000)
+  clock.start()
+  const told = LATE_CEILING_MS - 90_000
+  for (let n = 1; n < 102; n++) { await vi.advanceTimersByTimeAsync(5_000); pages.add(`https://quay.example/log-${n}`); clock.read() }
+  expect(Date.now() - start).toBe(told - 5_000)
   expect(clock.now.aborted).toBe(false)
   await vi.advanceTimersByTimeAsync(5_000)
-  pages.add('https://quay.example/log-last'); clock.read()
   expect(clock.now.aborted).toBe(true)
-  expect(Date.now() - start).toBeLessThanOrEqual(told + 5_000)
   clock.stop()
 })
 
-
-it('the time a part spends writing is not time without progress: it is told only after a window of looking with nothing new, and a write after a silence or after a read earns nothing', async () => {
-  const pages = new Set<string>(), clock = finishClock(pages), start = Date.now()
-  clock.start(start + TEAM_ANSWER_MS)
-  pages.add('https://ferry.example/timetable')
-  const first = clock.at()
-  await vi.advanceTimersByTimeAsync(first - start)
-  expect(clock.at(), 'the page found before the first moment opens one window').toBe(first + PROGRESS_MS)
-  clock.wrote()
-  for (let n = 0; n < 20; n++) { await vi.advanceTimersByTimeAsync(1_000); clock.wrote() }
-  expect(clock.now.aborted, 'twenty seconds of writing, longer than a window').toBe(false)
-  expect(clock.at()).toBe(first + PROGRESS_MS + 20_000)
-  await vi.advanceTimersByTimeAsync(WRITING_GAP_MS + 1)
-  clock.wrote()
-  expect(clock.at(), 'a silence longer than the gap is not writing').toBe(first + PROGRESS_MS + 20_000)
-  await vi.advanceTimersByTimeAsync(1_000)
-  clock.read()
-  await vi.advanceTimersByTimeAsync(1_000)
-  clock.wrote()
-  expect(clock.at(), 'the time up to the first words after a read is the read\'s').toBe(first + PROGRESS_MS + 20_000)
-  await vi.advanceTimersByTimeAsync(first + PROGRESS_MS + 20_000 - Date.now() - 1)
+it('writing is never time against a part: one that read a page and then writes for minutes with no further read is not told, and neither is one that has not read anything yet', async () => {
+  const pages = new Set<string>(), clock = finishClock(pages)
+  clock.start()
+  pages.add('https://ferry.example/timetable'); clock.read()
+  await vi.advanceTimersByTimeAsync(300_000)
   expect(clock.now.aborted).toBe(false)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(clock.now.aborted, 'looking with nothing new still ends it').toBe(true)
   clock.stop()
+  const idle = finishClock(new Set<string>())
+  idle.start()
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(idle.now.aborted).toBe(false)
+  idle.stop()
 })
 
-it('writing never carries a part past the safety cap, and a part told to hand back stays told', async () => {
-  const pages = new Set<string>(), clock = finishClock(pages), start = Date.now()
-  clock.start(start + TEAM_ANSWER_MS)
-  pages.add('https://ferry.example/fares')
-  const first = clock.at()
-  clock.wrote()
-  expect(first + LATE_CEILING_MS - 90_000 - start).toBe(528_000)
-  for (let n = 1; n < 528; n++) { await vi.advanceTimersByTimeAsync(1_000); clock.wrote() }
-  expect(clock.now.aborted, 'a second before the cap').toBe(false)
-  await vi.advanceTimersByTimeAsync(1_000); clock.wrote()
-  expect(clock.now.aborted).toBe(true)
-  const at = clock.at()
-  await vi.advanceTimersByTimeAsync(1_000); clock.wrote()
-  expect(clock.at()).toBe(at)
-  clock.stop()
-})
-
-it('a part whose first pages arrive only after its first moment is not told at once: the read that brought them starts the progress window, and it is told when that window passes with nothing new', async () => {
-  const pages = new Set<string>(), clock = finishClock(pages), start = Date.now()
-  clock.start(start + HAND_BACK_MS + 4_000)
-  await vi.advanceTimersByTimeAsync(9_000)
+it('reads that bring no page before the first one (its notes, earlier chats) do not tell a part to hand back, and the first page starts the count', async () => {
+  const pages = new Set<string>(), clock = finishClock(pages)
+  clock.start()
+  for (let n = 1; n < DRY_READS; n++) clock.read()
   expect(clock.now.aborted).toBe(false)
   pages.add('https://ferry.example/timetable')
   clock.read()
+  for (let n = 1; n < DRY_READS; n++) clock.read()
   expect(clock.now.aborted).toBe(false)
-  expect(clock.left()).toBe(PROGRESS_MS)
-  await vi.advanceTimersByTimeAsync(PROGRESS_MS - 1)
-  pages.add('https://ferry.example/timetable')
   clock.read()
-  expect(clock.now.aborted).toBe(false)
-  await vi.advanceTimersByTimeAsync(1)
   expect(clock.now.aborted).toBe(true)
   clock.stop()
 })

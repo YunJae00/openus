@@ -168,7 +168,7 @@ it('a reading part that used every read and its time still gets to hand back wha
   for (const limit of [{ maxCalls: 2 }, { maxCalls: 4, deadlineMs: 10 }]) {
     const seen: string[] = [], handed: unknown[] = []
     const read: AgentTool = { name: 'open_page', effect: 'read', description: 'Open', argsSchema: {}, run: async args => `${String(args['url'])} 휴관일 안내` }
-    const back = handBackTool({ id: 'm1', role: '하늘', brief: '도서관 휴관일', state: 'working' } as TeamMember, () => 0, given => handed.push(given))
+    const back = handBackTool({ id: 'm1', role: '하늘', brief: '도서관 휴관일', state: 'working' } as TeamMember, given => handed.push(given))
     const engine = sessionBrain(async job => {
       const call = (name: string, args: Record<string, unknown>) => job.tools.find(t => t.name === name)!.run(args) as Promise<string>
       seen.push(await call('open_page', { url: 'https://lib.example/a' }))

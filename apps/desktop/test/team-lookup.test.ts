@@ -5,7 +5,7 @@ import { beforeEach, expect, it } from 'vitest'
 import { AUTO_REVIEW, continuationPrompt, createTask, LATE_CEILING_MS, listTasks, MEMBER_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { lively } from './helpers/fake-clock.js'
 import { type TurnKit } from '../src/main/team-runner.js'
-import { PROGRESS_MS } from '../src/main/part-tools.js'
+import { DRY_READS } from '../src/main/part-tools.js'
 import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
 import { fakeClock } from './helpers/fake-clock.js'
@@ -173,12 +173,12 @@ it('hands the lead each member\'s hand-back with its page and does not wait for 
   expect(back.map(one => [one.result, pages(one.sources)])).toEqual(stored.map(m => [m.result ?? '', pages(m.sources)]))
 })
 
-it('c6: results early leave the finish signal quiet and a second search runs; a first result after the finish moment starts the progress window instead of raising it, the signal is raised in the same run once that window passes with nothing new, and the member ends done with its hand-back', async () => {
+it('c6: results leave the finish signal quiet and a second search runs, however late the first one comes; the signal is raised in the same run once the searches bring nothing new several times in a row, and the member ends done with its hand-back', async () => {
   const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
   const told: boolean[] = [], sessions: string[] = []
   let ran = 0
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
-  const make = async (firstAt: number, rest = 150) => {
+  const make = async (firstAt: number, again = 0) => {
     const paths = { cache: join(await mkdtemp(join(temporary, 'engram-team-gate-')), '.engram') } as unknown as VaultPaths
     const created = await createTask(paths, '픽셀 11 가격 조사해줘', 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
@@ -191,9 +191,11 @@ it('c6: results early leave the finish signal quiet and a second search runs; a 
       await tool.run({ query: '픽셀 11 가격' }, { task: '' })
       told.push(options.finishNow!.aborted)
       if (!options.finishNow!.aborted) {
-        await wait(rest)
+        await wait(150)
         await tool.run({ query: 'Pixel 11 price' }, { task: '' })
         told.push(options.finishNow!.aborted)
+        for (let n = 0; n < again; n++) await tool.run({ query: 'Pixel 11 price' }, { task: '' })
+        if (again) told.push(options.finishNow!.aborted)
       }
       await handBack(deps.tools, '가격: 미발표, 예상 999유로', 'https://ko.vidabytes.com/pixel-11/')
       return { answer: '', steps: [], fellBack: false }
@@ -206,9 +208,9 @@ it('c6: results early leave the finish signal quiet and a second search runs; a 
   expect(told).toEqual([false, false])
   expect(ran).toBe(2)
   told.length = 0; ran = 0; sessions.length = 0
-  const late = await make(1_400, PROGRESS_MS * 1_650 / TEAM_ANSWER_MS + 150)
-  expect(told).toEqual([false, true])
-  expect(ran).toBe(2)
+  const late = await make(1_400, DRY_READS - 1)
+  expect(told).toEqual([false, false, true])
+  expect(ran).toBe(2 + DRY_READS - 1)
   expect(sessions).toHaveLength(1)
   expect(late[0]).toMatchObject({ state: 'done', result: '가격: 미발표, 예상 999유로', sources: ['https://ko.vidabytes.com/pixel-11/'] })
 })

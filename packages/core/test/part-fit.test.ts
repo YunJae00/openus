@@ -266,7 +266,7 @@ test('rows of one call for one teammate that each give their own dates keep ever
   expect(part.period).toEqual({ ...spring, more: [autumn] })
   expect(part.brief).toBe('봄 장터\n봄에 열리는 도예 장터\nDates: 2027-03-01–2027-03-14.\n가을 장터\n가을에 열리는 도예 장터\nDates: 2027-10-04–2027-10-17.')
   expect(memberTask(part, fairs.goal)).toContain('Dates: 2027-03-01–2027-03-14, 2027-10-04–2027-10-17.')
-  const got: unknown[] = [], tool = handBackTool(part, () => 2000, back => got.push(back))
+  const got: unknown[] = [], tool = handBackTool(part, back => got.push(back))
   const hand = (date: string) => tool.run({ items: [{ text: '공방 거리 장터', sources: ['https://fair.example/pots'], date }], status: 'done' }, { task: '' }).then(JSON.parse)
   expect((await hand('2027-06-20')).reason).toContain('period')
   expect(await hand('2027-10-10')).toMatchObject({ accepted: true })

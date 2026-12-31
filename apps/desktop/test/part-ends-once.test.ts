@@ -3,9 +3,9 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { ANSWER_FROM_THIS, HAND_BACK_MS, createBot, createTask, formatAsk, jobDueMs, listTasks, runBot, updateTask, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
+import { ANSWER_FROM_THIS, createBot, createTask, formatAsk, jobDueMs, listTasks, runBot, updateTask, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 import { WALL_UNREAD } from 'core/src/bot-page-tools'
-import { peerWork, PROGRESS_MS } from '../src/main/part-tools.js'
+import { DRY_READS, peerWork } from '../src/main/part-tools.js'
 import { teamRunner, tellLine, type TurnKit } from '../src/main/team-runner.js'
 import { roleMenu } from '../src/main/tool-kit.js'
 import { fakeClock } from './helpers/fake-clock.js'
@@ -55,32 +55,35 @@ function reader(ms: Record<string, number> = {}, holds = new Set<string>()): Age
     })
   } }
 }
-const peerOf = (window: number) => ({ at: 'j1/p1', from: { id: 'b-lead', name: '소담' }, part: { brief: '모판마다 물 주는 간격 알아봐 줘', lookup: true as const }, goal: '모판마다 물 주는 간격 알아봐 줘', language: 'Korean', board: '', window, hop: 1 })
+const peerOf = () => ({ at: 'j1/p1', from: { id: 'b-lead', name: '소담' }, part: { brief: '모판마다 물 주는 간격 알아봐 줘', lookup: true as const }, goal: '모판마다 물 주는 간격 알아봐 줘', language: 'Korean', board: '', hop: 1 })
 const asPart = (engine: Engine, work: ReturnType<typeof peerWork>, more: Record<string, unknown> = {}) => runBot({ engine, workdir: '/w' as EngineCwd, tools: work.tools }, '모판마다 물 주는 간격 알아봐 줘', { signal: work.handed, session: 'bot-seed', guided: false, role: 'teammate', onStart: () => work.begin(), ...work.limits, ...more })
 
-it('reads in flight at the hand-back-now moment: the search that had its rows gave them when they came, the page that had text returns it marked as cut, the read with nothing says so, and the hand-back that cites them is taken at once', async () => {
+it('reads in flight when a part is told to hand back, after its reads stopped bringing anything new: the search that had its rows gave them when they came, the page that had text returns it marked as cut, the read with nothing says so, and the hand-back that cites them is taken at once', async () => {
   const open = reader({ a: 1_000, b: 90_000, fern: 90_000 }, new Set(['b']))
   const search: AgentTool = { name: 'search_web', effect: 'read', acts: false, parallel: true, description: '', argsSchema: {}, run: (args, context) => new Promise<string>((done, fail) => {
     const query = String(args['query'])
     if (query === 'fern') setTimeout(() => done(`results for "fern" at https://find.example/s?q=fern:\n- 고사리 모판 물주기 — ${bed('fern')}`), 8_000)
     context.signal?.addEventListener('abort', () => fail(new Error('aborted')), { once: true })
   }) }
-  const work = peerWork(peerOf(20_000), [open, search], [])
+  const work = peerWork(peerOf(), [open, search], [])
   let fern = '', ivy = '', late = '', at = 0
   const { engine, sessions } = vendor(async turn => {
     const began = Date.now()
     await turn.call('open_page', { url: bed('a') })
-    const first = turn.call('search_web', { query: 'fern' }), second = turn.call('search_web', { query: 'ivy' })
-    late = await turn.call('open_page', { url: bed('b') })
+    fern = await turn.call('search_web', { query: 'fern' })
+    for (let n = 1; n < DRY_READS; n++) await turn.call('open_page', { url: bed('a') })
+    const second = turn.call('search_web', { query: 'ivy' }), slow = turn.call('open_page', { url: bed('b') })
+    await turn.call('open_page', { url: bed('a') })
+    late = await slow
     at = Date.now() - began
-    fern = await first; ivy = await second
+    ivy = await second
     await turn.call('hand_back', { items: [{ text: row('고사리'), sources: [bed('fern')] }, { text: row('b'), sources: [bed('b')] }], status: 'partial' }).catch(() => undefined)
     return ''
   })
   await asPart(engine, work).catch(() => undefined)
   work.end()
   expect(work.handed.aborted).toBe(true)
-  expect(at).toBe(1_000 + 8_000 + PROGRESS_MS)
+  expect(at).toBe(1_000 + 8_000 + DRY_READS * 1_000)
   expect(fern).toContain(`- 고사리 모판 물주기 — ${bed('fern')}`)
   expect(fern).not.toContain(HELD)
   expect(fern).not.toContain(ANSWER_FROM_THIS)
@@ -95,7 +98,7 @@ it('reads in flight at the hand-back-now moment: the search that had its rows ga
 it('a part has the rows of its search while the page that search opened by itself is still loading, gets that page with its next tool result, and may cite it', async () => {
   const open = reader({ moss: 3_000, reed: 90_000 })
   const search: AgentTool = { name: 'search_web', effect: 'read', acts: false, parallel: true, description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://find.example/s?q=${String(args['query'])}:\n- 이끼 모판 물주기 — ${bed('moss')}\n- 갈대 모판 물주기 — ${bed('reed')}` }
-  const work = peerWork(peerOf(40_000), [open, search], [])
+  const work = peerWork(peerOf(), [open, search], [])
   let rows = '', waited = -1, next = '', taken = ''
   const { engine } = vendor(async turn => {
     const began = Date.now()
@@ -121,7 +124,7 @@ it('a part has the rows of its search while the page that search opened by itsel
 
 it('before the line a hand-back whose items all fail is refused and the part goes on; after the line the same call ends the part, with the words it wrote in that call or as time ran out', async () => {
   for (const words of ['', '모판 a는 사흘 간격이에요.']) {
-    const work = peerWork(peerOf(20_000), [reader()], [])
+    const work = peerWork(peerOf(), [reader()], [])
     const bad = { items: [{ text: row('a') }], status: 'done' }
     let before = '', aborted: boolean | undefined
     const { engine, sessions } = vendor(async turn => {
@@ -146,7 +149,7 @@ it('before the line a hand-back whose items all fail is refused and the part goe
 
 it('a part that has made seven reads inside its time is not refused the eighth', async () => {
   const open = reader()
-  const work = peerWork(peerOf(20_000), [open], [])
+  const work = peerWork(peerOf(), [open], [])
   const read: string[] = []
   const { engine } = vendor(async turn => { for (const name of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) read.push(await turn.call('open_page', { url: bed(name) })); await turn.call('hand_back', { items: [{ text: leaf('a'), sources: [bed('a')] }], status: 'done' }).catch(() => undefined); return '' })
   await asPart(engine, work).catch(() => undefined)
@@ -159,7 +162,7 @@ const WRAPPED = /just wrote|Answer them|one short line/
 
 it('a line for a named teammate comes with its next tool result as data, with no order to answer anyone; its ask_person returns that nobody is there; a lead\'s ask_person still waits for the person', async () => {
   const lines: string[] = [], line = tellLine('흙은 물 빠짐 좋은 것만')
-  const work = peerWork(peerOf(20_000), [reader({ a: 2_000 }), ask], [])
+  const work = peerWork(peerOf(), [reader({ a: 2_000 }), ask], [])
   let next = '', asked = ''
   const { engine } = vendor(async turn => {
     const reading = turn.call('open_page', { url: bed('a') })
@@ -246,7 +249,7 @@ it('a line for the whole job reaches a working helper with its next tool result 
   expect((await w.members())[0]).toMatchObject({ state: 'done', handBack: { status: 'done' } })
 })
 
-it('a job of four parts with a fifth added three seconds in: each part is told to hand back once the progress window has passed since its last new page, every part is home once by the job\'s due time plus one hand-back, with what it read, and the result is written at most twice', async () => {
+it('a job of four parts with a fifth added three seconds in: no clock tells a part to hand back, a part whose reads stop bringing anything new is told and is home once with what it read, also long after the job\'s first result, and the result is written at most twice', async () => {
   const MODEL_MS = 4_000
   const open = reader({ a1: 2_000, a2: 4_000, b1: 9_000, b2: 12_000, b3: 90_000, c1: 10_000, d1: 5_000, e1: 6_000 }, new Set(['b3']))
   const log: string[] = []
@@ -254,12 +257,13 @@ it('a job of four parts with a fifth added three seconds in: each part is told t
   const at = (): string => ((Date.now() - created) / 1000).toFixed(1)
   const note = (who: string, what: string): void => { log.push(`${at()} ${who} ${what}`) }
   const read = async (turn: Turn, who: string, name: string): Promise<string> => { note(who, `read ${name} sent`); const out = await turn.call('open_page', { url: bed(name) }); note(who, `read ${name} ${out.includes(HELD) ? 'cut with its first line' : 'back'}`); return out }
+  const again = async (turn: Turn, who: string, name: string): Promise<void> => { for (let n = 0; n < DRY_READS; n++) if ((await turn.call('open_page', { url: bed(name) })).includes(ANSWER_FROM_THIS)) note(who, 'told to hand back') }
   const hand = async (turn: Turn, who: string, names: string[], status = 'done'): Promise<string> => { await sleep(MODEL_MS); note(who, `hand_back ${names.length} items`); return turn.call('hand_back', { items: names.map(name => ({ text: row(name), sources: [bed(name)] })), status }).catch(() => '') }
   const scripts: Record<string, (turn: Turn) => Promise<string>> = {
     가: async turn => { await read(turn, '가', 'a1'); await read(turn, '가', 'a2'); await hand(turn, '가', ['a1', 'a2']); return '' },
-    나: async turn => { const got = await Promise.all(['b1', 'b2', 'b3'].map(async name => (await read(turn, '나', name)).includes('page "') ? [name] : [])); note('나', 'told to hand back'); await hand(turn, '나', got.flat(), 'partial'); return '' },
-    다: async turn => { await read(turn, '다', 'c1'); await turn.cut(); note('다', 'told to hand back'); await sleep(MODEL_MS); note('다', 'prose, no hand_back'); return '다 모판은 열흘째 싹이 올라왔어요.' },
-    라: async turn => { await read(turn, '라', 'd1'); await turn.cut(); note('라', 'told to hand back'); await sleep(MODEL_MS); note('라', 'hand_back 1 item good, 1 with no source'); await turn.call('hand_back', { items: [{ text: row('d1'), sources: [bed('d1')] }, { text: row('d2') }], status: 'done' }).catch(() => ''); return '' },
+    나: async turn => { const got = await Promise.all(['b1', 'b2', 'b3'].map(async name => (await read(turn, '나', name)).includes('page "') ? [name] : [])); await hand(turn, '나', got.flat()); return '' },
+    다: async turn => { await read(turn, '다', 'c1'); await again(turn, '다', 'c1'); await sleep(MODEL_MS); note('다', 'prose, no hand_back'); return '다 모판은 열흘째 싹이 올라왔어요.' },
+    라: async turn => { await read(turn, '라', 'd1'); await again(turn, '라', 'd1'); await sleep(MODEL_MS); note('라', 'hand_back 1 item good, 1 with no source'); await turn.call('hand_back', { items: [{ text: row('d1'), sources: [bed('d1')] }, { text: row('d2') }], status: 'done' }).catch(() => ''); return '' },
     마: async turn => { await read(turn, '마', 'e1'); await hand(turn, '마', ['e1']); return '' },
   }
   const { engine, sessions } = vendor(turn => scripts[/Your part:\n(.) 모판/.exec(turn.job.prompt)![1]!]!(turn))
@@ -295,22 +299,21 @@ it('a job of four parts with a fifth added three seconds in: each part is told t
     '12.0 나 read b2 back',
     '13.0 마 hand_back 1 items',
     '13.0 마 home: done, 1 items',
-    '20.0 라 told to hand back',
-    '24.0 라 hand_back 1 item good, 1 with no source',
-    '24.0 라 home: done, 1 items',
-    '25.0 다 told to hand back',
-    '27.0 나 read b3 cut with its first line',
-    '27.0 나 told to hand back',
-    '29.0 다 prose, no hand_back',
-    '29.0 다 home: partial, 1 items',
-    '31.0 나 hand_back 3 items',
-    '31.0 나 home: partial, 3 items',
-    '31.0 lead result step',
+    '28.0 lead result step',
+    '30.0 라 told to hand back',
+    '34.0 라 hand_back 1 item good, 1 with no source',
+    '34.0 라 home: done, 1 items',
+    '45.0 나 read b3 back',
+    '49.0 나 hand_back 2 items',
+    '49.0 나 home: done, 2 items',
+    '60.0 다 told to hand back',
+    '64.0 다 prose, no hand_back',
+    '64.0 다 home: partial, 1 items',
+    '64.0 lead result step',
   ])
   expect(sessions).toHaveLength(5)
-  for (const m of first) expect(Date.parse(m.finishedAt!)).toBeLessThanOrEqual(due + HAND_BACK_MS)
-  expect(Date.parse(parts[4]!.finishedAt!)).toBeLessThanOrEqual(w.created + 3_000 + jobDueMs([parts[4]!]) + HAND_BACK_MS)
-  expect(parts.map(m => [m.handBack?.status, m.handBack?.items.length, m.ended])).toEqual([['done', 2, undefined], ['partial', 3, undefined], ['partial', 1, undefined], ['done', 1, undefined], ['done', 1, undefined]])
+  expect(Date.parse(parts[2]!.finishedAt!), 'still at work long after the first result').toBeGreaterThan(due + 20_000)
+  expect(parts.map(m => [m.handBack?.status, m.handBack?.items.length, m.ended])).toEqual([['done', 2, undefined], ['done', 2, undefined], ['partial', 1, undefined], ['done', 1, undefined], ['done', 1, undefined]])
   expect(parts[2]!.handBack!.items[0]).toEqual({ text: '다 모판은 열흘째 싹이 올라왔어요.', sources: [bed('c1')] })
   expect(w.reported.length).toBeGreaterThanOrEqual(1)
   expect(w.reported.length).toBeLessThanOrEqual(2)
@@ -323,11 +326,16 @@ it('a part that makes something has no way to wait for the person either: on a t
   expect(await roleMenu([ask], 'lead')[0]!.run({ question: '화분 색은 뭘로 할까요?' }, { task: '' })).toBe(formatAsk('화분 색은 뭘로 할까요?', []))
 })
 
-it('a choice the bot can make, and a question before an act that has its own card, are given back to it on the lead\'s menu only: the tool a step with commands holds still asks the person before a file is deleted', async () => {
+it('a choice the bot can make, a question before an act that has its own card, and the first question about what the ask leaves open are given back to it on the lead\'s menu only, and the same question asked again is shown: the tool a step with commands holds still asks the person before a file is deleted', async () => {
   const choice: AgentTool = { ...ask, run: async args => formatAsk(String(args['question']), ['지우기', '두기']) }, words = { question: '오래된 화분 사진을 지울까요?', why: 'a choice' }, led = roleMenu([choice], 'lead')[0]!
   expect(JSON.parse(await led.run(words, { task: '' }))).toMatchObject({ asked: false, started: false })
   expect(JSON.parse(await led.run({ ...words, why: 'before a delete, send or buy' }, { task: '' }))).toMatchObject({ asked: false, started: false })
-  expect(await led.run({ ...words, why: 'only they know' }, { task: '' })).toBe(formatAsk(words.question, ['지우기', '두기']))
+  const open = JSON.parse(await led.run({ ...words, why: 'only they know' }, { task: '' })) as { asked: boolean; started: boolean; reason: string }
+  expect(open).toMatchObject({ asked: false, started: false })
+  expect(open.reason).toContain('yours to choose and say')
+  expect(open.reason).toContain('ask again and it is shown')
+  expect(await led.run({ ...words, why: 'only they know' }, { task: '', steps: [{ tool: 'ask_person', args: words, observation: JSON.stringify(open) }] }), 'asked again in the same turn, it is shown').toBe(formatAsk(words.question, ['지우기', '두기']))
+  expect(await led.run({ question: '누구한테 맡길까요?', who: true, why: 'only they know' }, { task: '' }), 'which teammate is asked at once').toBe(formatAsk('누구한테 맡길까요?', ['지우기', '두기']))
   expect(await choice.run(words, { task: '' })).toBe(formatAsk(words.question, ['지우기', '두기']))
   const answer = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
   expect(answer).toContain("step('lead', notes, lead, undefined, handed.signal)")

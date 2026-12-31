@@ -116,8 +116,8 @@ describe('c13b: a helper\'s cited page reaches the lead as it wrote it', () => {
     const task: DelegatedTask = { id: 't1', goal: ASK, botId: 'b1', state: 'running', turns: 1, createdAt: 'now', updatedAt: 'now', approvals: [], log: [], team: { members: [], hires: 0, maxHires: 6, maxDepth: 2, big: false } }
     const fold = memberLifecycle.create(task, null, { role: '폴드8', brief: '갤럭시 Z 폴드8 512GB의 가격', lookup: true }, 'now')
     const items = [{ text: '폴드8 512GB 가격: 239만 원', sources: ['https://gone.example/a'] }, { text: '폴드8 512GB 출시일 8월', sources: ['https://live.example/b'] }]
-    let kept: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
-    expect(JSON.parse(await handBackTool(fold, () => 0, back => { kept = back }).run({ items, status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+    let kept: Parameters<Parameters<typeof handBackTool>[1]>[0] | undefined
+    expect(JSON.parse(await handBackTool(fold, back => { kept = back }).run({ items, status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
     memberLifecycle.finish(fold, { answer: '', handBack: kept }, 'now')
     expect(fold.result).toBe('폴드8 512GB 가격: 239만 원\n폴드8 512GB 출시일 8월')
     expect(fold.sources).toEqual(['https://gone.example/a', 'https://live.example/b'])
@@ -127,9 +127,9 @@ describe('c13b: a helper\'s cited page reaches the lead as it wrote it', () => {
 
 describe('an address with a note written after it', () => {
   it('is taken as that address alone, beside a name the part\'s tools returned', async () => {
-    let kept: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
+    let kept: Parameters<Parameters<typeof handBackTool>[1]>[0] | undefined
     const noted = [{ text: '빵집 문은 동틀 무렵 열려요.', sources: ['https://bakery.example/hours (가게 공지, 2026.11.03)', '가게 메모'] }]
-    expect(JSON.parse(await handBackTool({ brief: '동네 빵집 여는 시간' }, () => 0, back => { kept = back }, new Set(['가게 메모'])).run({ items: noted, status: 'done' }, { task: '' }))).toMatchObject({ accepted: true })
+    expect(JSON.parse(await handBackTool({ brief: '동네 빵집 여는 시간' }, back => { kept = back }, new Set(['가게 메모'])).run({ items: noted, status: 'done' }, { task: '' }))).toMatchObject({ accepted: true })
     expect(kept!.items[0]!.sources).toEqual(['https://bakery.example/hours', '가게 메모'])
   })
 })
@@ -218,8 +218,8 @@ describe('separate lookups are unnamed parts of one job', () => {
     expect(members.map(m => [m.role, m.botId, m.lookup, m.state])).toEqual([['helper', undefined, true, 'hired'], ['helper', undefined, true, 'hired'], ['helper', undefined, true, 'hired']])
     expect(later).toEqual([members.map(m => m.id)])
     for (const [i, m] of members.slice(0, 2).entries()) {
-      let kept: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
-      await handBackTool(m, () => 0, got => { kept = got }).run({ items: [{ text: `${i + 1}번 도서관은 목요일에 쉬어요.`, sources: [`https://lib-${i + 1}.example/notice`] }], status: 'done' }, { task: '' })
+      let kept: Parameters<Parameters<typeof handBackTool>[1]>[0] | undefined
+      await handBackTool(m, got => { kept = got }).run({ items: [{ text: `${i + 1}번 도서관은 목요일에 쉬어요.`, sources: [`https://lib-${i + 1}.example/notice`] }], status: 'done' }, { task: '' })
       memberLifecycle.finish(m, { answer: '', handBack: kept }, 'now')
     }
     memberLifecycle.finish(members[2]!, { answer: 'the page did not open' }, 'now')

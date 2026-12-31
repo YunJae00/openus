@@ -13,6 +13,7 @@ import { stopper } from '../src/main/turn-stop.js'
 import { asBackground, withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { link, readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClock } from './helpers/fake-clock.js'
+import { PART_ROUNDS } from '../src/main/part-tools.js'
 import { runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
 import { CodexEngine } from '../src/main/engine-codex.js'
 type Back = { who: string; part?: string; state: string; result?: string; sources?: string[] }
@@ -148,7 +149,7 @@ describe('team runner', () => {
     expect(continuationPrompt(await w.task(), 'report')).toContain('ended without a result')
   })
 
-  it('keeps a truthful partial ferry hand-back when its due time arrives', async () => {
+  it('keeps a truthful partial ferry hand-back when the rounds of its part run out', async () => {
     fakeClock()
     let rounds = 0
     const w = await world(2, async turn => {
@@ -159,7 +160,7 @@ describe('team runner', () => {
     }, { answerMs: 100 })
     await w.job([{ brief: 'Find three ferry departures', want: 3 }])
     const [one] = await w.settled()
-    expect(rounds).toBe(2)
+    expect(rounds).toBe(1 + PART_ROUNDS)
     expect(one).toMatchObject({ state: 'done', result: '07:40 departure', handBack: { status: 'partial', items: [{ text: '07:40 departure', sources: ['https://ferry.example/first'] }] } })
   })
   it('runs the reading parts of one job side by side in one slot even when the pool target is 1', async () => {
@@ -1468,10 +1469,9 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(w.reported).toHaveLength(2)
   })
 
-  it('a teammate handed the work just before the job is due still gets a whole part of time to read, and its finding lands after the labeled result', async () => {
+  it('a teammate handed the work just before the job is due is given no time left with it: its empty hand-back is sent on to look, and its finding lands after the labeled result', async () => {
     fakeClock()
-    const { TEAM_ANSWER_MS } = await import('core')
-    const left: number[] = []
+    const sentOn: { accepted: boolean; keepLooking?: boolean; timeLeftMs?: number }[] = []
     const w = await staffed(async turn => {
       if (turn.role === '지민') {
         await new Promise(resolve => setTimeout(resolve, 1250))
@@ -1479,7 +1479,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
         return ''
       }
       turn.usage(1)
-      left.push(JSON.parse(await use(turn.tools, 'hand_back', { items: [], status: 'nothing' })).timeLeftMs)
+      sentOn.push(JSON.parse(await use(turn.tools, 'hand_back', { items: [], status: 'nothing' })))
       await new Promise(resolve => setTimeout(resolve, 300))
       expect(JSON.parse(await use(turn.tools, 'hand_back', { items: [{ text: '전단 첫 줄: 아침 7시, 갓 구운 빵', sources: ['https://bakery.example/flyer'] }], status: 'done' })).accepted).toBe(true)
       return ''
@@ -1489,7 +1489,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await w.team.turnEnded('bot-b1')
     await vi.waitFor(() => expect(w.reported).toHaveLength(1))
     expect((await w.members()).map(m => [m.role, m.state, m.late])).toEqual([['지민', 'done', undefined], ['서연', 'working', true]])
-    expect(left[0]).toBeGreaterThan(TEAM_ANSWER_MS * 0.8)
+    expect(sentOn).toEqual([{ accepted: false, keepLooking: true, missing: 0 }])
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'done']))
   })
 

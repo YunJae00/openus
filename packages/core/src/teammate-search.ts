@@ -6,19 +6,17 @@ import { READING_CAP } from './page-report.js'
 interface CheckedSearchOptions {
   ask(): string
   wider?(): string
-  due(): number
   pages?: { read(url: string, signal?: AbortSignal): Promise<string>; got(lines: string[]): void }
 }
 const PAGE_CHARS = READING_CAP + 500, OPEN_AT_ONCE = 2, PAGE_MS = 5000
 const inPeriod = (out: string, rows: number): number => { const first = /^The first (\d+) are from the last /m.exec(out); return first ? Number(first[1]) : /^None is from the last /m.test(out) ? 0 : rows }
 const COUNTED_LINE = /^They asked for \d+: /
 export function checkedSearch(tool: AgentTool, by: CheckedSearchOptions): AgentTool {
-  const now = Date.now, due = by.due
-  let openedFor: string | undefined
+    let openedFor: string | undefined
   return {
     ...tool,
     async run(args, context) {
-      const searchedAt = now(), out = await tool.run(args, context)
+      const out = await tool.run(args, context)
       if (!/^results for "/.test(out) || context.signal?.aborted) return out
       const ask = by.ask(), signal = context.signal
       const stopped = new Promise<undefined>(resolve => { if (signal?.aborted) resolve(undefined); else signal?.addEventListener('abort', () => resolve(undefined), { once: true }) })
@@ -26,7 +24,7 @@ export function checkedSearch(tool: AgentTool, by: CheckedSearchOptions): AgentT
       const seen = new Set(first.map(row => row.url))
       const readPage = async (url: string): Promise<string> => {
         let timer: ReturnType<typeof setTimeout> | undefined
-        const late = new Promise<string>(resolve => { timer = setTimeout(() => resolve(''), Math.max(0, Math.min(PAGE_MS, due() - now()))) })
+        const late = new Promise<string>(resolve => { timer = setTimeout(() => resolve(''), PAGE_MS) })
         const text = await Promise.race([by.pages!.read(url, signal).catch(() => ''), stopped.then(() => ''), late]).finally(() => clearTimeout(timer))
         return /^open_page needs|^that did not work|^\S+ needs the person /.test(text) ? '' : text.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, PAGE_CHARS)
       }
@@ -35,13 +33,13 @@ export function checkedSearch(tool: AgentTool, by: CheckedSearchOptions): AgentT
       for (const url of toOpen) void readPage(url).then(text => { if (text) by.pages!.got([`The page at ${url}, opened and read:`, text, '']) })
       const count = ask.split('\n').map(line => askedCount(line)).filter(Boolean).at(-1)
       const words = ask.split('\n').at(-1)!.trim().slice(0, 80)
-      if (count && recent.length < count && words && words !== String(args['query'] ?? '') && !signal?.aborted && now() + (now() - searchedAt) <= due()) {
+      if (count && recent.length < count && words && words !== String(args['query'] ?? '') && !signal?.aborted) {
         const found = await tool.run({ ...args, query: words }, context).catch(() => '')
         const rows = /^results for "/.test(found) ? rowsOf(found) : [], cut = inPeriod(found, rows.length), fresh = rows.filter(row => !seen.has(row.url))
         recent.push(...rows.slice(0, cut).filter(row => fresh.includes(row))); older.push(...rows.slice(cut).filter(row => fresh.includes(row)))
       }
       const shown = [...recent, ...older], lines = out.split('\n'), head = lines.findIndex(line => line.startsWith('- '))
-      const short = count && recent.length < count ? [`${recent.length} of these rows are from the period asked, for the ${count} asked, and there is no time to look further: list those that are what was asked, and say the number you list plainly as part of the answer.`] : []
+      const short = count && recent.length < count ? [`${recent.length} of these rows are from the period asked, for the ${count} asked: list those that are what was asked, and say the number you list plainly as part of the answer.`] : []
       const before = lines.slice(0, head < 0 ? 1 : head).filter(line => !(short.length && COUNTED_LINE.test(line)))
       const after = lines.slice(head < 0 ? 1 : head).filter(line => !line.startsWith('- '))
       return [...before, ...short, ...shown.map(row => row.line), ...after].join('\n')

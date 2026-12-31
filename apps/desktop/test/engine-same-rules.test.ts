@@ -151,7 +151,7 @@ describe.each(ENGINES)('the same rules on %s', (_name, engine, tiers) => {
     afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
     const handed = async (reads: [string, () => Data][], sources: () => string[]): Promise<string> => {
-      const work = peerWork({ from: { id: 'b-lead', name: '미르' }, part: { brief: '부두 창고 단장' }, goal: '부두 창고 단장', window: 60_000, hop: 1 } as Parameters<typeof peerWork>[0], menu, [])
+      const work = peerWork({ from: { id: 'b-lead', name: '미르' }, part: { brief: '부두 창고 단장' }, goal: '부두 창고 단장', hop: 1 } as Parameters<typeof peerWork>[0], menu, [])
       let answer = ''
       playing(async turn => {
         for (const [name, args] of reads) await turn.call(name, args())

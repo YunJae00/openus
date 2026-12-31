@@ -61,7 +61,7 @@ describe('a source is a ready link wherever the model reads it', () => {
   const sources = ['https://tides.example/busan', 'https://tides.example/long', 'https://untitled.example/path?day=3', '[Old title](https://tides.example/busan)', 'harbour memo']
   const handed = async (): Promise<HandBack> => {
     let kept: HandBack | undefined
-    const tool = handBackTool({ brief: 'tide table of the south harbour' }, () => 0, back => { kept = back }, new Set(['harbour memo']), () => false, titles)
+    const tool = handBackTool({ brief: 'tide table of the south harbour' }, back => { kept = back }, new Set(['harbour memo']), () => false, titles)
     expect(JSON.parse(await tool.run({ items: sources.map(source => ({ text: 'High water 06:40', sources: [source] })), status: 'done' }, { task: '' }))).toMatchObject({ accepted: true })
     return kept!
   }
@@ -102,7 +102,7 @@ describe('a source is a ready link wherever the model reads it', () => {
     for (const [read, handed] of [[escaped, letters], [letters, escaped]] as const) {
       const titles = new Map<string, string>()
       await keepSources({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => `results for "tide" at https://find.example/?q=tide:\n- Tide notice — ${read} — high water` }, new Set(), titles).run({ query: 'tide' }, { task: '' })
-      await handBackTool({ brief: 'tide table' }, () => 0, kept => { back.push(sourceLink(kept!.items[0]!.sources[0]!, kept!.items[0]!.titles)) }, new Set(), () => false, titles).run({ items: [{ text: 'High water 06:40', sources: [handed] }], status: 'done' }, { task: '' })
+      await handBackTool({ brief: 'tide table' }, kept => { back.push(sourceLink(kept!.items[0]!.sources[0]!, kept!.items[0]!.titles)) }, new Set(), () => false, titles).run({ items: [{ text: 'High water 06:40', sources: [handed] }], status: 'done' }, { task: '' })
     }
     expect(back).toEqual([`[Tide notice](${letters})`, `[Tide notice](${letters})`])
   })

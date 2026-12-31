@@ -77,6 +77,7 @@ function record(args: Record<string, unknown>, key: string): Record<string, stri
 const REMEMBERED = 'You remember:'
 const ASK_WHY = ['only they know', 'before a delete, send or buy', 'a choice'] as const
 const OWN: Record<string, string> = {
+  'only they know': 'what the ask leaves open (when, how many, how much, which one) is yours to choose and say: start the work now with the sensible answer. Only when no work at all can start without their answer, ask again and it is shown',
   'a choice': 'a choice is yours: take the sensible answer, start the work and say what you chose',
   'before a delete, send or buy': 'the act has its own card, which shows them what it is and asks: call the tool that does it now',
 }
