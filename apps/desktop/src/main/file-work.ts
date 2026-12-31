@@ -337,6 +337,10 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
     const found = await findLocalFiles([paths.workspace, ...USER_FOLDERS.map((dir) => app.getPath(dir)), ...await grantedFolders(paths)], paths.privateDir, query, signal)
     return { ...found, matches: found.matches.filter(file => !within(paths.cache, file.path) && !within(join(paths.workspace, 'tasks'), file.path)) }
   }
+  const madeHere = (query: string) => {
+    const tokens = fold(query).split(/\s+/).filter(Boolean)
+    return [...approved].filter(path => within(directory, path)).map(path => ({ path, name: basename(path).replace(REVISION, ''), folder: directory })).filter(file => tokens.every(token => fold(file.name).includes(token)))
+  }
   let labels: ReturnType<typeof placeLabels> | undefined
   let told = (text: string): string => text
   const places = () => labels ??= placeLabels([[paths.workspace, ''], ...(folder ? [[folder, '.'] as const] : []), [app.getPath('home'), '~'], ...USER_FOLDERS.map(dir => [app.getPath(dir), `~/${dir[0]!.toUpperCase()}${dir.slice(1)}`] as const)]).then(made => { told = made.told; return made })
@@ -358,7 +362,7 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
     assertActive: active,
     assertReadable,
     box: paths.workspace,
-    findFiles,
+    findFiles: async (query, signal) => { const found = await findFiles(query, signal); return { ...found, matches: [...madeHere(query), ...found.matches] } },
     approveRead: async (path, signal) => {
       signal?.throwIfAborted()
       await assertReadable(path)

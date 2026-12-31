@@ -98,3 +98,23 @@ it('a folder the person opened is searched and read by the file tools with no ca
   await expect(call('file_read', { path: join(beside, 'recipe.txt') })).rejects.toThrow()
   expect(asked).toHaveLength(1)
 })
+
+it('a file the bot made earlier in the chat is found by its name and read back, and is no file of the person to delete', async () => {
+  const paths = vaultPaths(root)
+  const host: FileHost = { app: { getPath: name => name === 'home' ? home : join(home, `${name[0]!.toUpperCase()}${name.slice(1)}`) }, assertDesktopTurnNotStopped: () => {}, trash: path => rm(path) }
+  const folder = join(root, 'workspace', 'tasks', 'bot-1')
+  const first = botFileTools(paths, 'bot-bot-1', [], [folder], {}, host)
+  const made = JSON.parse(await first.find(one => one.name === 'file_create_copy')!.run({ name: 'orchard-pruning-calendar.md', content: 'apples in february' }, { task: 'orchard' })) as { path: string }
+  await rm(join(folder, 'orchard-pruning-calendar.md'))
+  const later = botFileTools(paths, 'bot-bot-1', [made.path], [folder], {}, host)
+  const find = later.find(one => one.name === 'find_files')!
+  const found = JSON.parse(find.told!(await find.run({ query: 'Orchard pruning' }, { task: 'orchard' }))) as { matches: { name: string; path: string }[] }
+  expect(found.matches.map(file => file.name)).toEqual(['orchard-pruning-calendar.md'])
+  const read = later.find(one => one.name === 'file_read')!
+  expect(JSON.parse(await read.run({ path: found.matches[0]!.path }, { task: 'orchard' }))).toMatchObject({ content: 'apples in february' })
+  expect(JSON.parse(await find.run({ query: 'vineyard' }, { task: 'orchard' })).matches).toEqual([])
+  expect(JSON.parse(await botFileTools(paths, 'bot-bot-1', [], [folder], {}, host).find(one => one.name === 'find_files')!.run({ query: 'orchard pruning' }, { task: 'orchard' })).matches).toEqual([])
+  const gone = await later.find(one => one.name === 'delete_file')!.run({ name: 'orchard-pruning-calendar.md' }, { task: 'orchard' }).catch((error: Error) => error.message)
+  expect(JSON.parse(gone)).toMatchObject({ deleted: false, reason: 'no-match' })
+  expect(JSON.parse(await read.run({ path: made.path }, { task: 'orchard' }))).toMatchObject({ content: 'apples in february' })
+})
