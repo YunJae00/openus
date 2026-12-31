@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { LATE_CEILING_MS, type AgentTool } from 'core'
 import { readFileSync } from 'node:fs'
-import { DRY_READS, KEPT_LOOKING, finishClock, partWrote, peerWork } from '../src/main/part-tools.js'
+import { DRY_READS, finishClock, partWrote, peerWork } from '../src/main/part-tools.js'
 import { inCallerSlot, WorkerPool } from '../src/main/worker-pool.js'
 
 const rows = (query: string): string => `results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:\n- 결과 — https://a.example/1 — 요약 — 12월 17일`
@@ -127,52 +127,52 @@ it('a part whose only page read threw has looked: its hand-back with nothing fou
   part.end()
 })
 
-it('a part whose early partial was returned and which then ends its turn with nothing looked up since goes on once in the same session; one that looked again, or was already sent on, is not told twice', async () => {
-  const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => 'Ferry to the island: 07:40 and 13:10, 4,200 won one way.' }
+it('a part whose partial hand-back came back and which then ends its turn with nothing looked up since is not sent on: it ends with what was kept; one that looks again and hands back is taken as it is', async () => {
+  const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async args => `page "Ferry" at ${String(args['url'])}\nFerry to the island: 07:40 and 13:10, 4,200 won one way.` }
   const brief = '섬 가는 배 시간과 요금, 하루 일정 짜기'
   const made = () => { const part = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', hop: 1 }, [page], []); part.begin(); return part }
   const call = (part: ReturnType<typeof made>, name: string, args: Record<string, unknown>) => part.tools.find(tool => tool.name === name)!.run(args, { task: brief })
-  const early = { items: [{ text: '배는 07:40, 13:10에 있고 편도 4,200원이에요.', sources: ['https://ferry.example/times'] }], status: 'partial' }
+  const early = { items: [{ text: '배는 07:40, 13:10에 있고 편도 4,200원이에요.', sources: ['https://ferry.example/times'] }, { text: '첫 배로 들어가 등대까지 걷고 13:10 배로 나오는 일정으로 잡았어요.', sources: ['제 판단'] }], status: 'partial' }
   const stopped = made()
   await call(stopped, 'open_page', { url: 'https://ferry.example/times' })
   const returned = JSON.parse(await call(stopped, 'hand_back', early)) as { accepted: boolean; keepLooking?: boolean; reason: string }
-  expect(returned).toMatchObject({ accepted: false, keepLooking: true })
+  expect(returned, 'the plan it wrote itself is not sent back for a source').toMatchObject({ accepted: false, keepLooking: true })
   expect(returned.reason).toContain('what it asks you to make from what you read (a plan, a pick, a summary) is yours to write')
-  expect(stopped.limits.owed()).toBe(KEPT_LOOKING)
-  expect(stopped.limits.owed(), 'sent on once, then the part ends with what was kept').toBeUndefined()
-  expect(stopped.back()).toMatchObject({ status: 'partial', items: [{ text: early.items[0]!.text }] })
+  expect(stopped.limits.owed(), 'the part ends with what was kept').toBeUndefined()
+  expect(stopped.back()).toMatchObject({ status: 'partial', items: [{ text: early.items[0]!.text, sources: ['https://ferry.example/times'] }, { text: early.items[1]!.text, sources: [] }] })
   stopped.end()
   const looked = made()
   await call(looked, 'open_page', { url: 'https://ferry.example/times' })
   await call(looked, 'hand_back', early)
   await call(looked, 'open_page', { url: 'https://ferry.example/fares' })
-  expect(looked.limits.owed(), 'it looked again after the return, so nothing more is owed').toBeUndefined()
+  expect(looked.handed.aborted).toBe(false)
+  expect(JSON.parse(await call(looked, 'hand_back', early))).toEqual({ accepted: true, status: 'partial', missing: 0 })
+  expect(looked.handed.aborted).toBe(true)
+  expect(looked.limits.owed()).toBeUndefined()
   looked.end()
 })
 
-it('a partial hand-back is returned while the part can still go on: sent again with no new page it comes back with that fact, it is taken only when its steps in a row have brought nothing new, and a new page starts that count again', async () => {
+it('a partial hand-back is returned once and no more: sent again four minutes later with no new page it is taken as it is and nothing tells the part to hand back; only a part that says it found nothing is kept looking by the steps rule, and a new page starts that count again', async () => {
   const brief = '과수원 오두막 요금과 이틀 걷기 일정 짜기'
   const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async args => `page "Cabins" at ${String(args['url'])}\nCabins from 64,000 won a night.` }
   const made = (at: string) => { const part = peerWork({ at, from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', hop: 1 }, [page], []); part.begin(); return part }
-  const early = { items: [{ text: '오두막은 1박 64,000원부터예요.', sources: ['https://orchard.example/cabins'] }], status: 'partial' }
+  const early = { items: [{ text: '오두막은 1박 64,000원부터예요.', sources: ['https://orchard.example/cabins'] }], status: 'partial' }, empty = { items: [], status: 'nothing' }
   const stuck = made('j1/p2'), call = (part: ReturnType<typeof made>, name: string, args: Record<string, unknown>) => part.tools.find(tool => tool.name === name)!.run(args, { task: brief })
   await call(stuck, 'open_page', { url: 'https://orchard.example/cabins' })
   expect(JSON.parse(await call(stuck, 'hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
   await vi.advanceTimersByTimeAsync(240_000)
   expect(stuck.limits.finishNow?.aborted, 'four minutes later nothing has told it to stop').toBe(false)
-  const again = JSON.parse(await call(stuck, 'hand_back', early)) as { accepted: boolean; keepLooking?: boolean; reason: string }
-  expect(again, 'giving up without a look is not a part that cannot go further').toMatchObject({ accepted: false, keepLooking: true })
-  expect(again.reason).toContain('nothing new was read since it last came back')
-  for (let n = 3; n < DRY_READS; n++) expect(JSON.parse(await call(stuck, 'hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
-  expect(JSON.parse(await call(stuck, 'hand_back', early)), 'five steps in a row brought nothing new').toMatchObject({ accepted: true, status: 'partial' })
-  expect(stuck.limits.finishNow?.aborted).toBe(true)
+  expect(JSON.parse(await call(stuck, 'hand_back', early)), 'the part\'s second word is taken').toEqual({ accepted: true, status: 'partial', missing: 0 })
+  expect(stuck.limits.finishNow?.aborted).toBe(false)
+  expect(stuck.handed.aborted).toBe(true)
   stuck.end()
   const finding = made('j1/p3')
   await call(finding, 'open_page', { url: 'https://orchard.example/cabins' })
-  expect(JSON.parse(await call(finding, 'hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
+  expect(JSON.parse(await call(finding, 'hand_back', empty))).toMatchObject({ accepted: false, keepLooking: true })
   await call(finding, 'open_page', { url: 'https://orchard.example/walks' })
-  for (let n = 2; n < DRY_READS; n++) expect(JSON.parse(await call(finding, 'hand_back', early)), 'the new page started the count again').toMatchObject({ accepted: false, keepLooking: true })
-  expect(JSON.parse(await call(finding, 'hand_back', { ...early, status: 'done' }))).toMatchObject({ accepted: true, status: 'done' })
+  for (let n = 1; n < DRY_READS; n++) expect(JSON.parse(await call(finding, 'hand_back', empty)), 'the new page started the count again').toMatchObject({ accepted: false, keepLooking: true })
+  expect(JSON.parse(await call(finding, 'hand_back', empty)), 'five steps in a row brought nothing new').toMatchObject({ accepted: true, status: 'nothing' })
+  expect(finding.limits.finishNow?.aborted).toBe(true)
   finding.end()
 })
 

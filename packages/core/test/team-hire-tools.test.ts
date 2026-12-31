@@ -64,7 +64,7 @@ describe('team hire tools', () => {
     const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'Library', brief: 'Find two library notices', want: 2, period: { from: '2026-11-01', to: '2026-11-30' }, state: 'hired', sessionKey: 's', hiredAt: '' }
     const persona = memberPersona(one), prompt = persona.who + persona.rule + memberTask(one, 'Compare notices', undefined, new Date('2026-11-30T00:00:00Z'))
     expect(prompt).toContain('Count: 2.\nDates: 2026-11-01–2026-11-30.')
-    expect(prompt.length).toBeLessThanOrEqual(909)
+    expect(prompt.length).toBeLessThanOrEqual(916)
   })
   it('a refused hand-back still leaves its sound items as what the part has while it goes on reading, so a part ended right after is not empty', async () => {
     const received: { back: HandBack; ready: boolean }[] = []
@@ -72,14 +72,27 @@ describe('team hire tools', () => {
     const tool = handBackTool({ brief: '동네 수영장 자유 수영 시간' }, (back, ready) => received.push({ back: back!, ready }), new Set(['수영장 안내문.pdf']), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => read })
     const call = (items: unknown[]) => { read++; return tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse) }
     const open = { text: '평일 자유 수영은 아침 6시부터예요.', sources: ['https://pool.example/hours'] }, fee = { text: '한 번에 4,000원이에요.', sources: ['수영장 안내문.pdf'] }
-    expect(await call([open, { text: '주말 시간은 못 찾았어요.', sources: [] }, fee])).toEqual({ accepted: false, reason: 'Every item needs text and sources.' })
+    expect((await call([open, { text: 'Weekend lanes open at nine.', sources: ['https://pool.example/weekend'] }, fee])).reason).toContain('Write each item')
     expect(received).toEqual([{ back: { items: [open, fee], status: 'partial' }, ready: false }])
-    expect((await call([open, { text: '강습 시간표예요.', sources: ['구청 누리집'] }])).accepted).toBe(false)
+    expect((await call([open, { text: ' ', sources: ['https://pool.example/class'] }])).reason).toBe('Every item needs text and sources.')
     expect(received.at(-1)).toEqual({ back: { items: [open], status: 'partial' }, ready: false })
     expect((await call([{ text: 'Lane swim opens at six.', sources: ['https://pool.example/en'] }])).accepted).toBe(false)
     expect(received).toHaveLength(2)
     expect(await call([open, fee])).toMatchObject({ accepted: true })
     expect(received.at(-1)).toEqual({ back: { items: [open, fee], status: 'done' }, ready: true })
+  })
+  it('what a part that has read pages wrote itself is taken with no source and never sent back for one; a part that has read nothing is still refused', async () => {
+    const taken: HandBack[] = []
+    let read = 2
+    const tool = handBackTool({ brief: '온실 견학 요금과 하루 동선' }, (back, ready) => { if (back && ready) taken.push(back) }, new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => read })
+    const fee = { text: '입장료는 어른 6,000원이에요.', sources: ['https://greenhouse.example/fee'] }, route = { text: '오전엔 열대관, 오후엔 선인장관 순서로 잡았어요.', sources: ['제가 짠 동선'] }, lunch = { text: '점심은 매점에서 먹는 걸로 했어요.', sources: [] }
+    expect(JSON.parse(await tool.run({ items: [fee, route, lunch], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+    expect(taken.at(-1)!.items.map(item => item.sources)).toEqual([['https://greenhouse.example/fee'], [], []])
+    expect(taken.at(-1)!.items.map(item => item.text)).toEqual([fee.text, route.text, lunch.text])
+    read = 0
+    expect(JSON.parse(await tool.run({ items: [route], status: 'done' }, { task: '' })).reason).toContain('Not an address and not a note, chat or file you read in this part: "제가 짠 동선"')
+    expect(JSON.parse(await tool.run({ items: [lunch], status: 'done' }, { task: '' })).reason).toBe('Every item needs text and sources.')
+    expect(taken).toHaveLength(1)
   })
   it('a hand-back with a bad item that comes again with nothing new read since is taken with the items that pass, and one with none that pass is still refused', async () => {
     const received: { back: HandBack; ready: boolean }[] = []
@@ -91,22 +104,23 @@ describe('team hire tools', () => {
     expect(received.at(-1)!.ready).toBe(false)
     expect(await call([hours, loose, seats])).toEqual({ accepted: true, status: 'done', dropped: 1 })
     expect(received.at(-1)).toEqual({ back: { items: [hours, seats], status: 'done' }, ready: true })
-    expect((await call([hours, loose], 'partial')).accepted).toBe(false)
-    expect(received.at(-1)).toEqual({ back: { items: [hours], status: 'partial' }, ready: false })
+    expect(await call([hours, loose], 'partial')).toEqual({ accepted: true, status: 'partial', dropped: 1 })
+    expect(received.at(-1)).toEqual({ back: { items: [hours], status: 'partial' }, ready: true })
     const before = received.length
     expect((await call([loose])).accepted).toBe(false)
     expect(received).toHaveLength(before)
   })
-  it('a partial hand-back with a bad item is never taken for coming twice: each return counts as a step that brought nothing new, and it is taken once the part is told to hand back now', async () => {
+  it('a partial hand-back with a bad item is taken the second time like one that says done, as partial, and no return of it counts as a step against the part', async () => {
     const received: { back: HandBack | undefined; ready: boolean }[] = []
     let told = false, dry = 0
     const tool = handBackTool({ brief: '구민 체육관 대관료와 빈 날' }, (back, ready) => received.push({ back, ready }), new Set(), () => told, undefined, { looked: () => true, landed: () => [], refused: () => undefined, dry: () => { dry += 1 } })
     const call = (items: unknown[], status: string) => tool.run({ items, status }, { task: '' }).then(JSON.parse)
     const fee = { text: '대관료는 두 시간에 4만 원이에요.', sources: ['https://gym.example/fee'] }, vague = { text: '빈 날은 다음 주예요.', sources: ['체육관 게시판 어딘가'] }
     expect((await call([fee, vague], 'partial')).accepted).toBe(false)
-    expect((await call([fee, vague], 'partial')).accepted).toBe(false)
-    expect(dry).toBe(2)
     expect(received.every(one => !one.ready)).toBe(true)
+    expect(await call([fee, vague], 'partial')).toEqual({ accepted: true, status: 'partial', dropped: 1 })
+    expect(dry).toBe(0)
+    expect(received.at(-1)).toEqual({ back: { items: [fee], status: 'partial' }, ready: true })
     expect((await call([fee, vague], 'done')).accepted).toBe(true)
     told = true
     expect(await call([fee, vague], 'partial')).toEqual({ accepted: true, status: 'partial', dropped: 1 })
@@ -148,7 +162,7 @@ describe('team hire tools', () => {
     const tool = handBackTool(one, (back, ready) => received.push({ back: back!, ready }), new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => read })
     const item = { text: '  09:15  Ulleungdo → Pohang  ', sources: ['https://ferry.example/schedule?day=01&boat=A', 'https://port.example/notice'], date: '2026-11-10' }
     const call = (items: unknown[], status = 'done', looked = true) => { if (looked) read++; return tool.run({ items, status }, { task: '' }).then(JSON.parse) }
-    expect((await call([{ ...item, sources: [] }])).reason).toContain('source')
+    expect((await call([{ ...item, sources: [] }], 'done', false)).reason).toContain('source')
     expect((await call([{ ...item, date: '2026-12-01' }])).reason).toContain('period')
     expect((await call([], 'nothing')).keepLooking).toBe(true)
     expect((await call([item])).keepLooking).toBe(true)
@@ -526,23 +540,23 @@ describe('team hire tools', () => {
     expect(JSON.parse(await make().run({ items, status: 'done' }, { task: '' }))).toMatchObject({ accepted: true, status: 'done' })
   })
 
-  it('a partial sent again with no new page read since is taken as it is; a new page makes the next one a first return, whatever time has passed', async () => {
+  it('a partial hand-back comes back once and no more: the next one is taken as it is whether or not a new page was read since, and no step is counted against the part', async () => {
     const received: boolean[] = []
-    let found = 3, sentOn = 0
-    const tool = handBackTool({ brief: 'Orchard cabin rates and a two-day walk plan' }, (_back, ready) => received.push(ready), new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => found, early: () => { sentOn++ } })
+    let found = 3, dry = 0
+    const tool = handBackTool({ brief: 'Orchard cabin rates and a two-day walk plan' }, (_back, ready) => received.push(ready), new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => found, dry: () => { dry++ } })
     const send = async () => JSON.parse(await tool.run({ items: [{ text: 'Cabin 64,000 won a night; walk plan not written yet', sources: ['https://orchard.example/cabins'] }], status: 'partial' }, { task: '' })) as { accepted: boolean; keepLooking?: boolean; reason?: string; timeLeftMs?: number }
     const first = await send()
-    expect(first.reason).toContain('while the part can still go on')
+    expect(first).toMatchObject({ accepted: false, keepLooking: true })
+    expect(first.reason).toContain('comes back this once; your next hand-back is taken as it is')
+    expect(first.reason).toContain('is yours to write')
     expect(first.reason).toContain('your own choices included, the status is done')
-    expect(first.reason).not.toMatch(/time/)
+    expect(first.reason).not.toMatch(/time|sources/)
     expect(first.timeLeftMs).toBeUndefined()
     found++
-    expect(await send()).toMatchObject({ accepted: false, keepLooking: true })
-    found++
-    expect(await send()).toMatchObject({ accepted: false, keepLooking: true })
-    expect(sentOn).toBe(3)
-    expect(await send()).toMatchObject({ accepted: true, status: 'partial' })
-    expect(received).toEqual([false, false, false, true])
+    expect(await send(), 'a new page does not make it a first return again').toEqual({ accepted: true, status: 'partial', missing: 0 })
+    expect(await send()).toEqual({ accepted: true, status: 'partial', missing: 0 })
+    expect(dry).toBe(0)
+    expect(received).toEqual([false, true, true])
   })
 
   it('the job tree names the bot\'s own part as its own work and shows no part id', async () => {
@@ -618,13 +632,14 @@ describe('team hire tools', () => {
     expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['https://refused.example/404'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
   })
 
-  it('a made-up source beside a page the part read is left out of the item, and a part that has read pages is not told to hand back nothing', async () => {
+  it('a made-up source beside a page the part read is left out of the item, and an item of a part that has read pages whose only source is made up is taken with none', async () => {
     const taken: HandBack[] = []
     const probe = { looked: () => true, landed: () => [], refused: () => undefined, found: () => 2 }
     const tool = handBackTool(part('m1', '등대', { lookup: true }), back => { if (back) taken.push(back) }, new Set(['항로 메모']), () => false, undefined, probe)
     expect(JSON.parse(await tool.run({ items: [{ text: '점등 시각은 18시예요', sources: ['https://lighthouse.example/hours', '내가 고른 기준'] }, { text: '안개 신호는 30초 간격이에요', sources: ['항로 메모', '추정'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
     expect(taken.at(-1)!.items.map(item => item.sources)).toEqual([['https://lighthouse.example/hours'], ['항로 메모']])
-    expect(JSON.parse(await tool.run({ items: [{ text: '견학은 화요일로 잡았어요', sources: ['내가 고른 기준'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "내가 고른 기준". Give the address, or the name as your tool returned it; what you made from what you read takes the pages it rests on.' })
+    expect(JSON.parse(await tool.run({ items: [{ text: '견학은 화요일로 잡았어요', sources: ['내가 고른 기준'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+    expect(taken.at(-1)!.items).toEqual([{ text: '견학은 화요일로 잡았어요', sources: [] }])
   })
   it('a hand-back with no items never takes the place of items the part had handed back before', () => {
     const had: HandBack = { items: [{ text: '점등 시각은 18시예요', sources: ['https://lighthouse.example/hours'] }], status: 'done' }

@@ -48,24 +48,24 @@
     "ceiling": 295
   },
   "app-lead": {
-    "size": 2416,
-    "ceiling": 2416
+    "size": 2439,
+    "ceiling": 2439
   },
   "app-lead-full": {
-    "size": 2416,
-    "ceiling": 2416
+    "size": 2439,
+    "ceiling": 2439
   },
   "app-merge": {
-    "size": 4166,
+    "size": 4189,
     "ceiling": 5162
   },
   "app-teammate": {
-    "size": 1334,
-    "ceiling": 1334
+    "size": 1357,
+    "ceiling": 1357
   },
   "app-writer": {
-    "size": 1836,
-    "ceiling": 1836
+    "size": 1859,
+    "ceiling": 1859
   },
   "utility-base": {
     "size": 259,

@@ -37,7 +37,11 @@ describe('7. relative days come from one calendar on every lead step; nothing re
       }
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
       expect(calendarLine(new Date(2027, 0, 8))).toMatch(new RegExp(`^${zone} calendar, today first: 2027-01-08 Fri, `))
-      expect(calendarLine(new Date(2027, 0, 8)).length - zone.length).toBeLessThanOrEqual(245)
+      expect(calendarLine(new Date(2027, 0, 8)).length - zone.length).toBeLessThanOrEqual(267)
+      expect(calendarLine(new Date(2027, 0, 8))).toContain('Next month is 2027-02.')
+      expect(calendarLine(new Date(2026, 11, 31)), 'on the last day of a year the calendar is all next month but its first day').toContain('2026-12-31 Thu, 01-01 Fri')
+      expect(calendarLine(new Date(2026, 11, 31))).toContain('Next month is 2027-01.')
+      expect(calendarLine(new Date(2027, 2, 31))).toContain('Next month is 2027-04.')
       vi.setSystemTime(new Date(2027, 11, 29, 23, 30))
       told.length = 0
       await answer(world, '새해 첫 주 화요일 강릉 해돋이 시각')

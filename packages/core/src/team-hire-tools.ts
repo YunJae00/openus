@@ -29,8 +29,7 @@ const CHAIN_CAP_MS = 45_000
 const MAKE_CAP_MS = 60_000
 export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 600_000
-const PARTIAL_EARLY = { accepted: false as const, keepLooking: true, reason: 'Handed back as partial while the part can still go on. What the ask leaves open is yours to choose and say, and what it asks you to make from what you read (a plan, a pick, a summary) is yours to write, with the pages it rests on as its sources; look up what is still missing with your tools, then hand back again. With all it asks for in your items, your own choices included, the status is done.' }
-const PARTIAL_AGAIN = { accepted: false as const, keepLooking: true, reason: 'Returned again: nothing new was read since it last came back. A part is taken as partial only once its reads stop bringing anything new. Look up what your items name as missing, with other words or on another site, write what the ask has you make, then hand back.' }
+const PARTIAL_ONCE = { accepted: false as const, keepLooking: true, reason: 'Handed back as partial, so it comes back this once; your next hand-back is taken as it is. What the ask leaves open is yours to choose and say, and what it asks you to make from what you read (a plan, a pick, a summary) is yours to write. A figure a page or a search row you read gives is found, also when it is not for an exact day: give it and say what it is for. Look up what is still missing, then hand back. With all it asks for in your items, your own choices included, the status is done.' }
 const NOT_LOOKED = { accepted: false as const, reason: 'Nothing has been looked up for this part yet. Look it up with your tools first, then hand back what they return.' }
 export const NOBODY_THERE = 'Nobody answers a question on a part. What the ask leaves open (when, how many, how much, which one) is yours to choose: choose it, say in your items what you chose, and do the whole part with it. A choice of yours is not a missing part.'
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
@@ -45,10 +44,10 @@ type Item = HandBack['items'][number]
 const titled = (item: Item, titles?: ReadonlyMap<string, string>): Item => { const own = item.sources.flatMap(source => { const title = titles?.get(lettersOf(source)); return title ? [[source, title] as const] : [] }); return own.length ? { ...item, titles: Object.fromEntries(own) } : item }
 export const heldBack = (now: HandBack, before?: HandBack): HandBack => now.items.length || !before?.items.length ? now : { ...before, status: 'partial' }
 export const wordsBack = (words: string, sources: Iterable<string>, titles?: ReadonlyMap<string, string>): HandBack | undefined => words.trim() ? { items: [titled({ text: words.trim(), sources: [...sources].filter(source => !isSearchPage(source)) }, titles)], status: 'partial' } : undefined
-export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void; found?(): number; early?(): void; dry?(): void }): AgentTool {
+export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void; found?(): number; dry?(): void }): AgentTool {
   const unseen = (): boolean => !told() && part?.looked() === false
   const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
-  let heldLate = false, heldAt = -1
+  let heldLate = false, heldAt = -1, returned = false
   return {
     name: 'hand_back', effect: 'read',
     facts: true,
@@ -61,16 +60,15 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const language = scriptLanguage(member.brief)
       const found = part?.found?.() ?? 0, fresh = heldAt !== found
       heldAt = found
-      const sound = (item: HandBack['items'][number]): boolean => !!item && typeof item.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && !!item.sources.length && item.sources.every(source => typeof source === 'string')
+      const sound = (item: HandBack['items'][number]): boolean => !!item && typeof item.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && (!!item.sources.length || !!found) && item.sources.every(source => typeof source === 'string')
       const read = (source: string): boolean => /^https?:\/\/\S+$/.test(source) || names.has(sourceName(source))
-      const cited = (sources: string[]): string[] => { const own = sources.filter(read); return own.length ? own : sources }
+      const cited = (sources: string[]): string[] => { const own = sources.filter(read); return own.length || found ? own : sources }
       const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: cited(item.sources.map(source => sourceAddress(source) ?? /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source)) } : item) }
       const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && windows(member.period).some(one => item.date! >= one.from && item.date! <= one.to))
       const outside = (item: HandBack['items'][number]): boolean => !!member.period && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && !dated(item)
       const refused = (reply: { accepted: false; reason: string }): string => {
         const passed = back.items.filter(item => sound(item) && item.sources.every(read) && (told() ? !outside(item) : writtenIn(item.text, language) && dated(item)))
-        const last = told() || !fresh && back.status === 'done'
-        if (back.status !== 'done' && !told()) part?.dry?.()
+        const last = told() || !fresh
         const status = last && back.status === 'done' ? 'done' : 'partial'
         if (passed.length) receive(kept({ ...back, items: passed, status }), last)
         else if (told()) receive(undefined, true, back.items.filter(sound).map(handedText).join('\n') || context.wrote)
@@ -85,10 +83,10 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
       const short = back.status === 'nothing' || missing > 0
-      if ((short || back.status === 'partial') && !told()) part?.dry?.()
+      if (short && !told()) part?.dry?.()
       if (back.status === 'nothing' && unseen() && !fresh) return JSON.stringify(NOT_LOOKED)
       if (short && !told() && (fresh || part?.dry)) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, missing }) }
-      if (back.status === 'partial' && !told() && (fresh || part?.dry)) { receive(kept(back), false); part?.early?.(); return JSON.stringify(fresh ? PARTIAL_EARLY : PARTIAL_AGAIN) }
+      if (back.status === 'partial' && !told() && !returned) { returned = true; receive(kept(back), false); return JSON.stringify(PARTIAL_ONCE) }
       const landed = !back.items.length || heldLate ? [] : part?.landed() ?? []
       if (landed.some(line => line.endsWith(SAME_ASK))) { heldLate = told(); receive(kept(back), false); return JSON.stringify({ accepted: false, landed, reason: 'This landed before yours. Send yours again if it is a different one.' }) }
       receive(kept(back), true)
@@ -211,7 +209,8 @@ export const periodSpans = (text: string, now = new Date()): { name: string; fro
 export function calendarLine(now = new Date()): string {
   const days = Array.from({ length: 14 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i))
   const short = (at: Date, i: number): string => `${at.toLocaleDateString('sv-SE').slice(i ? 5 : 0)} ${at.toLocaleDateString('en-US', { weekday: 'short' })}`
-  return `${Intl.DateTimeFormat().resolvedOptions().timeZone} calendar, today first: ${days.map(short).join(', ')}. A yearless day is ahead; never say how a date was worked out.`
+  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1).toLocaleDateString('sv-SE').slice(0, 7)
+  return `${Intl.DateTimeFormat().resolvedOptions().timeZone} calendar, today first: ${days.map(short).join(', ')}. Next month is ${next}. A yearless day is ahead; never say how a date was worked out.`
 }
 export const handedPart = (brief: string): string => { const handed = handedFrom(brief); return handed ? `${brief.slice(0, brief.length - handed.result.length)}${outside(handed.result, handed.from)}` : brief }
 export const partAsk = (part: Pick<TeamMember, 'brief' | 'title'>): string => part.title && part.title !== jobTitle(part.brief) && !part.brief.includes(part.title) ? `${part.title}\n${part.brief}` : part.brief
