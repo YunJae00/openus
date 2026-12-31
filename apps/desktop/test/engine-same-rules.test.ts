@@ -190,13 +190,17 @@ describe.each(ENGINES)('the same rules on %s', (_name, engine, tiers) => {
     })
     it.each([
       ['a file it only knows by name', [], () => ['도색 견적.csv']],
-      ['a note it did not read, beside one it did', [['read_note', () => ({ id: note })]], () => ['등대 도색 순서', '등대 전기 배선']],
       ['a chat its search did not return', [['search_chats', () => ({ query: '크레인' })]], () => ['다온']],
       ['a note whose name is only part of the one it read', [['read_note', () => ({ id: note })]], () => ['도색']],
     ] satisfies [string, [string, () => Data][], () => string[]][])('refuses %s', async (_case, reads, sources) => {
       const answer = await handed(reads, sources)
       expect(answer).toContain('not a note, chat or file you read in this part')
       expect(answer).toContain(sources().at(-1)!)
+    })
+    it('takes an item that cites a note it read and leaves out the one beside it that it did not', async () => {
+      const answer = await handed([['read_note', () => ({ id: note })]], () => ['등대 도색 순서', '등대 전기 배선'])
+      expect(JSON.parse(answer.split('\n')[0]!)).toMatchObject({ accepted: true })
+      expect(answer).not.toContain('등대 전기 배선')
     })
   })
 })

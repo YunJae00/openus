@@ -454,3 +454,15 @@ it('the safety cap comes with its timer, also when the timer wakes a moment befo
   expect(clock.now.aborted).toBe(true)
   clock.stop()
 })
+
+it('a teammate whose hand-back was returned and who then hands back nothing keeps the items it had, as a partial result', async () => {
+  const { open } = pages(300)
+  const work = peerWork(peerOf(), [open], [])
+  const run = (name: string, args: Record<string, unknown>) => Promise.resolve(work.tools.find(tool => tool.name === name)!.run(args, { task: '' })).then(out => JSON.parse(typeof out === 'string' ? out : out.text))
+  await work.tools.find(tool => tool.name === 'open_page')!.run({ url: address(1) }, { task: '' })
+  const item = { text: '1번 선석 접안료는 하루 4만 원이에요', sources: [address(1)] }
+  expect(await run('hand_back', { items: [item], status: 'partial' })).toMatchObject({ accepted: false, keepLooking: true })
+  expect(await run('hand_back', { items: [], status: 'nothing' })).toMatchObject({ accepted: false, keepLooking: true })
+  work.end()
+  expect(work.back('')).toMatchObject({ status: 'partial', items: [item] })
+})

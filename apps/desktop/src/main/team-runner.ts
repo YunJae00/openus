@@ -1,5 +1,5 @@
 import { botOfPlace, roomOfChannel, workChannel } from '../shared/place.js'
-import { EngineCallError, partAsk, isSearchPage, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, wordsBack, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { EngineCallError, heldBack, partAsk, isSearchPage, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, wordsBack, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import { withAttached } from 'core/src/attached-names'
 import type { Ask } from './page-actions.js'
 import { asBackground, asPersonJob, inCallerSlot, workerPool } from './worker-pool.js'
@@ -211,7 +211,7 @@ export function teamRunner(deps: {
         } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup), laneNotes = (): string[] => [...takeNotes(lane), ...takeOwed(key)]
-          const handBack = handBackTool(me, (back, ready, wrote) => { if (back) candidate = back; if (ready) { handed = back; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup, landed: laneNotes, refused: text => { words = text || words }, found: () => sources.size, dry: finish.read })
+          const handBack = handBackTool(me, (back, ready, wrote) => { const now = back && heldBack(back, candidate); if (now) candidate = now; if (ready) { handed = now; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup, landed: laneNotes, refused: text => { words = text || words }, found: () => sources.size, dry: finish.read })
           const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
             if (tool.effect !== 'read') acted = true
             inTools++

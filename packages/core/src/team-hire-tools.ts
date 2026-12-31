@@ -43,6 +43,7 @@ export function skipWalls(tool: AgentTool): AgentTool {
 export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
 type Item = HandBack['items'][number]
 const titled = (item: Item, titles?: ReadonlyMap<string, string>): Item => { const own = item.sources.flatMap(source => { const title = titles?.get(lettersOf(source)); return title ? [[source, title] as const] : [] }); return own.length ? { ...item, titles: Object.fromEntries(own) } : item }
+export const heldBack = (now: HandBack, before?: HandBack): HandBack => now.items.length || !before?.items.length ? now : { ...before, status: 'partial' }
 export const wordsBack = (words: string, sources: Iterable<string>, titles?: ReadonlyMap<string, string>): HandBack | undefined => words.trim() ? { items: [titled({ text: words.trim(), sources: [...sources].filter(source => !isSearchPage(source)) }, titles)], status: 'partial' } : undefined
 export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void; found?(): number; early?(): void; dry?(): void }): AgentTool {
   const unseen = (): boolean => !told() && part?.looked() === false
@@ -61,8 +62,9 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const found = part?.found?.() ?? 0, fresh = heldAt !== found
       heldAt = found
       const sound = (item: HandBack['items'][number]): boolean => !!item && typeof item.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && !!item.sources.length && item.sources.every(source => typeof source === 'string')
-      const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: item.sources.map(source => sourceAddress(source) ?? /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source) } : item) }
       const read = (source: string): boolean => /^https?:\/\/\S+$/.test(source) || names.has(sourceName(source))
+      const cited = (sources: string[]): string[] => { const own = sources.filter(read); return own.length ? own : sources }
+      const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: cited(item.sources.map(source => sourceAddress(source) ?? /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source)) } : item) }
       const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && windows(member.period).some(one => item.date! >= one.from && item.date! <= one.to))
       const outside = (item: HandBack['items'][number]): boolean => !!member.period && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && !dated(item)
       const refused = (reply: { accepted: false; reason: string }): string => {
@@ -78,7 +80,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (!back.items.every(sound)) return refused({ accepted: false, reason: 'Every item needs text and sources.' })
       const unread = back.items.flatMap(item => item.sources).find(source => !read(source))
       if (unread !== undefined && unseen()) return refused(NOT_LOOKED)
-      if (unread !== undefined) return refused({ accepted: false, reason: `Not an address and not a note, chat or file you read in this part: ${JSON.stringify(unread)}. ${names.size ? 'Give the address, or the name as your tool returned it; what you made from what you read takes the pages it rests on.' : 'No note, chat or file was read here, so only a web address can be a source.'} With nothing found, hand back status nothing with no items.` })
+      if (unread !== undefined) return refused({ accepted: false, reason: `Not an address and not a note, chat or file you read in this part: ${JSON.stringify(unread)}. ${names.size ? 'Give the address, or the name as your tool returned it; what you made from what you read takes the pages it rests on.' : 'No note, chat or file was read here, so only a web address can be a source.'}${found ? '' : ' With nothing found, hand back status nothing with no items.'}` })
       if (back.items.some(item => !writtenIn(item.text, language))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)

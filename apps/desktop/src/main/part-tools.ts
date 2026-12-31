@@ -1,4 +1,4 @@
-import { LATE_CEILING_MS, checkedSearch, handBackTool, handedText, keepNames, keepSources, loadBots, LOOKUP_TOOLS, memberTask, partAsk, peerPersona, skipWalls, teammateOf, whatStarted, withNotes, wordsBack, type AgentTool, type AgentToolContext, type HandBack, type Persona, type VaultPaths } from 'core'
+import { LATE_CEILING_MS, checkedSearch, handBackTool, handedText, heldBack, keepNames, keepSources, loadBots, LOOKUP_TOOLS, memberTask, partAsk, peerPersona, skipWalls, teammateOf, whatStarted, withNotes, wordsBack, type AgentTool, type AgentToolContext, type HandBack, type Persona, type VaultPaths } from 'core'
 import type { PeerTurn } from './task-runner.js'
 import { roleMenu } from './tool-kit.js'
 
@@ -57,7 +57,7 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
   arm(LATE_CEILING_MS * scale)
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
   const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => partAsk(peer.part), { read: finish.read }, sources, titles, !!peer.part.lookup, () => peer.ask ?? peer.goal)
-  const handBack = handBackTool(peer.part, (back, done, wrote) => { if (back) given = back; if (done) { ready = back; words = wrote || words; round.abort(); if (back) picked(peer.at, back) } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup, landed: () => notes(peer.at), refused: text => { words = text || words }, found: () => sources.size, early: () => { early = true }, dry: finish.read })
+  const handBack = handBackTool(peer.part, (back, done, wrote) => { const now = back && heldBack(back, given); if (now) given = now; if (done) { ready = now; words = wrote || words; round.abort(); if (now) picked(peer.at, now) } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup, landed: () => notes(peer.at), refused: text => { words = text || words }, found: () => sources.size, early: () => { early = true }, dry: finish.read })
   const tried = (tool: AgentTool): AgentTool => ({ ...tool, run: (args, context) => { worked = true; early = false; return tool.run(args, context) }, ...(tool.runRich ? { runRich: (args, context) => { worked = true; early = false; return tool.runRich!(args, context) } } : {}) })
   const asks = asking.map((tool): AgentTool => ({ ...tool, run: async (args, context) => { const out = await tool.run(args, context); passedOn ||= whatStarted(out).started; return out } }))
   const goesOn = (): boolean => { const on = early && !ready && !finish.now.aborted; early = false; return on }

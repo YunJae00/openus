@@ -618,6 +618,23 @@ describe('team hire tools', () => {
     expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['https://refused.example/404'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
   })
 
+  it('a made-up source beside a page the part read is left out of the item, and a part that has read pages is not told to hand back nothing', async () => {
+    const taken: HandBack[] = []
+    const probe = { looked: () => true, landed: () => [], refused: () => undefined, found: () => 2 }
+    const tool = handBackTool(part('m1', '등대', { lookup: true }), back => { if (back) taken.push(back) }, new Set(['항로 메모']), () => false, undefined, probe)
+    expect(JSON.parse(await tool.run({ items: [{ text: '점등 시각은 18시예요', sources: ['https://lighthouse.example/hours', '내가 고른 기준'] }, { text: '안개 신호는 30초 간격이에요', sources: ['항로 메모', '추정'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+    expect(taken.at(-1)!.items.map(item => item.sources)).toEqual([['https://lighthouse.example/hours'], ['항로 메모']])
+    expect(JSON.parse(await tool.run({ items: [{ text: '견학은 화요일로 잡았어요', sources: ['내가 고른 기준'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "내가 고른 기준". Give the address, or the name as your tool returned it; what you made from what you read takes the pages it rests on.' })
+  })
+  it('a hand-back with no items never takes the place of items the part had handed back before', () => {
+    const had: HandBack = { items: [{ text: '점등 시각은 18시예요', sources: ['https://lighthouse.example/hours'] }], status: 'done' }
+    expect(hireTools.heldBack({ items: [], status: 'nothing' }, had)).toEqual({ ...had, status: 'partial' })
+    expect(hireTools.heldBack({ items: [], status: 'nothing' })).toEqual({ items: [], status: 'nothing' })
+    expect(hireTools.heldBack({ items: [], status: 'nothing' }, { items: [], status: 'partial' })).toEqual({ items: [], status: 'nothing' })
+    const next: HandBack = { items: [{ text: '안개 신호는 30초 간격이에요', sources: ['https://lighthouse.example/fog'] }], status: 'partial' }
+    expect(hireTools.heldBack(next, had)).toBe(next)
+  })
+
   it('a part\'s handed-back pages and the words it wrote both reach the lead unchanged', () => {
     const one = part('m1', '도서관', { lookup: true, brief: '도서관 여는 시간' })
     settleMember(one, { answer: '', handBack: { status: 'done', items: [{ text: '주말엔 10시예요. https://dead.example/blog', sources: ['https://ok.example/hours', 'https://gone.example/old'] }] } }, 'now')
