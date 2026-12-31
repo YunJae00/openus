@@ -371,6 +371,17 @@ it('sends only explicitly attached image bytes through read_attachment and hands
   await expect(tool.runRich!({ id: 'unattached' }, { task: 'Read the chart' })).rejects.toThrow('attached to this message')
 })
 
+it('opens an attached image by its file name as well as by its id, and by neither when two attached images share the name', async () => {
+  const paths = vaultPaths(root)
+  const slip = await saveChatAttachment(paths, 'slip.png', Buffer.from('valid image'))
+  const tool = (await readChatAttachments(paths, [slip.id])).tools[0]!
+  expect(await tool.runRich!({ id: 'slip.png' }, { task: 'Read the slip' })).toMatchObject({ text: expect.stringContaining('slip.png'), image: { mimeType: 'image/png' } })
+  const twin = await saveChatAttachment(paths, 'slip.png', Buffer.from('valid image'))
+  const both = (await readChatAttachments(paths, [slip.id, twin.id])).tools[0]!
+  await expect(both.runRich!({ id: 'slip.png' }, { task: 'Read the slip' })).rejects.toThrow('attached to this message')
+  expect(await both.runRich!({ id: twin.id }, { task: 'Read the slip' })).toMatchObject({ text: expect.stringContaining('slip.png') })
+})
+
 it('keeps attachment context in both normal and fallback model requests, and no request carries an image path', async () => {
   const paths = vaultPaths(root)
   const file = await saveChatAttachment(paths, 'long.txt', Buffer.from(`${'reference '.repeat(1000)}Attachment end: September 22.`))

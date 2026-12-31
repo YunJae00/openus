@@ -890,11 +890,12 @@ describe('what a part read and wrote is what it hands back when its time is up',
     expect(received).toEqual([{ back: undefined, ready: true, wrote: '오월 찻잔 장터 (2027-05-02)' }])
   })
 
-  it('before that line the same undated or other-language items are still sent back to be written again', async () => {
+  it('before that line an undated or other-language item comes back once to be written again, and the next hand-back with nothing new read is taken with it, an item dated outside the period still left out', async () => {
     const received: unknown[] = []
-    const tool = handBackTool({ brief: '다음 달 도자기 장터 일정', period: { from: '2027-03-01', to: '2027-03-31' } }, back => received.push(back))
+    const tool = handBackTool({ brief: '다음 달 도자기 장터 일정', period: { from: '2027-03-01', to: '2027-03-31' } }, (back, ready) => received.push([back?.items.map(item => item.text), ready]))
     expect(JSON.parse(await tool.run({ items: [{ text: 'Kiln market, March 13.', sources: ['https://pottery.example/market'], date: '2027-03-13' }], status: 'done' }, { task: '' })).accepted).toBe(false)
-    expect(JSON.parse(await tool.run({ items: [{ text: '봄 그릇 장터는 둘째 주말에 열려요.', sources: ['https://pottery.example/spring'] }], status: 'done' }, { task: '' })).accepted).toBe(false)
     expect(received).toEqual([])
+    expect(JSON.parse(await tool.run({ items: [{ text: 'Kiln market, March 13.', sources: ['https://pottery.example/market'], date: '2027-03-13' }, { text: '봄 그릇 장터는 둘째 주말에 열려요.', sources: ['https://pottery.example/spring'] }, { text: '가을 장터', sources: ['https://pottery.example/fall'], date: '2027-10-02' }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', dropped: 1 })
+    expect(received).toEqual([[['Kiln market, March 13.', '봄 그릇 장터는 둘째 주말에 열려요.'], true]])
   })
 })

@@ -84,6 +84,16 @@ it('the same schedule queued twice is one item, so a restart does not run it twi
   expect(world.sent.filter(one => one.request.scheduled)).toHaveLength(1)
 })
 
+it('a routine that already ran once runs again at its next time: the finished task of the earlier run is not taken for the new one', async () => {
+  const world: World = await setup(async () => done('확인했어요'))
+  for (const round of [1, 2, 3]) {
+    await world.runner.accept(due('화분 물 줄 날 알려 주기'), 'scheduled', { id: 'scheduled:k-plants' })
+    await vi.waitFor(() => expect(world.sent.filter(one => one.request.scheduled), String(round)).toHaveLength(round))
+    await vi.waitFor(async () => expect(await queued(world)).toEqual([]))
+  }
+  expect((await listTasks(world.paths)).map(task => [task.state, task.inbox ?? ''])).toEqual([['done', ''], ['done', ''], ['done', 'scheduled:k-plants']])
+})
+
 it('a result step that was owed when the app quit runs once after the restart', async () => {
   const before: World = await setup(async (_request, turn) => {
     if (turn === 1) { await updateTask(before.paths, (await listTasks(before.paths)).at(-1)!.id, t => { t.team = { members: [member('working')], hires: 1, maxHires: 8, maxDepth: 3, big: false } }); return done('나래에게 부탁했어요.') }

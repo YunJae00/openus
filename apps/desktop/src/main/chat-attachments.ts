@@ -139,12 +139,14 @@ export async function readChatAttachments(paths: VaultPaths, ids: unknown, signa
   }
   signal?.throwIfAborted()
   const read = async (args: Record<string, unknown>, context: AgentToolContext) => {
-    if (Object.keys(args).some(key => key !== 'id') || typeof args['id'] !== 'string' || !pictures.has(args['id'])) throw new Error('Choose an image attached to this message.')
-    const { name, data, mimeType } = pictures.get(args['id'])!
+    const named = [...pictures.keys()].filter(id => pictures.get(id)!.name === args['id'])
+    const id = typeof args['id'] === 'string' && pictures.has(args['id']) ? args['id'] : named.length === 1 ? named[0]! : ''
+    if (Object.keys(args).some(key => key !== 'id') || !id) throw new Error('Choose an image attached to this message.')
+    const { name, data, mimeType } = pictures.get(id)!
     context.onSources?.([name])
     return { text: `Attached image ${JSON.stringify(name)}.`, image: fitImage({ data, mimeType }) }
   }
-  const tools: AgentTool[] = pictures.size ? [{ name: 'read_attachment', effect: 'read', acts: false, description: 'View an image explicitly attached to this message. Use the attachment id from the message.', argsSchema: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' } }, required: ['id'] }, run: async (args, context) => (await read(args, context)).text, runRich: read }] : []
+  const tools: AgentTool[] = pictures.size ? [{ name: 'read_attachment', effect: 'read', acts: false, description: 'View an image explicitly attached to this message. Use the attachment id from the message, or the file name of the image.', argsSchema: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' } }, required: ['id'] }, run: async (args, context) => (await read(args, context)).text, runRich: read }] : []
   return { context: parts.join('\n\n'), paths: files, evidencePaths, tools, codes, picture: attachedPicture(paths, ids) }
 }
 

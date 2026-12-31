@@ -884,6 +884,16 @@ describe('a reply that does not read in the room\'s language is written again be
     expect(shown.join('')).toBe('화분 자리는 바꿨고 점검표는 내일 드릴게요.')
     expect(done.result!.answer).toBe('화분 자리는 바꿨고 점검표는 내일 드릴게요.')
   })
+  it('a toast the person asked for in English is shown once it comes as a quote: the note of the round that held it back says how, and the quoted lines are stored with the Korean around them', async () => {
+    const prompts: string[] = [], shown: string[] = []
+    const toast = '> To the two of you: may the kettle always be warm and the door always open.'
+    const world = await openWorld(await temp(), speaking(['To the two of you: may the kettle always be warm and the door always open.', `집들이 건배사예요.\n\n${toast}\n\n잔을 들고 천천히 읽으면 돼요.`], prompts))
+    const done = await answer(world, '집들이 건배사를 영어로 한 줄 써줘', { tools: [], onToken: text => shown.push(text) })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('each of their lines begins with \\"> \\"')
+    expect(shown.join('')).toContain(toast)
+    expect(done.result!.answer).toBe(`집들이 건배사예요.\n\n${toast}\n\n잔을 들고 천천히 읽으면 돼요.`)
+  })
   it('a paragraph after the shown one that is not in the room\'s language is written again from there: what was shown stays, once, and the other language is never shown; when nothing is written there the answer stands', async () => {
     for (const again of ['반음지면 하루 걸러 한 번이면 돼요.', '']) {
       const prompts: string[] = [], shown: string[] = [], rounds = ['A shaded balcony only needs water every other day, so check the soil first.', again]

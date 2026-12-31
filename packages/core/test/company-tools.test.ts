@@ -721,20 +721,22 @@ test('a change that would go past the job\'s hire cap is refused before the new 
   expect(o.task.team!.members.map(m => [m.title, m.state])).toEqual([['속초 숙소', 'working'], ['강릉 숙소', 'working']])
 })
 
-test('a replacement with no part named swaps out every part of the one running job, finished ones too, so the old scope leaves no words in its one result', async () => {
+test('a replacement that names a teammate of the job swaps only that teammate\'s part, and one that names nobody of the job swaps out every part, finished ones too, so the old scope leaves no words in its one result', async () => {
   const o = await office()
   await o.assign({ ask: '울릉도 배편 시간', parts: [{ who: '지민', brief: '포항-울릉도 배편 시간 찾아줘' }, { who: '서연', brief: '강릉-울릉도 배편 시간 찾아줘' }] })
   o.finish(['m1'])
   o.task.team!.members[1]!.state = 'working'
   o.steerable(true)
   expect(o.task.team!.members[0]!.result).toContain('지민 결과')
-  expect(facts(await o.steer({ ask: '울릉도 말고 독도 배편 시간', replace: [{ who: '지민', brief: '울릉도-독도 배편 시간 찾아줘' }] }))).toEqual({ started: [{ who: '지민', part: '울릉도-독도 배편 시간 찾기' }], takenOff: ['포항-울릉도 배편 시간 찾기', '강릉-울릉도 배편 시간 찾기'], ...RUNS })
-  expect(o.task.team!.ask).toBe('울릉도 배편 시간\n울릉도 말고 독도 배편 시간')
-  expect(o.task.team!.members.map(m => [m.title, m.state])).toEqual([['포항-울릉도 배편 시간 찾기', 'released'], ['강릉-울릉도 배편 시간 찾기', 'released'], ['울릉도-독도 배편 시간 찾기', 'hired']])
-  o.finish(['m3'])
+  expect(facts(await o.steer({ ask: '포항 말고 묵호에서', replace: [{ who: '지민', brief: '묵호-울릉도 배편 시간 찾아줘' }] }))).toEqual({ started: [{ who: '지민', part: '묵호-울릉도 배편 시간 찾기' }], takenOff: ['포항-울릉도 배편 시간 찾기'], ...RUNS })
+  expect(o.task.team!.members.map(m => [m.title, m.state])).toEqual([['포항-울릉도 배편 시간 찾기', 'released'], ['강릉-울릉도 배편 시간 찾기', 'working'], ['묵호-울릉도 배편 시간 찾기', 'hired']])
+  expect(facts(await o.steer({ ask: '울릉도 말고 독도 배편 시간', replace: [{ who: '태오', brief: '울릉도-독도 배편 시간 찾아줘' }] }))).toEqual({ started: [{ who: '태오', part: '울릉도-독도 배편 시간 찾기' }], addedToTeam: ['태오'], takenOff: ['강릉-울릉도 배편 시간 찾기', '묵호-울릉도 배편 시간 찾기'], ...RUNS })
+  expect(o.task.team!.ask).toBe('울릉도 배편 시간\n포항 말고 묵호에서\n울릉도 말고 독도 배편 시간')
+  expect(o.task.team!.members.map(m => [m.title, m.state])).toEqual([['포항-울릉도 배편 시간 찾기', 'released'], ['강릉-울릉도 배편 시간 찾기', 'released'], ['묵호-울릉도 배편 시간 찾기', 'released'], ['울릉도-독도 배편 시간 찾기', 'hired']])
+  o.finish(['m4'])
   const { backs } = card(o.task)
-  expect(backs.map(one => one.who)).toEqual(['지민'])
-  expect(JSON.stringify(backs)).not.toMatch(/포항|강릉/)
+  expect(backs.map(one => one.who)).toEqual(['태오'])
+  expect(JSON.stringify(backs)).not.toMatch(/포항|강릉|묵호/)
 })
 
 test('with two jobs running, a change that names neither is refused and changes nothing', async () => {
@@ -2211,6 +2213,15 @@ test('a replacement that names its part by the part\'s own label, in the row or 
     expect(await o.named('청산도 배편'), String(at)).toBeUndefined()
     expect(await o.named('청산도·보길도 배편'), String(at)).toBeUndefined()
   }
+})
+
+test('a replacement that names only the teammate, with a new label and no part named in job, changes that teammate\'s one part and leaves every other part of the job at work', async () => {
+  const o = await office()
+  await o.assign({ ask: '섬 배편', parts: [{ who: '굴업도 담당', covers: '굴업도 배편' }, { who: '청산도 담당', covers: '청산도 배편' }, { who: '욕지도 담당', covers: '욕지도 배편' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  expect(facts(await o.steer({ ask: '섬 배편, 청산도는 겨울 시간표로', replace: [{ who: '청산도 담당', covers: '청산도 겨울 배편', brief: '청산도 겨울 배편 시간표' }] }))).toEqual({ started: [], changedInPlace: ['청산도 담당'], ...RUNS })
+  expect(o.task.team!.members.map(m => [m.role, m.state, m.brief])).toEqual([['굴업도 담당', 'working', '굴업도 배편'], ['청산도 담당', 'working', '청산도 겨울 배편 시간표'], ['욕지도 담당', 'working', '욕지도 배편']])
 })
 
 test('two replacements that each name their own part by its label reach those two parts and leave the third alone, in whatever order the rows come, for bots and for helpers', async () => {

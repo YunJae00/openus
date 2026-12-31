@@ -1,7 +1,7 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { findLocalFiles, FOUND_MAX } from '../src/file-search.js'
+import { findLocalFiles, FOUND_MAX, ROOT_SCAN } from '../src/file-search.js'
 import { tmpVaultRoot } from './helpers.js'
 
 it('searches redirected roots by name without entering private or linked folders', async () => {
@@ -19,6 +19,17 @@ it('searches redirected roots by name without entering private or linked folders
   expect(result.limited).toBe(false)
   expect(await findLocalFiles([privateDir], privateDir, '예산')).toEqual({ matches: [], limited: false })
   await expect(findLocalFiles([docs], join(root, 'missing-private'), '예산')).rejects.toThrow()
+})
+
+it('a folder with more entries than one scan takes does not keep the folders after it from being searched, so a name that lies in two of them is found twice', async () => {
+  const root = await tmpVaultRoot('file-search-crowded')
+  const privateDir = join(root, 'private'), crowded = join(root, 'crowded'), papers = join(root, 'papers'), fetched = join(root, 'fetched')
+  await Promise.all([privateDir, crowded, papers, fetched].map(dir => mkdir(dir)))
+  for (let at = 0; at <= ROOT_SCAN; at += 500) await Promise.all(Array.from({ length: 500 }, (_, i) => writeFile(join(crowded, `scrap-${at + i}.tmp`), '')))
+  await writeFile(join(papers, '관리비-고지서.pdf'), 'a'); await writeFile(join(fetched, '관리비-고지서.pdf'), 'a')
+  const found = await findLocalFiles([papers, crowded, fetched], privateDir, '관리비-고지서.pdf')
+  expect(found.matches.map(file => file.folder).sort()).toEqual([fetched, papers].sort())
+  expect(found.limited).toBe(true)
 })
 
 it('reports bounded results and supports cancellation instead of claiming an exhaustive miss', async () => {

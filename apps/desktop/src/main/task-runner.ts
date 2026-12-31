@@ -857,6 +857,7 @@ export function taskRunner(deps: {
     const added = await enqueue(paths, { ...(options.id ? { id: options.id } : {}), botId, kind, text: request.message, ...(request.turn ? { turn: request.turn } : {}), ...(guest ? { room: guest } : {}), ...(options.after ? { after: options.after } : {}), ...(guest && options.unaddressed ? { unaddressed: true as const } : {}), request: { ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.context ? { context: request.context } : {}), ...(request.re ? { re: request.re } : {}), ...(request.pill ? { pill: request.pill } : {}) } })
     if (!added.ok) return refused
     const id = added.item.id
+    if (options.id && !added.existing) for (const earlier of (await listTasks(paths)).filter(t => t.inbox === id && ENDED.includes(t.state))) await edit(earlier.id, t => { delete t.inbox })
     live.set(id, request)
     born.set(id, stopsBefore)
     let settle = (): void => undefined

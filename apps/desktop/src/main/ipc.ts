@@ -152,7 +152,7 @@ import { partWrote, peerWork } from './part-tools.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { arrived, hearArrivals, roomNames, taskArrival, turnArrival, untold } from './arrivals.js'
 import { awayReady, vaultIo } from './away-summary.js'
-import { isKorean, spokenIn } from './task-closing.js'
+import { cardKorean, spokenIn } from './task-closing.js'
 import { startWorkMap, workMapShortcuts } from './work-map-job.js'
 import { learnFromAnswer, workGuide } from './work-guide-learn.js'
 import { startFirstFiling } from './first-filing.js'
@@ -1381,7 +1381,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       retrieve: noteSearch(ctx.store, meaning, flog),
       ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), assertActive: () => assertDesktopTurnNotStopped(channel) } } : {}),
       ...(at ? { bot: { schedule: botSchedule(at.botId), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'bot:remembered', channel, botId: at.botId, added, touched: 0 }), picture: attachments.picture, here: () => at.room, rooms: room => broadcast({ type: 'room:changed', room }) } } : {}),
-      ...(!webOnly && (!guided || engine.id === 'mock') && engine.desktopToolIsolation === true ? { files: { readable: [...attachments.paths, ...earlierOutputs.map((output) => output.path)], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), korean: () => isKorean(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel))), made: composed, turn: turnId }, host: appFileHost } } : {}),
+      ...(!webOnly && (!guided || engine.id === 'mock') && engine.desktopToolIsolation === true ? { files: { readable: [...attachments.paths, ...earlierOutputs.map((output) => output.path)], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), korean: () => cardKorean(input.language, turnGoals.get(channel) ?? turnGoals.get(leadOf(channel))), made: composed, turn: turnId }, host: appFileHost } } : {}),
       host: {
         activity: days => activitySummary(ctx, days),
         notifications: (app, days) => fromApp(ctx, app, days),

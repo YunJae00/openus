@@ -4,6 +4,7 @@ import type { FileFound, FileSearchResult } from './file-work.js'
 
 const skip = new Set(['node_modules', 'appdata', 'library'])
 export const FOUND_MAX = 500
+export const ROOT_SCAN = 8000
 const within = (root: string, path: string) => { const part = relative(root, path); return !part || (part !== '..' && !part.startsWith('../') && !part.startsWith('..\\') && !isAbsolute(part)) }
 
 export async function findLocalFiles(roots: string[], privateDir: string, query: string, signal?: AbortSignal): Promise<FileSearchResult> {
@@ -15,7 +16,7 @@ export async function findLocalFiles(roots: string[], privateDir: string, query:
   const visited = new Set<string>()
   let scanned = 0, limited = false, ended = false
   const deadline = Date.now() + 2500
-  const stopped = () => ended || signal?.aborted || scanned >= 8000 || matches.length > FOUND_MAX || Date.now() >= deadline
+  const stopped = () => ended || signal?.aborted || scanned >= ROOT_SCAN || matches.length > FOUND_MAX || Date.now() >= deadline
   const walk = async (root: string, dir: string, depth: number): Promise<void> => {
     if (stopped()) { limited = true; return }
     if (within(privateRoot, dir) || visited.has(dir)) return
@@ -44,10 +45,10 @@ export async function findLocalFiles(roots: string[], privateDir: string, query:
   let cancel: (() => void) | undefined
   try {
     await Promise.race([
-      (async () => { for (const root of roots) { if (stopped()) break; const path = await realpath(root).catch(() => null); if (path) await walk(path, path, 0); else limited = true } })(),
+      (async () => { for (const root of roots) { scanned = 0; if (stopped()) break; const path = await realpath(root).catch(() => null); if (path) await walk(path, path, 0); else limited = true } })(),
       new Promise<void>(resolve => { timer = setTimeout(() => { limited = true; ended = true; resolve() }, 2500); cancel = () => { ended = true; resolve() }; signal?.addEventListener('abort', cancel, { once: true }) }),
     ])
     signal?.throwIfAborted()
-    return { matches: matches.sort((a, b) => (b.modified ?? '').localeCompare(a.modified ?? '')).slice(0, FOUND_MAX), limited: limited || scanned >= 8000 || matches.length > FOUND_MAX }
+    return { matches: matches.sort((a, b) => (b.modified ?? '').localeCompare(a.modified ?? '')).slice(0, FOUND_MAX), limited: limited || matches.length > FOUND_MAX }
   } finally { ended = true; clearTimeout(timer); if (cancel) signal?.removeEventListener('abort', cancel) }
 }
