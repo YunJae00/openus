@@ -90,7 +90,7 @@ describe('answer is the one entry the app and the runner share', () => {
     const world = await openWorld(await temp(), engine), cwd = await temp()
     await answer(world, '과수원 폴더는 이제 닫아 줘', { tools: [], native: { cwd, writeRoots: ['/srv/barn/orchard'] } })
     await answer(world, '헛간 문은 몇 시에 잠가?', { tools: [], native: { cwd } })
-    const line = 'They opened these folders to you: /srv/barn/orchard. build reads, changes and runs commands in them; standing_approvals closes one when they want it closed.'
+    const line = 'These folders are open to you now: /srv/barn/orchard. Each is open whatever was closed before: their card opened it. build reads, changes and runs commands in them; standing_approvals closes one when they want it closed.'
     expect(seen.map(job => job.prompt.includes(line))).toEqual([true, false])
     expect(seen.map(job => job.system.includes('/srv/barn/orchard'))).toEqual([false, false])
   })
@@ -426,7 +426,9 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
     expect(jobs[0]!.tools.map(one => one.name)).not.toContain('file_create_workbook')
     expect(jobs[1]!.tools.map(one => one.name)).toContain('file_create_workbook')
     expect(jobs[1]!.tools.map(one => one.name)).not.toContain('build')
-    expect(jobs[1]!.prompt).toContain('Your note on the Task: "동호회 예산 비교 엑셀"')
+    expect(jobs[1]!.prompt).toContain(`Task: ${ask}`)
+    expect(jobs[1]!.prompt).not.toContain('Your note on the Task')
+    expect(jobs[1]!.prompt).not.toContain('동호회 예산 비교 엑셀')
   })
 
   it('words the person sent while the lead ran reach the lead, which hands the changed scope to its own part', async () => {
@@ -441,12 +443,13 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
       await build(job).run({ what: '북쪽, 남쪽, 서쪽, 동쪽 화단 모종 배치 발표 자료' }).catch(() => undefined)
       return ''
     })
-    const world = await openWorld(await temp(), engine), ask = '아파트 화단 세 곳 봄 모종 배치를 발표 자료로 만들어줘', work = await ownWork(world, ask, [plots, deck])
-    await answer(world, ask, { tools: [plots, deck, work.build], takeSteer: () => typed.splice(0) })
+    const world = await openWorld(await temp(), engine), ask = '아파트 화단 세 곳 봄 모종 배치를 발표 자료로 만들어줘', heard: string[] = [], work = await ownWork(world, ask, [plots, deck], heard)
+    await answer(world, ask, { tools: [plots, deck, work.build], takeSteer: () => { const words = typed.splice(0); heard.push(...words); return words } })
     expect((await work.part()).result).toBe('네 화단 모종 배치를 발표 자료로 만들었어요.')
     expect(jobs).toHaveLength(2)
     expect(jobs[1]!.tools.map(one => one.name)).toEqual(['read_note', 'ppt_build'])
-    expect(jobs[1]!.prompt).toContain('동쪽 화단 모종 배치 발표 자료')
+    expect(jobs[1]!.prompt).toContain(`Task: ${ask}\n아 동쪽 화단도 같이 넣어줘`)
+    expect(jobs[1]!.prompt).not.toContain('Your note on the Task')
   })
 
   it('a lead that said what it would do, then answered words that came in and called nothing since, gets one more round with that fact and starts the work there', async () => {

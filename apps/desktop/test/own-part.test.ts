@@ -39,6 +39,7 @@ it('O1 O3 O5 O6: build hands the file to a part of the bot\'s own, the slot is f
   await vi.waitFor(() => expect(work.jobs).toHaveLength(1))
   expect(facts).toEqual([{ started: [{ part: expect.any(String) }], runs: expect.stringContaining('background') }])
   expect(work.jobs[0]!.what).toBe('동아리 회비 장부 엑셀')
+  expect(work.jobs[0]!.beside).toBe(false)
   expect(desk.tasks.activeChannels()).toEqual([])
   expect(await own(desk)).toEqual(['working'])
   expect((await desk.jobs('누리'))[0]!.state).toBe('waiting')
@@ -459,6 +460,44 @@ it('the build step reads the room\'s last messages, so a thing the person points
     expect(world.history).toHaveLength(2)
   } finally { await rm(root, { recursive: true, force: true }) }
   expect([seen[0]!.system, seen[0]!.opening, seen[0]!.prompt].join('\n')).toContain('고추 모종은 6,800원')
+})
+
+it('an own part that is the job\'s only part is given the person\'s message alone and never the note the bot wrote for it, so a stop only the note set reaches no one; beside parts of others the note says which share is its own', async () => {
+  const seen: ToolSessionJob[] = []
+  const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { seen.push(job); return { answer: '눈금을 맞췄어요.' } } } as unknown as Engine
+  const root = await mkdtemp(join(process.cwd(), 'tmp', 'own-part-'))
+  const job = (beside: boolean) => ({ what: '저울 눈금만 살펴보고 아무것도 고치지 마', beside, lane: 'x', signal: new AbortController().signal, tokenBudget: 50_000, onStart: () => undefined, onToken: () => undefined, onProgress: () => undefined, onStep: () => undefined, onUsage: () => undefined, waitingForPerson: () => false, takeSteer: () => [], steered: () => new Promise<void>(() => undefined), onObservation: async () => undefined })
+  try {
+    const world = await openWorld(root, engine)
+    await makePart(world, '저울 보정 스크립트 돌려서 눈금 맞춰 줘', job(false), [])
+    await makePart(world, '저울 보정 스크립트 돌려서 눈금 맞춰 줘', job(true), [])
+  } finally { await rm(root, { recursive: true, force: true }) }
+  expect(seen[0]!.prompt).toContain('Task: 저울 보정 스크립트 돌려서 눈금 맞춰 줘')
+  expect([seen[0]!.system, seen[0]!.opening, seen[0]!.prompt].join('\n')).not.toContain('아무것도 고치지 마')
+  expect(seen[0]!.prompt).not.toContain('Your note on the Task')
+  expect(seen[1]!.prompt).toContain('Your note on the Task: "저울 눈금만 살펴보고 아무것도 고치지 마"')
+})
+
+it('an own part started beside a teammate\'s part of the same job is one beside others, so it gets its note', async () => {
+  const work = maker()
+  const desk = await peerDesk(['누리', '서연'], async step => {
+    if (step.bot === '서연') return handedBack('강당 대관료는 하루 12만 원이에요.', 'https://hall.example/fee')
+    if (step.extra?.report) return said('서연이 대관료를 찾았고 안내문도 썼어요.')
+    await step.use('assign', { ask: '강당 대관료와 안내문', parts: [{ who: '서연', brief: '강당 대관료 찾아줘' }] })
+    await step.use('build', { what: '강당 대관 안내문' })
+    return said('대관료는 서연한테 맡기고 안내문은 제가 쓸게요.')
+  }, undefined, work.make)
+  await desk.chat('누리', '강당 대관료 알아보고 안내문도 써 줘')
+  await vi.waitFor(() => expect(work.jobs).toHaveLength(1))
+  expect(work.jobs[0]!.beside).toBe(true)
+  work.finish[0]!({ answer: '안내문을 썼어요.' })
+  await desk.idle()
+})
+
+it('the own part\'s task in the app holds the words the person sent while the lead ran, after the message that started the turn', () => {
+  const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
+  expect(ipc).toContain("said = job.resumed?.prompt ?? [input.said ?? turnGoals.get(channel) ?? '', ...input.heard ?? []].join('\\n')")
+  expect(ipc).toContain('const everyTool = (await botToolSet({ heard: steered, thread, channel,')
 })
 
 it('every own-part row of the state table is walked by this file', () => {

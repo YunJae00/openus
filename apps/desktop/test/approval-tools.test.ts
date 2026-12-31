@@ -36,7 +36,7 @@ it('lists the folders the person opened to the bots from the home folder, closes
 })
 
 it('the fact a bot is told of its opened folders writes each from the home folder and names what works in them and what closes one', () => {
-  expect(openedFolders(['/home/sol/work/orchard', '/srv/barn'], '/home/sol')).toBe('They opened these folders to you: ~/work/orchard, /srv/barn. build reads, changes and runs commands in them; standing_approvals closes one when they want it closed.')
+  expect(openedFolders(['/home/sol/work/orchard', '/srv/barn'], '/home/sol')).toBe('These folders are open to you now: ~/work/orchard, /srv/barn. Each is open whatever was closed before: their card opened it. build reads, changes and runs commands in them; standing_approvals closes one when they want it closed.')
 })
 
 it('a folder the card of this very message opened is not closed in the same turn: the call comes back as a fact that it is open and what works in it, and a folder opened before is closed as ever', async () => {

@@ -1339,6 +1339,7 @@ export function registerIpc(ctx: VaultContext): Voice {
   const botToolSet = async (input: {
     named?: string
     said?: string
+    heard?: readonly string[]
     re?: string
     language?: string
     channel: string; engine: Engine; settings: Awaited<ReturnType<typeof loadSettings>>; permission: PermissionMode; native: NativeTools | undefined
@@ -1392,7 +1393,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       evidence: workEvidenceTools(paths, channel),
       attachments: attachments.tools,
       team: { runner: team, kit: { engine, workdir: engineCwd(paths), guided, said: () => [turnGoals.get(channel) ?? '', input.re ?? ''].join('\n'), toolsFor: lane => botToolSet({ ...input, channel: lane, native: undefined }), ...(at ? { make: async job => {
-        const since = job.resumed?.since ?? Date.now(), said = job.resumed?.prompt ?? input.said ?? turnGoals.get(channel) ?? ''
+        const since = job.resumed?.since ?? Date.now(), said = job.resumed?.prompt ?? [input.said ?? turnGoals.get(channel) ?? '', ...input.heard ?? []].join('\n')
         const made = await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: withFiles('', job.resumed?.made) }])
         const own = native && await botNativeTools({ paths, channel, home: homeFolders(), cwd: native.cwd, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named: input.named, ...(input.said ? { said: input.said } : {}), ask: team.askFor(job.lane, async () => 'approve'), onStep: job.onStep, audit: (tool, detail) => audit('step', { tool, detail }) })
         const result = await makePart({ paths, botId: at.botId, engine, friends, history: input.thread ?? [], ...(at.room !== at.botId ? { room: { id: at.room, name: '', speaker: '' } } : {}) }, said, job, await botToolSet({ ...input, channel: job.lane, native: own, earlierOutputs: [...earlierOutputs, ...made] }), own)
@@ -1531,12 +1532,12 @@ export function registerIpc(ctx: VaultContext): Voice {
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
       let tokensUsed = 0
       const thread = savedHistory.map((turn) => ({ role: turn.role, text: withAttached(turn.text, turn.attachments), at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) }))
-      const everyTool = (await botToolSet({ thread, channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, language: spokenIn(savedHistory, request.message), audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n'), ...(quoted ? { re: quoted.text } : {}) }))
+      const steered: string[] = []
+      const everyTool = (await botToolSet({ heard: steered, thread, channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, language: spokenIn(savedHistory, request.message), audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n'), ...(quoted ? { re: quoted.text } : {}) }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const rewriting = !!reporting && !!await keptTurn(paths, view?.id ?? bot.id, resultKey(reporting.id))
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, at => [...takeNotes(channel), ...team.owed(at)], (at, back) => void team.picked(at, back))
       peer?.handed.addEventListener('abort', () => closeFollowUps(channel), { once: true })
-      const steered: string[] = []
       const appFirst = request.pill?.opens && turn && !turn.answers && !awaitsReply(savedHistory.at(-1)) && !recovery && !peer ? everyTool.find(tool => tool.name === USE_APP) : undefined
       if (appFirst) audit('step', { tool: USE_APP })
       const appRan = appFirst && await appFirst.run({ goal: request.message.trim() }, { task: request.message, signal, entry: true })

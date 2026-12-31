@@ -5,7 +5,7 @@ import { BUILD_TOOL, type AgentTool, type ApprovalRule } from 'core'
 const NAME = 'standing_approvals'
 const fromHome = (folder: string, home: string): string => folder.startsWith(home + sep) ? `~${folder.slice(home.length)}` : folder
 
-export const openedFolders = (folders: readonly string[], home = homedir()): string => `They opened these folders to you: ${folders.map(folder => fromHome(folder, home)).join(', ')}. ${BUILD_TOOL.name} reads, changes and runs commands in them; ${NAME} closes one when they want it closed.`
+export const openedFolders = (folders: readonly string[], home = homedir()): string => `These folders are open to you now: ${folders.map(folder => fromHome(folder, home)).join(', ')}. Each is open whatever was closed before: their card opened it. ${BUILD_TOOL.name} reads, changes and runs commands in them; ${NAME} closes one when they want it closed.`
 
 export function standingApprovalsTool(store: { list(): Promise<ApprovalRule[]>; forget(fingerprint: string): Promise<void>; folders(): Promise<string[]>; opened?: readonly string[]; closeFolder(folder: string): Promise<boolean> }, home = homedir()): AgentTool {
   return {

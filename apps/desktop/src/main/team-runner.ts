@@ -33,7 +33,7 @@ export const tellLine = (line: string): string => `The person added this for the
 export interface PeerReach { reads(job: string, part: string): boolean; brief(job: string, part: TeamMember, line: string): Promise<void>; note(job: string, part: string, line: string): boolean; drop(job: string, parts: readonly string[]): Promise<void> }
 
 interface Live { control: AbortController; channel: string; me?: TeamMember; rebriefed?: boolean }
-export interface MakeJob { what: string; lane: string; signal: AbortSignal; tokenBudget: number; onStart(): void; onToken(): void; onProgress(): void; onStep(line: string): void; onUsage(tokens: number): void; waitingForPerson(): boolean; takeSteer(): string[]; steered(signal: AbortSignal): Promise<void>; onObservation(tool: string, observation: string): Promise<void>; resumed?: Resumed }
+export interface MakeJob { what: string; beside?: boolean; lane: string; signal: AbortSignal; tokenBudget: number; onStart(): void; onToken(): void; onProgress(): void; onStep(line: string): void; onUsage(tokens: number): void; waitingForPerson(): boolean; takeSteer(): string[]; steered(signal: AbortSignal): Promise<void>; onObservation(tool: string, observation: string): Promise<void>; resumed?: Resumed }
 export interface Resumed { prompt: string; since: number; made: readonly FileCard[] }
 export interface Made { answer: string; files?: FileCard[]; asked?: boolean }
 export interface TurnKit {
@@ -155,14 +155,14 @@ export function teamRunner(deps: {
     const takeSteer = (): string[] => { const said = takeFollowUps(lane); if (said.length) reopened(); return said }
     const steering = { takeSteer, steered: (heard: AbortSignal) => followUpSaid(lane, heard) }
     const stepped = (line: string): void => { notePartStep(key, line) }
-    let retry = false, next: string | undefined, used = 0, role = id, goal = '', ask = '', askRoom = { botId: '' } as { room?: string | undefined; botId: string }, board = '', source: { botId: string; id: string } | undefined
+    let retry = false, next: string | undefined, used = 0, role = id, goal = '', ask = '', askRoom = { botId: '' } as { room?: string | undefined; botId: string }, board = '', beside = false, source: { botId: string; id: string } | undefined
     let resumed: Resumed | undefined
     let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0, cause: PartCause | undefined, failing = ''
     const windows = { start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }
     const watch = stallWatch(windows, () => inTools > 0 || waitsForPerson(key), reason => { watched = reason; control.abort() })
     let charged = leads.has(leadChannel)
     try {
-      const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; ask = `${askCard(task.team)}\n${task.goal}`; askRoom = { room: task.room, botId: task.botId }; source = task.inbox ? { botId: task.botId, id: task.inbox } : undefined; if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { resumed = resumedPart(task, m); board = jobBoard(task, id); return memberLifecycle.start(m)! } return undefined })
+      const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; ask = `${askCard(task.team)}\n${task.goal}`; askRoom = { room: task.room, botId: task.botId }; source = task.inbox ? { botId: task.botId, id: task.inbox } : undefined; if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { resumed = resumedPart(task, m); board = jobBoard(task, id); beside = jobParts(task).some(part => part.id !== id); return memberLifecycle.start(m)! } return undefined })
       if (!me) return { retry, used }
       entry.me = me
       if (me.own) Object.assign(windows, { start: OWN_WATCH_MS.start * scale, silence: OWN_WATCH_MS.silence * scale })
@@ -198,7 +198,7 @@ export function teamRunner(deps: {
         control.signal.throwIfAborted()
         let saved = resumed?.made ?? []
         if (me.own) do {
-          const made = await settled(kit.make!({ what: me.brief, lane, signal: control.signal, tokenBudget: Math.max(0, budget - used), waitingForPerson: () => waitsForPerson(key), ...steering, ...(resumed ? { resumed } : {}),
+          const made = await settled(kit.make!({ what: me.brief, beside, lane, signal: control.signal, tokenBudget: Math.max(0, budget - used), waitingForPerson: () => waitsForPerson(key), ...steering, ...(resumed ? { resumed } : {}),
             onObservation: (tool, observation) => noteSaved(taskId, id, outputCards([{ tool, args: {}, observation }], '')),
             onStart: sent,
             onToken: () => { inTools = 0; heard() },

@@ -119,12 +119,12 @@ const OWN_PART_ROWS = 8
 export async function makePart(world: World, message: string, job: MakeJob, tools: AgentTool[], native?: NativeTools): Promise<AgentLoopResult> {
   const own: World = { ...world, history: world.history.slice(-OWN_PART_ROWS) }
   delete own.team
-  const ran = await answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onProgress: job.onProgress, onStep: job.onStep, onUsage: job.onUsage, onObservation: job.onObservation, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ build: { what: job.what }, outputs: priorOutputLines(job.resumed?.made ?? []) }) })
+  const ran = await answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onProgress: job.onProgress, onStep: job.onStep, onUsage: job.onUsage, onObservation: job.onObservation, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ ...(job.beside ? { build: { what: job.what } } : {}), outputs: priorOutputLines(job.resumed?.made ?? []) }) })
   if (!ran.result) throw ran.failure
   return ran.result
 }
 
-function menuFor(world: World, channel: string, message: string, signal: AbortSignal | undefined, own?: NativeTools): AgentTool[] {
+function menuFor(world: World, channel: string, message: string, signal: AbortSignal | undefined, own?: NativeTools, heard: readonly string[] = []): AgentTool[] {
   const { paths, botId, machine } = world
   const lead = placeOfWorld(world).channel
   const workFolder = own?.cwd ?? join(taskRoot(paths), lead)
@@ -152,14 +152,14 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
     files: { readable: [], workFolder, consent: machine ? { ask: machine.ask } : {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted(), trash: async path => { await mkdir(join(paths.cache, 'trash'), { recursive: true }); await renameWithRetry(path, join(paths.cache, 'trash', `${Date.now()}-${basename(path)}`)) } } },
     ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), assertActive: () => signal?.throwIfAborted() } } : {}),
     host: { activity: async () => null, notifications: async () => [], approvals: standingStore(approvalsStore(paths.cache), paths, own?.opened), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
-    ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal), make: job => makePart(world, job.resumed?.prompt ?? message, job, menuFor(world, job.lane, message, job.signal, own), own) }, changed: () => {} } } : {}),
+    ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal), make: job => makePart(world, job.resumed?.prompt ?? [message, ...heard].join('\n'), job, menuFor(world, job.lane, message, job.signal, own), own) }, changed: () => {} } } : {}),
     pages: { engine: world.engine, step: () => {}, language: spokenIn(world.history, message) },
     ...(machine ? { apps: { desk: machine.desk, office: machine.office, ask: machine.ask, engine: world.engine, step: () => {}, language: spokenIn(world.history, message) }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message, card: what => machine.ask(what) } } : {}),
   })
 }
 
-export function worldTools(world: World, message: string, signal?: AbortSignal, native?: NativeTools): AgentTool[] {
-  return menuFor(world, placeOfWorld(world).channel, message, signal, native)
+export function worldTools(world: World, message: string, signal?: AbortSignal, native?: NativeTools, heard: readonly string[] = []): AgentTool[] {
+  return menuFor(world, placeOfWorld(world).channel, message, signal, native, heard)
 }
 
 const UNASKED_CHANGE = JSON.stringify({ changed: false, reason: 'The person has said nothing new in this step, so the job runs on as it stands.' })
@@ -271,7 +271,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     })().catch(error => { if (!signal?.aborted) flog('job-change', error); return undefined }))
   }
   const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); pledged ||= opened; calledSince = false; readChange(words) } return words })
-  let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
+  let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native, heard))
   const handOver = handOverFirst(!teammate)
   let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
   const owed = (): string | undefined => {
