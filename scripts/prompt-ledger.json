@@ -970,7 +970,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/part-tools.ts": {
-      "prose": 201,
+      "prose": 370,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/render-file.ts": {
@@ -1150,7 +1150,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/team-hire-tools.ts": {
-      "prose": 1499,
+      "prose": 1543,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/team-tools.ts": {

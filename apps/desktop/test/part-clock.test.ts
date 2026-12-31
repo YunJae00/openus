@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { LATE_CEILING_MS, type AgentTool } from 'core'
 import { readFileSync } from 'node:fs'
-import { DRY_READS, finishClock, partWrote, peerWork } from '../src/main/part-tools.js'
+import { DRY_READS, finishClock, partWrote, peerWork, RETURNED_ONCE } from '../src/main/part-tools.js'
 import { inCallerSlot, WorkerPool } from '../src/main/worker-pool.js'
 
 const rows = (query: string): string => `results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:\n- 결과 — https://a.example/1 — 요약 — 12월 17일`
@@ -127,7 +127,7 @@ it('a part whose only page read threw has looked: its hand-back with nothing fou
   part.end()
 })
 
-it('a part whose partial hand-back came back and which then ends its turn with nothing looked up since is not sent on: it ends with what was kept; one that looks again and hands back is taken as it is', async () => {
+it('a part whose partial hand-back came back and which then ends its turn with nothing looked up since is sent on once, told its hand-back is not taken yet, and ends with what was kept when it stops again; one that looks again and hands back is taken as done', async () => {
   const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async args => `page "Ferry" at ${String(args['url'])}\nFerry to the island: 07:40 and 13:10, 4,200 won one way.` }
   const brief = '섬 가는 배 시간과 요금, 하루 일정 짜기'
   const made = () => { const part = peerWork({ at: 'j1/p1', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', hop: 1 }, [page], []); part.begin(); return part }
@@ -138,6 +138,7 @@ it('a part whose partial hand-back came back and which then ends its turn with n
   const returned = JSON.parse(await call(stopped, 'hand_back', early)) as { accepted: boolean; keepLooking?: boolean; reason: string }
   expect(returned, 'the plan it wrote itself is not sent back for a source').toMatchObject({ accepted: false, keepLooking: true })
   expect(returned.reason).toContain('what it asks you to make from what you read (a plan, a pick, a summary) is yours to write')
+  expect(stopped.limits.owed(), 'sent on once').toBe(RETURNED_ONCE)
   expect(stopped.limits.owed(), 'the part ends with what was kept').toBeUndefined()
   expect(stopped.back()).toMatchObject({ status: 'partial', items: [{ text: early.items[0]!.text, sources: ['https://ferry.example/times'] }, { text: early.items[1]!.text, sources: [] }] })
   stopped.end()
@@ -146,7 +147,8 @@ it('a part whose partial hand-back came back and which then ends its turn with n
   await call(looked, 'hand_back', early)
   await call(looked, 'open_page', { url: 'https://ferry.example/fares' })
   expect(looked.handed.aborted).toBe(false)
-  expect(JSON.parse(await call(looked, 'hand_back', early))).toEqual({ accepted: true, status: 'partial', missing: 0 })
+  expect(JSON.parse(await call(looked, 'hand_back', early))).toEqual({ accepted: true, status: 'done', missing: 0 })
+  expect(looked.back()).toMatchObject({ status: 'done' })
   expect(looked.handed.aborted).toBe(true)
   expect(looked.limits.owed()).toBeUndefined()
   looked.end()
@@ -162,7 +164,7 @@ it('a partial hand-back is returned once and no more: sent again four minutes la
   expect(JSON.parse(await call(stuck, 'hand_back', early))).toMatchObject({ accepted: false, keepLooking: true })
   await vi.advanceTimersByTimeAsync(240_000)
   expect(stuck.limits.finishNow?.aborted, 'four minutes later nothing has told it to stop').toBe(false)
-  expect(JSON.parse(await call(stuck, 'hand_back', early)), 'the part\'s second word is taken').toEqual({ accepted: true, status: 'partial', missing: 0 })
+  expect(JSON.parse(await call(stuck, 'hand_back', early)), 'the part\'s second hand-back is taken').toEqual({ accepted: true, status: 'done', missing: 0 })
   expect(stuck.limits.finishNow?.aborted).toBe(false)
   expect(stuck.handed.aborted).toBe(true)
   stuck.end()

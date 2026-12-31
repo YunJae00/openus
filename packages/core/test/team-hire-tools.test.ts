@@ -524,7 +524,7 @@ describe('team hire tools', () => {
     expect(w.later).toEqual([['m1', 'm2', 'm3', 'm4']])
   })
 
-  it('a part handed back as partial before it is told to hand back is kept looking once, and taken the second time or once told', async () => {
+  it('a part handed back as partial before it is told to hand back is kept looking once; taken the second time it ended by its own choice and is stored as done, and only one told to hand back is stored as partial', async () => {
     const received: boolean[] = []
     let told = false
     const make = () => handBackTool({ brief: 'Lighthouse ferry fares and berth prices' }, (_back, ready) => received.push(ready), new Set(), () => told)
@@ -532,7 +532,7 @@ describe('team hire tools', () => {
     const early = make()
     expect(JSON.parse(await early.run({ items, status: 'partial' }, { task: '' }))).toMatchObject({ accepted: false, keepLooking: true })
     expect(received).toEqual([false])
-    expect(JSON.parse(await early.run({ items, status: 'partial' }, { task: '' }))).toMatchObject({ accepted: true, status: 'partial' })
+    expect(JSON.parse(await early.run({ items, status: 'partial' }, { task: '' }))).toMatchObject({ accepted: true, status: 'done' })
     expect(received).toEqual([false, true])
     told = true
     expect(JSON.parse(await make().run({ items, status: 'partial' }, { task: '' }))).toMatchObject({ accepted: true, status: 'partial' })
@@ -547,14 +547,14 @@ describe('team hire tools', () => {
     const send = async () => JSON.parse(await tool.run({ items: [{ text: 'Cabin 64,000 won a night; walk plan not written yet', sources: ['https://orchard.example/cabins'] }], status: 'partial' }, { task: '' })) as { accepted: boolean; keepLooking?: boolean; reason?: string; timeLeftMs?: number }
     const first = await send()
     expect(first).toMatchObject({ accepted: false, keepLooking: true })
-    expect(first.reason).toContain('comes back this once; your next hand-back is taken as it is')
+    expect(first.reason).toContain('comes back this once; your next hand-back is taken as it is, and what it still lacks it says in an item')
     expect(first.reason).toContain('is yours to write')
     expect(first.reason).toContain('your own choices included, the status is done')
     expect(first.reason).not.toMatch(/time|sources/)
     expect(first.timeLeftMs).toBeUndefined()
     found++
-    expect(await send(), 'a new page does not make it a first return again').toEqual({ accepted: true, status: 'partial', missing: 0 })
-    expect(await send()).toEqual({ accepted: true, status: 'partial', missing: 0 })
+    expect(await send(), 'a new page does not make it a first return again').toEqual({ accepted: true, status: 'done', missing: 0 })
+    expect(await send()).toEqual({ accepted: true, status: 'done', missing: 0 })
     expect(dry).toBe(0)
     expect(received).toEqual([false, true, true])
   })

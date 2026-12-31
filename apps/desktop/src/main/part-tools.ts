@@ -47,19 +47,21 @@ export async function peerJob(paths: VaultPaths, botId: string, peer: PeerTurn):
 }
 
 export const NOT_BACK = JSON.stringify({ unfinished: { handedBack: false, reason: 'nothing of your part is handed back, and words written here reach nobody. What you are told on the way changes the part and is not a question to answer. Do the part now with your tools and hand it back' } })
+export const RETURNED_ONCE = JSON.stringify({ unfinished: { handedBack: false, reason: 'your hand-back came back once and is not taken yet, so the part is still yours. Add what you can still look up or write, then hand back again; that one is taken as it is' } })
 export interface PeerWork { tools: AgentTool[]; limits: { owed(): string | undefined; lookup?: true; finishNow?: AbortSignal }; handed: AbortSignal; begin(): void; end(): void; cut(): boolean; timedOut(): boolean; back(wrote?: string): HandBack | undefined; said(): string }
 export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[], scale = 1, notes: (at: string) => string[] = () => [], picked: (at: string, back: HandBack) => void = () => undefined): PeerWork {
   const round = new AbortController(), sources = new Set<string>(), names = new Set<string>(), titles = new Map<string, string>(), finish = finishClock(sources, peer.at)
-  let ready: HandBack | undefined, given: HandBack | undefined, words = '', ceiling: ReturnType<typeof setTimeout> | undefined, late = false, begun = false, worked = false, passedOn = false
+  let ready: HandBack | undefined, given: HandBack | undefined, words = '', ceiling: ReturnType<typeof setTimeout> | undefined, late = false, begun = false, worked = false, passedOn = false, returned = false
   const overdue = (): void => { late = true; round.abort() }
   const arm = (ms: number): void => { clearTimeout(ceiling); ceiling = setTimeout(overdue, ms) }
   arm(LATE_CEILING_MS * scale)
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
   const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => partAsk(peer.part), { read: finish.read }, sources, titles, !!peer.part.lookup, () => peer.ask ?? peer.goal)
-  const handBack = handBackTool(peer.part, (back, done, wrote) => { const now = back && heldBack(back, given); if (now) given = now; if (done) { ready = now; words = wrote || words; round.abort(); if (now) picked(peer.at, now) } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup, landed: () => notes(peer.at), refused: text => { words = text || words }, found: () => sources.size, dry: finish.read })
+  const handBack = handBackTool(peer.part, (back, done, wrote) => { const now = back && heldBack(back, given); if (now) given = now; if (done) { ready = now; words = wrote || words; round.abort(); if (now) picked(peer.at, now) } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup, landed: () => notes(peer.at), refused: text => { words = text || words }, found: () => sources.size, returned: () => { returned = true }, dry: finish.read })
   const tried = (tool: AgentTool): AgentTool => ({ ...tool, run: (args, context) => { worked = true; return tool.run(args, context) }, ...(tool.runRich ? { runRich: (args, context) => { worked = true; return tool.runRich!(args, context) } } : {}) })
   const asks = asking.map((tool): AgentTool => ({ ...tool, run: async (args, context) => { const out = await tool.run(args, context); passedOn ||= whatStarted(out).started; return out } }))
-  const owed = (): string | undefined => ready || passedOn || given && (worked || given.items.length) || finish.now.aborted || (!peer.part.lookup && worked) ? undefined : NOT_BACK
+  const sentOn = (): boolean => { const on = returned && !ready && !finish.now.aborted; returned = false; return on }
+  const owed = (): string | undefined => sentOn() ? RETURNED_ONCE : ready || passedOn || given && (worked || given.items.length) || finish.now.aborted || (!peer.part.lookup && worked) ? undefined : NOT_BACK
   return {
     tools: [...own.map(tool => tried(withNotes(keepNames(reads.find(one => one.name === tool.name) ?? tool, names), () => notes(peer.at)))), ...asks, handBack],
     limits: { owed, ...(peer.part.lookup ? { lookup: true, finishNow: finish.now } : {}) },
