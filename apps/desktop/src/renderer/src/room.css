@@ -214,6 +214,9 @@ button.room-chip:hover { background: var(--fill-control); }
 .work-panel-act { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; color: var(--text-2); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
 .work-panel-act:hover { background: var(--fill-control); color: var(--text); }
 .preview-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; margin: 0; }
+.work-panel > .preview-card { flex: 1; justify-content: center; padding: var(--space-3); border-radius: var(--radius-box); background: var(--fill-card); }
+.work-panel > .preview-card .preview-card-stage { background: var(--bg-window); }
+.work-panel > .preview-card .preview-card-caption { text-align: center; }
 .work-doc { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
 .work-doc > .settings-skeleton { padding: 0; }
 .work-doc-newer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 6px; margin: 0; padding: var(--space-2) 0; background: var(--bg-window); }

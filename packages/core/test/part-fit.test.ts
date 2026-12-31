@@ -193,6 +193,28 @@ test('a bot a part makes is named by the head of the row\'s label, or of the new
   expect((await loadBots(d.paths)).filter(bot => bot.id !== d.lead.id).map(bot => [bot.name, bot.madeFor?.covers])).toEqual(names.map((who, at) => [who, labels[at]]))
 })
 
+test('a hand-out whose opening sentence names teammates while every row goes to an unnamed helper starts nothing and comes back as a fact with the names; the same rows with a name on each start, a sentence that names nobody starts the helpers, and a bot made for a job\'s part, whose name is a subject, is not such a name', async () => {
+  const d = await desk()
+  await createBot(d.paths, { name: '가람' })
+  await createBot(d.paths, { name: '누리' })
+  await d.assign(job('t1', d.lead, '화분 하나 봇 만들어서 살펴줘'), [{ who: '화분 조사', covers: '몬스테라 물 주기', brief: '몬스테라 물 주는 간격' }])
+  const before = (await loadBots(d.paths)).map(bot => bot.id).sort()
+  const call = async (id: string, say: string, parts: Record<string, unknown>[]) => {
+    const task = job(id, d.lead, '가람이랑 누리한테 현악기 대여료 알아보게 해줘')
+    const host: AssignHost = { change: async work => work(task, [task]), release: async () => undefined, later: async () => undefined, running: async () => [], ...peerEnds(d.paths, task), said: () => task.goal, job: () => ({ change: async () => undefined, later: async () => undefined }) }
+    return { task, out: JSON.parse(await assignTool(d.paths, host, () => undefined).run({ say, ask: task.goal, newBots: 'none', parts }, { task: '' }) as string) as Facts }
+  }
+  const rows = [{ covers: '첼로 대여료' }, { covers: '비올라 대여료' }]
+  const promised = await call('t2', '가람, 누리에게 나눠서 알아보게 할게요.', rows)
+  expect(promised.out.started).toEqual([])
+  expect(promised.out.refused).toEqual([{ reason: 'say-names-a-teammate-and-no-row-names-anyone', teammates: ['가람', '누리'], forTheirWork: 'their name as who on that row', forHelpers: 'a say that names no teammate' }])
+  expect(promised.task.team).toBeUndefined()
+  expect((await loadBots(d.paths)).map(bot => bot.id).sort()).toEqual(before)
+  expect((await call('t3', '가람, 누리에게 나눠서 알아보게 할게요.', [{ who: '가람', covers: '첼로 대여료' }, { who: '누리', covers: '비올라 대여료' }])).out.started).toEqual([{ who: '가람', part: '첼로 대여료' }, { who: '누리', part: '비올라 대여료' }])
+  expect((await call('t4', '대여료를 나눠서 알아볼게요.', rows)).out.started).toEqual([{ part: '첼로 대여료' }, { part: '비올라 대여료' }])
+  expect((await call('t5', '화분 조사 말고 악기 대여료를 알아볼게요.', [{ covers: '하프 대여료' }])).out.started).toEqual([{ part: '하프 대여료' }])
+})
+
 test('a teammate\'s name among other words of the whom-field never chooses whom a nameless row goes to: such a call starts nothing, makes no bot and comes back as a fact with the name, and the same rows with a name on each start; a field that is a teammate\'s stored name and nothing else gives that teammate the rows; with a named row or no stored name in the field the nameless rows make their own bots', async () => {
   const d = await desk()
   await d.assign(job('t1', d.lead, '화분 하나 봇 만들어서 살펴줘'), [{ who: '화분 조사', covers: '몬스테라 물 주기', brief: '몬스테라 물 주는 간격' }])

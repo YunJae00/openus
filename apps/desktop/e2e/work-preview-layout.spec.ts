@@ -1,9 +1,9 @@
 import { expect, test, _electron as electron, type Page } from '@playwright/test'
 import { appendBotTurn, createBot, createTask, initVault, resetBotsToV2, updateTask } from 'core'
-import { mkdir, mkdtemp } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowPng, windowSize } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -86,7 +86,7 @@ test('app screens are tabs in a panel docked beside each bot\'s own chat, leave 
   } finally { await closeTestApp(app) }
 })
 
-test('a finished page in the work panel has one caption under its picture: the site, then how long ago', async () => {
+test('a finished page in the work panel fills the panel, centred, with one caption under its picture: the site, then how long ago', async () => {
   await mkdir(TMP, { recursive: true })
   const paths = await initVault(await mkdtemp(join(TMP, 'preview-caption-')), { git: false })
   await resetBotsToV2(paths)
@@ -124,5 +124,13 @@ test('a finished page in the work panel has one caption under its picture: the s
     expect(boxes.text.left).toBeGreaterThanOrEqual(boxes.stage.left)
     expect(boxes.text.right).toBeLessThanOrEqual(boxes.stage.right + 1)
     expect(Math.abs(boxes.stage.width / boxes.stage.height - 1280 / 720)).toBeLessThan(0.03)
+    const fill = await panel.evaluate(element => {
+      const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect()
+      const card = box('[data-testid=preview-card]'), stage = box('.preview-card-stage'), text = box('.preview-card-caption'), foot = parseFloat(getComputedStyle(element).paddingBottom)
+      return { void: Math.round(element.getBoundingClientRect().bottom - foot - card.bottom), above: Math.round(stage.top - card.top), below: Math.round(card.bottom - text.bottom) }
+    })
+    expect(fill.void).toBe(0)
+    expect(Math.abs(fill.above - fill.below)).toBeLessThanOrEqual(1)
+    await writeFile(join(TMP, 'work-panel-live.png'), await windowPng(app, page))
   } finally { await closeTestApp(app) }
 })

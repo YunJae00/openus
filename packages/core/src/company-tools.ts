@@ -337,6 +337,8 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const wanted = said(args['newBots'], 60), bots = !host.members && !!wanted && !fold(wanted).startsWith(NO_BOTS)
       const read = (each ? crew.map(name => ({ who: name, covers: each })) : asked).map(partOf).map(briefed), roster = bots ? await loadBots(paths) : [], held = bots ? [...(await loadArchivedBots(paths)).map(bot => bot.name.trim()), host.person?.() ?? ''] : [], mates = bots && read.length && read.every(part => !part.who) ? teammates(roster, host.self) : [], whom = mates.find(bot => fold(bot.name) === fold(wanted))?.name.trim(), inField = whom ? [] : namedIn(wanted, mates)
       if (inField.length) return nothing('newBots-holds-a-teammate-and-no-row-names-anyone', { teammates: inField, forTheirWork: 'their name as who on that row', forANewBot: 'a new name as who on that row' })
+      const promised = !host.members && !bots && !!say && !!read.length && read.every(part => !part.who) ? namedIn(say, teammates(await loadBots(paths), host.self).filter(bot => !bot.madeFor)) : []
+      if (promised.length) return nothing('say-names-a-teammate-and-no-row-names-anyone', { teammates: promised, forTheirWork: 'their name as who on that row', forHelpers: 'a say that names no teammate' })
       const parts = read.map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || whom || ownName(part.covers, roster, held) } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined

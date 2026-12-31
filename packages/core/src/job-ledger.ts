@@ -172,7 +172,7 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 }
 
 const NOTHING_WAY = 'it found nothing'
-export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: its name from Rows, what they handed back for the ask card, source link; nothing after it. A cell holds what they made itself, each price, pick and day of a plan, never a remark that they made it.'
+export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: its name from Rows, one column for each thing the ask card asks of every part, source link; nothing after it. A cell holds what they made itself, each price, pick and day of a plan, never a remark that they made it.'
 export function resultRows(task: DelegatedTask, helper?: HelperName): string {
   const tags = tabledParts(task).map(m => partTag(task, m)), told = ({ name, covers }: PartTag): boolean => !!name && name.trim().split(/\s+/).every(word => fold(covers).includes(fold(word))), alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
   return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map(tag => tagText(tag.name && (alike || told(tag)) ? { ...tag, covers: '' } : tag, helper)).join('; ')}.` : ''
