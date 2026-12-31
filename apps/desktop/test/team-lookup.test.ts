@@ -129,7 +129,7 @@ it('a lookup member told a page needs the person reads on instead of ending the 
   expect(one).toMatchObject({ state: 'done', review: ACCEPTED, result: '서울 12도', sources: ['https://weather.example'] })
   expect(said.filter(line => line.includes('ASK: '))).toEqual([])
   expect(said).toHaveLength(3)
-  for (const line of said) expect(line).toContain('needs the person')
+  for (const line of said) expect(line).toContain(line.startsWith('ask_person') ? 'Nobody answers a question on a part' : 'needs the person')
 })
 
 it('hands the lead each member\'s hand-back with its page and does not wait for a straggler past the limit: the straggler is told as still working with what it read, and is unfinished when its late time is up', async () => {

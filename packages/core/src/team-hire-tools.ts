@@ -29,12 +29,13 @@ const CHAIN_CAP_MS = 45_000
 const MAKE_CAP_MS = 60_000
 export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 600_000
-const PARTIAL_EARLY = { accepted: false as const, keepLooking: true, reason: 'Handed back as partial while the part can still go on. What the ask leaves open is yours to choose and say, and what it asks you to make from what you read (a plan, a pick, a summary) is yours to write, with the pages it rests on as its sources; look up what is still missing with your tools, then hand back again.' }
+const PARTIAL_EARLY = { accepted: false as const, keepLooking: true, reason: 'Handed back as partial while the part can still go on. What the ask leaves open is yours to choose and say, and what it asks you to make from what you read (a plan, a pick, a summary) is yours to write, with the pages it rests on as its sources; look up what is still missing with your tools, then hand back again. With all it asks for in your items, your own choices included, the status is done.' }
 const NOT_LOOKED = { accepted: false as const, reason: 'Nothing has been looked up for this part yet. Look it up with your tools first, then hand back what they return.' }
+export const NOBODY_THERE = 'Nobody answers a question on a part. What the ask leaves open (when, how many, how much, which one) is yours to choose: choose it, say in your items what you chose, and do the whole part with it. A choice of yours is not a missing part.'
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
 
 export function skipWalls(tool: AgentTool): AgentTool {
-  const skip = (text: string): string => parseAsk(text) ? WALL_UNREAD : text
+  const skip = (text: string): string => parseAsk(text) ? tool.name === 'ask_person' ? NOBODY_THERE : WALL_UNREAD : text
   return { ...tool, run: async (args, context) => skip(await tool.run(args, { ...context, unattended: true })), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, { ...context, unattended: true }); return { ...out, text: skip(out.text) } } } : {}) }
 }
 
@@ -75,7 +76,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (!back.items.every(sound)) return refused({ accepted: false, reason: 'Every item needs text and sources.' })
       const unread = back.items.flatMap(item => item.sources).find(source => !read(source))
       if (unread !== undefined && unseen()) return refused(NOT_LOOKED)
-      if (unread !== undefined) return refused({ accepted: false, reason: `Not an address and not a note, chat or file you read in this part: ${JSON.stringify(unread)}. ${names.size ? 'Give the address, or the name as your tool returned it.' : 'No note, chat or file was read here, so only a web address can be a source.'} With nothing found, hand back status nothing with no items.` })
+      if (unread !== undefined) return refused({ accepted: false, reason: `Not an address and not a note, chat or file you read in this part: ${JSON.stringify(unread)}. ${names.size ? 'Give the address, or the name as your tool returned it; what you made from what you read takes the pages it rests on.' : 'No note, chat or file was read here, so only a web address can be a source.'} With nothing found, hand back status nothing with no items.` })
       if (back.items.some(item => !writtenIn(item.text, language))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)

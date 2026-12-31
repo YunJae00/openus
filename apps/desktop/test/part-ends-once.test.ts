@@ -3,8 +3,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { ANSWER_FROM_THIS, createBot, createTask, formatAsk, jobDueMs, listTasks, runBot, updateTask, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
-import { WALL_UNREAD } from 'core/src/bot-page-tools'
+import { ANSWER_FROM_THIS, NOBODY_THERE, createBot, createTask, formatAsk, jobDueMs, listTasks, runBot, updateTask, type AgentTool, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 import { DRY_READS, peerWork } from '../src/main/part-tools.js'
 import { teamRunner, tellLine, type TurnKit } from '../src/main/team-runner.js'
 import { roleMenu } from '../src/main/tool-kit.js'
@@ -177,7 +176,7 @@ it('a line for a named teammate comes with its next tool result as data, with no
   expect(next).toContain(leaf('a'))
   expect(next.endsWith(`\n\n${line}`)).toBe(true)
   expect(next).not.toMatch(WRAPPED)
-  expect(asked).toContain(WALL_UNREAD)
+  expect(asked).toContain(NOBODY_THERE)
   expect(part.asked).toBeUndefined()
   const lead = vendor(async turn => { await turn.call('ask_person', { question: '어느 온실 말씀이세요?' }); return '' })
   const led = await runBot({ engine: lead.engine, workdir: '/w' as EngineCwd, tools: [ask] }, '온실 물 주는 날 정해줘', { guided: false })
@@ -244,7 +243,7 @@ it('a line for the whole job reaches a working helper with its next tool result 
   await vi.waitFor(() => expect(w.reported.length).toBeGreaterThan(0))
   expect(next).toContain(tellLine('흙은 물 빠짐 좋은 것만'))
   expect(next).not.toMatch(WRAPPED)
-  expect(asked).toContain(WALL_UNREAD)
+  expect(asked).toContain(NOBODY_THERE)
   expect(state).toBe('working')
   expect((await w.members())[0]).toMatchObject({ state: 'done', handBack: { status: 'done' } })
 })
@@ -322,7 +321,10 @@ it('a job of four parts with a fifth added three seconds in: no clock tells a pa
 
 it('a part that makes something has no way to wait for the person either: on a teammate\'s menu ask_person answers that nobody is there, and on the lead\'s it still asks', async () => {
   const maker = roleMenu([ask], 'teammate').find(tool => tool.name === 'ask_person')!
-  expect(await maker.run({ question: '화분 색은 뭘로 할까요?' }, { task: '' })).toBe(WALL_UNREAD)
+  expect(await maker.run({ question: '화분 색은 뭘로 할까요?' }, { task: '' })).toBe(NOBODY_THERE)
+  expect(NOBODY_THERE).toContain('yours to choose')
+  expect(NOBODY_THERE).toContain('not a missing part')
+  expect(NOBODY_THERE).not.toMatch(/sign-in|source|robot/)
   expect(await roleMenu([ask], 'lead')[0]!.run({ question: '화분 색은 뭘로 할까요?' }, { task: '' })).toBe(formatAsk('화분 색은 뭘로 할까요?', []))
 })
 

@@ -19,7 +19,7 @@ import { evidenceFault } from './work-evidence.js'
 import { pageDelta } from './page-delta.js'
 import { pacedTools } from './engine/pace.js'
 import { TASK_TOKEN_BUDGET } from './delegated-tasks.js'
-import { ANSWER_FROM_THIS, LEAD_ALWAYS, USE_WEB } from './team-hire-tools.js'
+import { ANSWER_FROM_THIS, LEAD_ALWAYS, NOBODY_THERE, USE_WEB } from './team-hire-tools.js'
 import { closedCut, delivered } from './outside.js'
 import { contextExcerpt } from './context-excerpt.js'
 import { statSync } from 'node:fs'
@@ -114,7 +114,7 @@ export const EMITTERS: readonly { row: EmitterRow; texts: readonly string[]; cha
   { row: 'landed', texts: [LANDED_HEAD], charge: 'bytes' },
   { row: 'step', texts: [RETRY_STEP, COMMANDS_ALLOWED], charge: 'bytes' },
   { row: 'once', texts: [BUDGET_WARNING], charge: 'start' },
-  { row: 'tool', texts: [LENGTH_LINE, PICTURE_LINE, WALL_UNREAD, 'The question is already with the person. Reply with that question and nothing else.', 'A card is already with the person. End your answer now, in one line.', 'The turn already ended with your last reply to the person. Call nothing more.', 'The question is with the person. Reply with exactly that question and nothing else.', 'that tool is not available this turn', 'The call was canceled.', CUT_HELD, CUT_EMPTY, 'This turn has no commands.', 'The permission check failed.'], charge: 'bytes' },
+  { row: 'tool', texts: [LENGTH_LINE, PICTURE_LINE, WALL_UNREAD, NOBODY_THERE, 'The question is already with the person. Reply with that question and nothing else.', 'A card is already with the person. End your answer now, in one line.', 'The turn already ended with your last reply to the person. Call nothing more.', 'The question is with the person. Reply with exactly that question and nothing else.', 'that tool is not available this turn', 'The call was canceled.', CUT_HELD, CUT_EMPTY, 'This turn has no commands.', 'The permission check failed.'], charge: 'bytes' },
 ]
 const spent = new Set<string>()
 const byteSize = (text: string): number => Buffer.byteLength(text)

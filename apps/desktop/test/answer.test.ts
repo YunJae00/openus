@@ -79,7 +79,7 @@ describe('answer is the one entry the app and the runner share', () => {
     await addBotTask(world.paths, helper.id, { name: '장부', goal: '반찬 가게 장부 맞춰 줘', schedule: { days: [], hour: 21, minute: 0, on: '2031-03-09' } })
     await answer(world, '이번 주에 잡힌 거 있어?', { tools: [kit] })
     await answer(world, '이번 주에 잡힌 거 있어?', { tools: [] })
-    const line = 'Their timetable, 2 kept by schedule: "베란다 화분 물 주라고 알려 줘" Tue, Sat 07:30; "반찬 가게 장부 맞춰 줘" 2031-03-09 21:00, once, 모아\'s.'
+    const line = 'Their timetable, 2 kept by schedule: "베란다 화분 물 주라고 알려 줘" Tue, Sat 07:30; "반찬 가게 장부 맞춰 줘" 2031-03-09 21:00, once, 모아\'s. Asked what is on their schedule, answer from this list first; a calendar in an app or on a page is opened only when they name it.'
     expect(seen.map(job => job.prompt.includes(line))).toEqual([false, true, false])
     expect(seen[0]!.prompt).not.toContain('Their timetable')
   })
