@@ -146,7 +146,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const part = options.role === 'teammate' || options.role === 'build'
   const steered = options.steered
   const wanted: string[] = [contextExcerpt(task, 600)]
-  let touched = false, unanswered: string[] = [...wanted], stepsHeard = 0
+  let touched = false, unanswered: string[] = [...wanted], stepsHeard = 0, owing = ''
   const steerText = part ? (text: string, said: string[]): string => [text, ...said].filter(Boolean).join('\n\n')
     : (text: string, said: string[]): string => text || touched || shown || steps.length || !said.length ? withSteer(text, said) : `${STEER_BOTH}${quoted([...wanted, ...said])}${STEER_START}`
   let callText = ''
@@ -647,11 +647,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     touched ||= shown && seen
     if (seen && shown || steps.length > stepsHeard) unanswered = []
     const asked = seen || part ? said : [...unanswered, ...said]
+    const again = owing && !shown ? [owing] : []
     stepsHeard = steps.length
     shown = false
     unanswered.push(...said)
     if (unsaid) return `${notes.join('')} ${steerText('', said)}`
-    return steerText([...back, ...notes].filter(Boolean).join('\n\n'), asked)
+    return steerText([...back, ...again, ...notes].filter(Boolean).join('\n\n'), asked)
   }
   const hear = async (): Promise<void> => {
     while (steered && !listening.aborted) {
@@ -722,7 +723,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     for (let owed = owes(), round = 0; owed && round < OWED_ROUNDS; owed = owes(), round++) {
       const answered = session, said: boolean = spoke
       held = [...held ?? [], () => options.onReset?.()]
-      const wrote = await followUp(owed)
+      owing = owed
+      const wrote = await followUp(owed).finally(() => { owing = '' })
       if (options.unhanded?.(wrote)) { held = undefined; session = answered; spoke = said }
       else release()
       await takeLate()

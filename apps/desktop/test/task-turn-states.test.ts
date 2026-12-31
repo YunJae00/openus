@@ -195,7 +195,7 @@ const ownStops: { id: string; builds?: string[]; make: (job: MakeJob, desk: Desk
   { id: 'S9', builds: [notice, minutes], make: () => new Promise(() => undefined), ready: working, before: [started], parts: [STOPPED, STOPPED] },
   { id: 'S10', make: () => new Promise(() => undefined), ready: working, before: [started], parts: [STOPPED] },
   { id: 'S11', make: async (job, desk) => { await working(desk); await desk.team.askFor(job.lane, async () => 'approve')!({ words: 'Open the library page', url: 'https://library.example/notes' }); return { answer: '' } }, ready: desk => vi.waitFor(async () => expect((await desk.jobs('누리')).flatMap(job => job.approvals.filter(card => !card.answer))).toHaveLength(1)), before: [started, expect.stringContaining('card:') as string], parts: [STOPPED] },
-  { id: 'S12', make: async (_job, desk) => { await working(desk); return { answer: '회의록 문서를 만들었어요.' } }, ready: desk => vi.waitFor(() => expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)), before: [started], parts: [{ state: 'released' }] },
+  { id: 'S12', make: async (_job, desk) => { await working(desk); return { answer: '' } }, ready: desk => vi.waitFor(() => expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)), before: [started], parts: [{ state: 'released' }] },
 ]
 
 for (const row of ownStops) {

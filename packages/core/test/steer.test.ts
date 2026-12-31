@@ -113,3 +113,24 @@ it('words that arrive while a tool call is being written do not cut the model ca
   expect(await run('call')).toEqual({ cuts: 0, ran: 1, calls: 1, inResult: 1 })
   expect(await run('text')).toMatchObject({ cuts: 1, ran: 0 })
 })
+
+it('words that cut a round the session still owes come with the owed fact again, so the reply the person never saw is not taken for said', async () => {
+  const OWED = JSON.stringify({ unfinished: { reason: 'the person never saw your reply; write the whole reply again' } })
+  const queue: string[] = [], prompts: string[] = [], wakes = new Set<() => void>()
+  let cut = ''
+  const runTools = async (job: ToolSessionJob): Promise<ToolSessionResult> => {
+    prompts.push(job.prompt)
+    job.onResponseStart?.()
+    if (prompts.length === 1) { job.onToken?.('Three ferry times: 7, 9 and 11.'); return { answer: 'Three ferry times: 7, 9 and 11.' } }
+    cut = await new Promise<string>(take => { job.onSteerable?.(async text => { take(text); return true }); queue.push('뱃시간 아직이에요?'); for (const go of [...wakes]) go() })
+    job.onSteerable?.(null)
+    job.onToken?.('금방 드릴게요. 배는 7시, 9시, 11시에 있어요.')
+    return { answer: '금방 드릴게요. 배는 7시, 9시, 11시에 있어요.' }
+  }
+  let told = false
+  await runToolSession({ engine: { id: 'claude', runTools } as unknown as Engine, workdir: '/w' as EngineCwd, tools: [] }, '섬 가는 배 시간 세 개만 알려줘', { owed: () => told ? undefined : (told = true, OWED), takeSteer: () => queue.splice(0), steered: signal => new Promise<void>(go => { if (queue.length) go(); wakes.add(go); signal.addEventListener('abort', () => go(), { once: true }) }) })
+  expect(prompts[1]).toBe(OWED)
+  expect(cut).toContain(OWED)
+  expect(cut).toContain('"뱃시간 아직이에요?"')
+  expect(cut.indexOf(OWED)).toBeLessThan(cut.indexOf('뱃시간'))
+})

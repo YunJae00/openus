@@ -42,6 +42,7 @@ import {
   transitionJob,
   type JobEvent,
   resultOwed,
+  wholeResult,
   toldBy,
   scheduledTurn,
   setAside,
@@ -478,7 +479,8 @@ export function taskRunner(deps: {
     const all = await listTasks(paths), peer = started.from && !extra?.report ? await peerTurn(started, all) : undefined
     const job = peer && await peerJob(paths, started.botId, peer), asked = job ? { ...request, message: job.task } : request
     if (peer) briefs.set(peerItemId(started.from!.job, started.from!.part), peer.part)
-    const sent = withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(asked, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(peer && job ? { peer: { value: peer, enumerable: true }, teammate: { value: job.persona, enumerable: true } } : {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true }, ...(personStarted(started, all) ? { forPerson: { value: true as const, enumerable: true } } : {}) }), ...(extra?.report && handedOut(started) ? {} : { tokenBudget: { value: rootLeft(all, rootOf(started)), enumerable: true } }) })))
+    const whole = extra?.report ? wholeResult(started) : undefined
+    const sent = whole ? Promise.resolve() : withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(asked, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(peer && job ? { peer: { value: peer, enumerable: true }, teammate: { value: job.persona, enumerable: true } } : {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true }, ...(personStarted(started, all) ? { forPerson: { value: true as const, enumerable: true } } : {}) }), ...(extra?.report && handedOut(started) ? {} : { tokenBudget: { value: rootLeft(all, rootOf(started)), enumerable: true } }) })))
     await sent.finally(async () => {
       const kinds = peer ? takePartTrail(peer.at) : []
       if (kinds.length) await updateTask(paths, id, t => { t.steps = [...t.steps ?? [], ...kinds].filter((kind, at, every) => kind !== every[at - 1]).slice(-STEPS_KEPT) })
@@ -486,7 +488,7 @@ export function taskRunner(deps: {
     if (peer) briefs.delete(peerItemId(started.from!.job, started.from!.part))
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
-    const ended = deps.outcome(request.channel ?? ''), outcome = peer && ended ? { ...ended, unfinished: false } : ended
+    const ended: TurnOutcome | undefined = whole ? { answer: whole, asked: false, unfinished: false, steps: 0, files: teamFiles(started), delivered: true } : deps.outcome(request.channel ?? ''), outcome = peer && ended ? { ...ended, unfinished: false } : ended
     said.set(id, [said.get(id), request.message, outcome?.said].filter(Boolean).join('\n'))
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)

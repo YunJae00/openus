@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { writeJsonFile, jobBoard, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, resultFacts, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, finish, peerHistory, peerThread, sendPeer, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
+import { writeJsonFile, jobBoard, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, resultFacts, toldBy, continuationPrompt, wholeResult, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, finish, peerHistory, peerThread, sendPeer, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
 import { helperIn, spokenIn } from './task-closing.js'
 import { answer, greet, openWorld, peekIn, placeOfWorld, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
@@ -602,7 +602,9 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
             const states = current.team?.members.map(member => ({ name: member.role, state: member.state })) ?? []
             const reportStartedAt = performance.now()
             let reportShown = Infinity
-            const result = (await answer(world, continuationPrompt(current, 'report', '', helperIn(spokenIn(world.history))), { signal: stop.signal, internal: true, waits: true, result: true, onToken: text => { if (text.trim()) reportShown = Math.min(reportShown, shownNow()) } })).trace
+            const whole = wholeResult(current)
+            if (whole) world.history.push({ role: 'assistant', text: whole, result: true })
+            const result: AnswerTrace = whole ? { message: '', steps: [], first: { text: whole, ms: 0 }, final: { text: whole, ms: 0 }, end: 'done' } : (await answer(world, continuationPrompt(current, 'report', '', helperIn(spokenIn(world.history))), { signal: stop.signal, internal: true, waits: true, result: true, onToken: text => { if (text.trim()) reportShown = Math.min(reportShown, shownNow()) } })).trace
             if (result.first) reportVisibleAt = Math.min(reportVisibleAt, reportShown, shownNow())
             turns.push(result)
             if (result.final.text.trim()) await updateTask(world.paths, id, job => markTold(job, toldBy(current)))

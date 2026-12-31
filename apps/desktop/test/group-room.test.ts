@@ -388,9 +388,9 @@ it('a member making a file in a group leaves the floor: another member answers m
   await vi.waitFor(() => expect(verdicts).toEqual(['approve']))
   expect((await view()).waiting).toBeUndefined()
   end()
-  await vi.waitFor(async () => expect((await desk.lines()).at(-1)).toBe('가람>가람: 캠핑 준비물 표 만들었어요.'))
+  await vi.waitFor(async () => expect((await desk.lines()).at(-1)).toBe('가람>준비물 표를 만들었어요.'))
   await desk.idle()
-  expect(await desk.lines()).toEqual(['나>@가람 캠핑 준비물 표로 만들어 줘', '가람>가람: 준비물 표 만들게요.', '나>@나린 텐트는 누가 챙겨?', '나린>나린: 텐트는 제가 챙길게요.', '가람>가람: 캠핑 준비물 표 만들었어요.'])
+  expect(await desk.lines()).toEqual(['나>@가람 캠핑 준비물 표로 만들어 줘', '가람>가람: 준비물 표 만들게요.', '나>@나린 텐트는 누가 챙겨?', '나린>나린: 텐트는 제가 챙길게요.', '가람>준비물 표를 만들었어요.'])
   expect(await desk.room('가람')).toEqual(['card:Read the gear list:approved'])
 })
 

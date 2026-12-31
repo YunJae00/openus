@@ -28,7 +28,7 @@ const openCard = (paths: VaultPaths, not?: string) => vi.waitFor(async () => {
 const leadEnded = (desk: Awaited<ReturnType<typeof peerDesk>>) => vi.waitFor(async () => expect((await desk.jobs('누리'))[0]!.state).toBe('waiting'))
 const own = async (desk: Awaited<ReturnType<typeof peerDesk>>) => (await desk.jobs('누리'))[0]?.team?.members.filter(m => m.own).map(m => m.state) ?? []
 
-it('O1 O3 O5 O6: build hands the file to a part of the bot\'s own, the slot is free at once, a later question is answered while the part works, and the part\'s file comes back through one result step', async () => {
+it('O1 O3 O5 O6: build hands the file to a part of the bot\'s own, the slot is free at once, a later question is answered while the part works, and the part\'s file comes back as the one result with no result step', async () => {
   const work = maker(), facts: Record<string, unknown>[] = []
   const desk = await peerDesk(['누리'], async step => {
     if (step.extra?.report) return said('동아리 회비 장부를 만들었어요.')
@@ -53,12 +53,12 @@ it('O1 O3 O5 O6: build hands the file to a part of the bot\'s own, the slot is f
   work.finish[0]!({ answer: '회비 장부를 만들었어요.', files: [{ name: '회비 장부.xlsx', href: 'dues.xlsx' }] })
   await desk.idle()
   expect(shown).toEqual([{ name: '회비 장부.xlsx', href: 'dues.xlsx' }])
-  expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
+  expect(desk.turns.filter(turn => turn.report)).toHaveLength(0)
   const [job] = await desk.jobs('누리')
   expect(job!.state).toBe('done')
   expect(job!.team!.members.filter(m => m.own).map(m => ({ result: m.result, ended: m.ended }))).toEqual([{ result: '회비 장부를 만들었어요.', ended: undefined }])
   expect(job!.team!.members.find(m => m.own)!.cards).toEqual([{ name: '회비 장부.xlsx', href: 'dues.xlsx' }])
-  expect((await desk.room('누리')).filter(line => line === '동아리 회비 장부를 만들었어요.')).toHaveLength(1)
+  expect((await desk.room('누리')).filter(line => line === '회비 장부를 만들었어요.')).toHaveLength(1)
 })
 
 it('an add and then a replace said while the own part works land in one result from the last brief: the added teammate part runs beside it, the own part keeps its id and its one build and is told the new brief, and no second result is written', async () => {
@@ -209,7 +209,7 @@ it('O8: an own part still working after its lead step ended raises its cards in 
   const [job] = await desk.jobs('누리')
   expect(job!.team!.members.filter(m => m.own).map(m => ({ result: m.result, ended: m.ended }))).toEqual([{ result: '회비 장부를 만들었어요.', ended: undefined }])
   expect((await desk.room('누리')).filter(line => line.startsWith('card:'))).toEqual(['card:Open the club page:approved', 'card:Run this command? ls:declined'])
-  expect((await desk.room('누리')).filter(line => line === '동아리 회비 장부를 만들었어요.')).toHaveLength(1)
+  expect((await desk.room('누리')).filter(line => line === '회비 장부를 만들었어요.')).toHaveLength(1)
 })
 
 it('O9: a stop while the own part waits on its card closes the card and the ask gets no approval', async () => {
@@ -274,8 +274,8 @@ it('O10: an own part working when the app quit starts once more with what it was
   expect(job!.state).toBe('done')
   expect(job!.team!.members.map(m => [m.state, m.ended, m.result])).toEqual([['released', undefined, '장부를 마저 채웠어요.']])
   expect(job!.team!.members[0]!.cards).toEqual([{ name: 'notice.txt', href: `${REVISIONS[1]}-notice.txt` }, { name: 'dues.csv', href: `${REVISIONS[2]}-dues.csv` }])
-  expect(second.turns.filter(turn => turn.report)).toHaveLength(1)
-  expect(await second.room('누리')).toEqual(['나>우리 빌라 관리비 장부 하나 만들어 줘', '관리비 장부 만들게요.', '관리비 장부 만들었어요.'])
+  expect(second.turns.filter(turn => turn.report)).toHaveLength(0)
+  expect(await second.room('누리')).toEqual(['나>우리 빌라 관리비 장부 하나 만들어 줘', '관리비 장부 만들게요.', '장부를 마저 채웠어요.'])
 })
 
 it('O11: an own part working at a second quit is not started again; one sentence says it was not finished, with the files saved before either quit, no error, and nothing is left running', async () => {
@@ -325,7 +325,7 @@ for (const end of ['an error', 'an error after a new brief', 'its time running o
   else await vi.advanceTimersByTimeAsync(60 * 60_000)
   await desk.idle()
   expect(shown.at(-1)).toEqual(end === 'an error after a new brief' ? [{ name: 'photo.png', href: 'photo.png' }, { name: 'draft.txt', href: `${REVISIONS[1]}-draft.txt` }] : [{ name: 'draft.txt', href: `${REVISIONS[0]}-draft.txt` }])
-  expect((await desk.room('누리')).filter(line => line === '반상회 안내문은 다 못 만들었어요.')).toHaveLength(1)
+  expect((await desk.room('누리')).filter(line => line === (end === 'an error after a new brief' ? '안내문을 썼어요.' : '반상회 안내문은 다 못 만들었어요.'))).toHaveLength(1)
 })
 
 it('O11: when the job has no tokens left for a result step, the files its own part saved are on the line that ends it', async () => {
@@ -404,7 +404,7 @@ it('O12: an own part still waiting for its turn when the app quit keeps both of 
   await second.idle()
   expect(jobs[1]!.resumed).toMatchObject({ prompt: '우리 빌라 관리비 장부 하나 만들어 줘', made: [] })
   expect((await second.jobs('누리'))[0]!.team!.members[0]!.attempts).toBeUndefined()
-  expect((await second.room('누리')).filter(line => line === '관리비 장부 만들었어요.')).toHaveLength(1)
+  expect((await second.room('누리')).filter(line => line === '장부를 만들었어요.')).toHaveLength(1)
 })
 
 it('O10: an own part started again after a restart is told the files the person sent with the ask', async () => {
@@ -433,7 +433,7 @@ it('O10: a message that is being answered when the restart is worked through doe
   await second.idle()
   expect(jobs).toHaveLength(2)
   expect((await second.jobs('누리')).map(job => job.state)).toEqual(['done', 'done'])
-  expect((await second.room('누리')).slice(2)).toEqual(['나>내일 무슨 요일이야?', '내일은 화요일이에요.', '관리비 장부 만들었어요.'])
+  expect((await second.room('누리')).slice(2)).toEqual(['나>내일 무슨 요일이야?', '내일은 화요일이에요.', '장부를 만들었어요.'])
 })
 
 it('the build step of a resumed own part is told the files it saved before', async () => {
@@ -486,7 +486,7 @@ it('the own part runs the same build step on both engines: big tier, its own bui
   expect(codex).toEqual(claude)
 })
 
-it('a long own-part answer reaches the result step and the thread whole, on both engines', async () => {
+it('a long own-part answer reaches the thread whole with no result step, on both engines', async () => {
   const long = Array.from({ length: 150 }, (_, i) => `${i + 1}번 회원은 3월 회비 1만 원을 냈고 4월분은 아직 남아 있어요.`).join('\n')
   expect(long.length).toBeGreaterThan(5000)
   const run = async (id: 'claude' | 'codex') => {
@@ -502,10 +502,10 @@ it('a long own-part answer reaches the result step and the thread whole, on both
       await desk.chat('누리', '회비 납부 현황 문서로 정리해 줘')
       await desk.idle()
       const [job] = await desk.jobs('누리')
-      return { result: job!.team!.members.find(m => m.own)!.result, reported: reports.length === 1 && reports[0]!.includes(long), shown: (await desk.room('누리')).filter(line => line === long).length }
+      return { result: job!.team!.members.find(m => m.own)!.result, reported: reports.length, shown: (await desk.room('누리')).filter(line => line === long).length }
     } finally { await rm(root, { recursive: true, force: true }) }
   }
   const claude = await run('claude'), codex = await run('codex')
-  expect(claude).toEqual({ result: long, reported: true, shown: 1 })
+  expect(claude).toEqual({ result: long, reported: 0, shown: 1 })
   expect(codex).toEqual(claude)
 })

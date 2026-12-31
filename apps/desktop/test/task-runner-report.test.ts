@@ -186,3 +186,33 @@ it('an owed late part survives a restart: its hand-back reaches one report step 
     expect((await first(after)).result).toBe(late)
   }
 })
+
+const ownPart = (more: Partial<TeamMember> = {}): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: 'helper', own: true, make: true, brief: '동아리 회비 장부를 표로 정리', background: true, state: 'working', sessionKey: 'team-x-m1', hiredAt: new Date().toISOString(), ...more })
+const WROTE = '회비 장부를 표로 옮겼어요.\n\n| 이름 | 낸 달 |\n|---|---|\n| 한결 | 3월 |'
+
+it('a job that is only the bot\'s own part gets no result step: what the part wrote is the one result, as written, with no model call', async () => {
+  const s: World = await setup(async (_request, turn) => {
+    if (turn === 1) { await seed(s, teamOf(ownPart())); return { ...done('장부를 표로 옮길게요.', 1), trail: [{ tool: 'build', args: {}, observation: 'started' }] } }
+    return done('다시 쓴 요약')
+  })
+  await s.chat('동아리 회비 장부 표로 정리해줘')
+  await updateTask(s.paths, (await first(s)).id, t => { Object.assign(t.team!.members[0]!, { state: 'done', result: WROTE }) })
+  await s.runner.report((await first(s)).id, 'bot-bot-1')
+  expect(s.sent).toHaveLength(1)
+  expect(s.delivered.at(-1)).toBe(WROTE)
+  expect(await first(s)).toMatchObject({ state: 'done', result: WROTE })
+})
+
+it('an own part beside a teammate\'s, and an own part that ended without a result, still get the result step', async () => {
+  for (const members of [[ownPart({ state: 'done', result: WROTE }), employee('done', { id: 'm2', result: '대관료는 2만 원이에요 https://example.com/hall' })], [ownPart({ state: 'failed', ended: 'error' })]]) {
+    const s: World = await setup(async (_request, turn, extra) => {
+      if (turn === 1) { await seed(s, teamOf(ownPart(), ...(members.length > 1 ? [employee('working', { id: 'm2' })] : []))); return { ...done('시작할게요.', 1), trail: [{ tool: 'build', args: {}, observation: 'started' }] } }
+      return done(extra?.report ? '한 번에 쓴 결과' : '답')
+    })
+    await s.chat('강당 대관료 알아보고 안내문도 써줘')
+    await updateTask(s.paths, (await first(s)).id, t => { t.team!.members = members.map(m => structuredClone(m)) })
+    await s.runner.report((await first(s)).id, 'bot-bot-1')
+    expect(s.sent.map(one => !!one.extra?.report)).toEqual([false, true])
+    expect(s.delivered.at(-1)).toBe('한 번에 쓴 결과')
+  }
+})

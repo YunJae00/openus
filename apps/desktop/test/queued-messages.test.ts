@@ -299,7 +299,7 @@ it('five messages in two seconds while the bot\'s own work runs, one of them sen
   finish()
   await desk.idle()
   expect((await users()).slice(1)).toEqual(WORDS)
-  expect((await desk.room('누리')).filter(line => line === '이사 준비 목록 파일로 만들었어요.')).toHaveLength(1)
+  expect((await desk.room('누리')).filter(line => line === '목록을 만들었어요.')).toHaveLength(1)
 })
 
 it.each([1, 2, 3])('words typed before the turn at work can read, %i of them, are never passed by a later message: the turn reads them first, and they stay in the order they were typed in the store and on the screen, live and reloaded', async early => {
@@ -433,5 +433,5 @@ it('a message with a file sent while the bot\'s own work runs is taken at once w
   await vi.waitFor(() => expect(taken.at(-1)).toEqual({ message: '이 사진도 봐 줘', files: ['file-photo'], making: ['working'] }))
   finish()
   await desk.idle()
-  expect((await desk.room('누리')).filter(line => line === '이사 준비 목록 파일로 만들었어요.')).toHaveLength(1)
+  expect((await desk.room('누리')).filter(line => line === '목록을 만들었어요.')).toHaveLength(1)
 })

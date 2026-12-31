@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { resultOwed } from '../src/job-ledger.js'
+import { resultOwed, wholeResult } from '../src/job-ledger.js'
 import { continuationPrompt, hireRefusal, restartJob, TASK_TOKEN_BUDGET, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 
 const NOW = new Date('2026-12-06T09:00:00.000Z')
@@ -130,8 +130,11 @@ it('tells the result step a part the bot made itself as its own work: never by t
   const alone = continuationPrompt(job({ state: 'waiting', awaitingEmployees: true, team: team(structuredClone(own)) }), 'report')
   expect(alone).toContain('- your own work [done]:')
   expect(alone).toContain('The part named your own work is what you made yourself')
-  expect(alone).toContain('it is the whole job, so your message is the text it wrote, whole and once, with no summary of it before or after')
-  expect(alone).not.toContain('give it as yours')
+  expect(alone).toContain('give it as yours, the text it wrote whole')
+  expect(wholeResult(job({ state: 'waiting', awaitingEmployees: true, team: team(structuredClone(own)) }))).toBe('[recital-seats.xlsx](engram-artifact:abc-recital-seats.xlsx)')
+  expect(wholeResult(job({ state: 'waiting', awaitingEmployees: true, team: team({ ...structuredClone(own), state: 'failed', ended: 'error' }) }))).toBeUndefined()
+  expect(wholeResult(job({ state: 'waiting', awaitingEmployees: true, team: team({ ...structuredClone(own), unfinished: true }) }))).toBeUndefined()
+  expect(wholeResult(job({ state: 'waiting', awaitingEmployees: true, team: team(structuredClone(own), part('m2', 'done', { role: '보람', result: 'x' })) }))).toBeUndefined()
   expect(alone).not.toContain('one table')
   expect(alone).not.toContain('Create a seating chart')
   expect(alone).not.toContain('Rows, each one')
