@@ -114,7 +114,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
       type: 'object', additionalProperties: false, required: ['action', 'changes'],
       properties: {
         action: { type: 'string', enum: ['add', 'list', ...Object.keys(CHANGED)] },
-        what: { type: 'string', description: 'Their request in their words, enough to run alone.' }, time: { type: 'string', description: 'HH:MM, 24-hour.' },
+        what: { type: 'string', description: 'The work of one run in their words, enough to run alone, with no days or time in it.' }, time: { type: 'string', description: 'HH:MM, 24-hour.' },
         days: { type: 'array', description: '0 Sunday to 6 Saturday.', items: { type: 'integer', minimum: 0, maximum: 6 } },
         date: { type: 'string', description: 'YYYY-MM-DD, for once.' }, id: { type: 'string', description: 'Or its timetable number.' },
         until: { type: 'string', description: 'pause: none, or when they name the days off the last one, with date the first; it runs again after.' },

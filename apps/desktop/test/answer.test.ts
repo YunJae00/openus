@@ -1117,6 +1117,17 @@ describe('a change of an open job and the line about it are one call, and a repl
     }
     for (const options of [{ internal: true }, { scheduled: true }]) expect((await turn([words('네.')], [recorded().tool], '이어서 해', options)).reads).toEqual([])
   })
+
+  it('a run of a routine has no tool that keeps routines on its menu, so it does the stored work and cannot set the routine up again; the same tools in a turn the person wrote are all there', async () => {
+    const named = (name: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: false, run: async () => 'ok' })
+    const menus: string[][] = []
+    const seen = (text: string): Round => async job => { menus.push(job.tools.map(tool => tool.name)); return text }
+    await turn([seen('화분 세 개에 물을 줬어요.')], [named('schedule'), named('read_file')], '격주 목요일 아침마다 온실 화분 물 준 기록을 정리해줘', { scheduled: true })
+    await turn([seen('네, 정리할게요.')], [named('schedule'), named('read_file')], '격주 목요일 아침마다 온실 화분 물 준 기록을 정리해줘')
+    expect(menus[0]).toContain('read_file')
+    expect(menus[0]).not.toContain('schedule')
+    expect(menus[1]).toEqual(expect.arrayContaining(['schedule', 'read_file']))
+  })
 })
 
 describe('a speaker in a group room asks in its own bubble', () => {

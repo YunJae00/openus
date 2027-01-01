@@ -90,7 +90,7 @@ export function lateLine(found: Owed, now: Date): string | undefined {
   return `This run was due ${localTime(found.due)} and starts ${late} late.${passed} Say in a few words that it is late; if the lateness makes the work pointless, say so in one line instead of doing it.`
 }
 
-export const SCHEDULED_TURN = 'This runs a task the person already set up; never offer to set it up. Report only what is new since its last run; if nothing is, write nothing, not even a first line. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.'
+export const SCHEDULED_TURN = 'This is one run of a routine the person already set up, and the task is its stored request: the days and time in it are when it runs, already kept, so set nothing up and promise nothing for later. Do now, in full, the work it asks for, as new work whatever this chat already holds, and give its result. When it asks only for what is new and nothing is new since its last run, write nothing, not even a first line. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.'
 
 export function keptRunLine(name: string, lastRunAt?: string): string {
   return `The task: "${name}". ${lastRunAt ? `Its last run was ${localTime(new Date(lastRunAt))}.` : 'This is its first run.'}`

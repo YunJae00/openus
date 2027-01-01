@@ -276,7 +276,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     })().catch(error => { if (!signal?.aborted) flog('job-change', error); return undefined }))
   }
   const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) { replying = true; before = !!streamed.trim(); pledged ||= opened; calledSince = false; readChange(words) } return words })
-  let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native, heard))
+  let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : (await reachable(paths, tools ?? worldTools(world, message, signal, native, heard))).filter(tool => !scheduled || tool.name !== 'schedule')
   const handOver = handOverFirst(!teammate)
   let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
   const owed = (): string | undefined => {
