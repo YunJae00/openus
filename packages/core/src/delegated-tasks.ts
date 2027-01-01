@@ -10,7 +10,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { askCard, closeJob, endedAlike, handedOn, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, ownResult, OWN_WORK, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultLabel, resultOwed, resultFacts, resultRows, resultTable, tabledParts, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
+import { askCard, closeJob, endedAlike, handedOn, endedTag, fateTag, ITEM_TABLE, jobDeadline, jobDraft, jobDue, jobParts, markTold, ownResult, OWN_WORK, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultLabel, resultOwed, resultFacts, resultRows, resultTable, tabledParts, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -353,7 +353,7 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
   const at = HANDED.exec(brief)
   return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
 }
-export const HANDED_ON = ', who worked from it: that result is the result of both, so credit this part in a few words and do not tell it again'
+export const HANDED_ON = ', who worked from it: that result is the result of both and the answer is what that bot wrote, all of it and never only a remark that it is written, so credit this part in a few words and do not tell it again'
 function partLine(task: DelegatedTask, m: TeamMember, cite: (sources: readonly string[], titles?: Titles) => string, helper?: HelperName): string {
   const ended = endedTag(m), name = resultLabel(task, m, helper)
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
@@ -363,8 +363,8 @@ function partLine(task: DelegatedTask, m: TeamMember, cite: (sources: readonly s
   return `- ${name} [${state}]${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${next ? `, handed on to ${resultLabel(task, next, helper)}${HANDED_ON}` : ''}${said ? `:\n${outside(said, m.own ? OWN_WORK : partName(m))}` : ''}`
 }
 function resultCard(task: DelegatedTask, helper?: HelperName): string[] {
-  const seen: string[] = []
-  const cite = (linked = new Set<string>()) => (sources: readonly string[], titles?: Titles): string => sources.length ? `[${[...new Set(sources)].map(source => { const n = seen.includes(source) ? seen.indexOf(source) + 1 : seen.push(source); if (linked.has(source)) return `${n}`; linked.add(source); return `${n}:${sourceLink(source, titles)}` }).join(', ')}]` : ''
+  const seen: string[] = [], each = resultTable(task) === ITEM_TABLE
+  const cite = (linked = new Set<string>()) => (sources: readonly string[], titles?: Titles): string => sources.length ? `[${[...new Set(sources)].map(source => { const n = seen.includes(source) ? seen.indexOf(source) + 1 : seen.push(source); if (!each && linked.has(source)) return `${n}`; linked.add(source); return `${n}:${sourceLink(source, titles)}` }).join(', ')}]` : ''
   return ['', ...(endedAlike(task) ? [] : ['Results:', ...jobParts(task).map(m => partLine(task, m, cite(), helper))]), resultFacts(task, helper), '', 'Ask card:', askCard(task.team) || task.goal]
 }
 

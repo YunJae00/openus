@@ -50,6 +50,15 @@ describe('the merge turn and the team tools: one result text in both merge turns
     expect(continuationPrompt(counted(), 'report').split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
   })
 
+  it('every item of a part holds the link of each page it cites, a page an earlier item of that part cited too', () => {
+    const page = 'https://kiln.example/list', items = [{ text: '흙손 공방, 수업료 6만 원', sources: [page] }, { text: '물레방, 수업료 7만 원', sources: [page] }]
+    const listed = continuationPrompt({ ...task, team: { ...task.team!, members: [part('m1', '하람', { title: '공방', want: 2, handBack: { items, status: 'done' } as TeamMember['handBack'] })] } }, 'report')
+    expect(listed.split('\n').filter(line => line.includes(`](${page})`))).toHaveLength(2)
+    const byPart = continuationPrompt({ ...task, team: { ...task.team!, members: [part('m1', '하람', { title: '공방', handBack: { items, status: 'done' } as TeamMember['handBack'] })] } }, 'report')
+    expect(byPart.split('\n').filter(line => line.includes(`](${page})`))).toHaveLength(1)
+    expect(byPart).toContain('물레방, 수업료 7만 원[1]')
+  })
+
   it('a part whose result was handed on to the next bot is no row of a table: its line says who worked from it and that the result is what that bot made, with the first credited', () => {
     const chain = (second: Partial<TeamMember>): DelegatedTask => ({ ...task, goal: '하람이 동네 빵집 신메뉴 알아보고, 그걸로 이든이 시식 모임 안내문 써줘', team: { ...task.team!, ask: '빵집 신메뉴로 쓴 시식 모임 안내문', members: [
       part('m1', '하람', { title: '빵집 신메뉴', then: { botId: 'bot-m2', who: '이든', brief: '안내문' }, result: '밤 크림 식빵이 새로 나왔어요. https://bakery.example/new', sources: ['https://bakery.example/new'] }),
@@ -58,9 +67,14 @@ describe('the merge turn and the team tools: one result text in both merge turns
     const done = continuationPrompt(chain({ result: '토요일 3시, 밤 크림 식빵 시식 모임에 오세요.' }), 'report')
     expect(done.split('\n')[0]).toBe(HANDED_BACK)
     expect(done).not.toContain('Rows, each one')
-    expect(done.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하람 (빵집 신메뉴) [done], handed on to 이든 (시식 모임 안내문), who worked from it: that result is the result of both, so credit this part in a few words and do not tell it again:', '- 이든 (시식 모임 안내문) [done]:'])
+    expect(done.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하람 (빵집 신메뉴) [done], handed on to 이든 (시식 모임 안내문), who worked from it: that result is the result of both and the answer is what that bot wrote, all of it and never only a remark that it is written, so credit this part in a few words and do not tell it again:', '- 이든 (시식 모임 안내문) [done]:'])
     expect(done).toContain('밤 크림 식빵이 새로 나왔어요')
     expect(done).toContain('토요일 3시, 밤 크림 식빵 시식 모임에 오세요.')
+    const done3 = chain({ result: '토요일 3시, 밤 크림 식빵 시식 모임에 오세요.' })
+    done3.team!.members.push(part('m3', '소율', { title: '떡집 신메뉴', result: '우리 동네 떡집은 인절미가 새로 나왔어요.' }))
+    const beside = continuationPrompt(done3, 'report')
+    expect(beside.split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
+    expect(beside.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하람 (빵집 신메뉴) [done]:', '- 이든 (시식 모임 안내문) [done]:', '- 소율 (떡집 신메뉴) [done]:'])
     const open = continuationPrompt(chain({ state: 'working' }), 'report')
     expect(open.split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
     expect(open.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하람 (빵집 신메뉴) [done]:', '- 이든 (시식 모임 안내문) [still working]'])
