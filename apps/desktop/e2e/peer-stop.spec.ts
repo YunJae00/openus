@@ -27,7 +27,7 @@ test('a stop word in the room that handed work to two bots stops both within thr
   await expect.poll(async () => (await listTasks(world.paths)).every(task => task.state === 'stopped'), { timeout: 3_000 }).toBe(true)
   expect(Date.now() - stopped).toBeLessThan(3_000)
   await expect(mine.getByTestId('bots-typing')).toHaveCount(0)
-  expect(await visibleRows(mine)).toEqual(['나:망원시장 과일이랑 생선 값을 도경, 은솔한테 나눠 알아봐 줘', '봇:도경, 은솔한테 나눠 맡길게요.', '나:멈춰', '봇:멈췄어요.'])
+  expect(await visibleRows(mine)).toEqual(['나:망원시장 과일이랑 생선 값을 도경, 은솔한테 나눠 알아봐 줘', '봇:도경, 은솔한테 나눠 맡길게요.', '대화:메시지 1개: 도경', '대화:메시지 1개: 은솔', '나:멈춰', '봇:멈췄어요.'])
   for (const page of [theirs, others]) {
     await expect.poll(() => visibleRows(page)).toEqual(['대화:메시지 1개: 하람'])
     await openPair(page)
@@ -59,7 +59,7 @@ test('Esc in the room of a bot that works another bot\'s request stops only that
   await expect(working).toHaveCount(0, { timeout: 15_000 })
   await expect(mine.getByText('도경 쪽은 멈췄어요.')).toBeVisible({ timeout: 30_000 })
   await expect.poll(async () => (await room(world.paths, sender!)).filter(line => line === '도경 쪽은 멈췄어요.').length, { timeout: 15_000 }).toBe(1)
-  await expect.poll(() => visibleRows(mine)).toEqual(['나:합정동 수선집 쉬는 날 도경한테 알아봐 달라고 해', '봇:도경한테 맡길게요.', '봇:도경 쪽은 멈췄어요.'])
+  await expect.poll(() => visibleRows(mine)).toEqual(['나:합정동 수선집 쉬는 날 도경한테 알아봐 달라고 해', '봇:도경한테 맡길게요.', '대화:메시지 1개: 도경', '봇:도경 쪽은 멈췄어요.'])
   expect(await visibleRows(theirs)).toEqual(['대화:메시지 1개: 하람', '봇:멈췄어요.'])
   await expect.poll(async () => (await jobs(world.paths, sender!))[0]?.state, { timeout: 20_000 }).toBe('done')
   for (const page of [mine, theirs]) await expect(page.locator(NO_ERROR)).toHaveCount(0)

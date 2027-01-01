@@ -41,7 +41,7 @@ test('a handed-out part that could not open a page says why once in both rooms, 
   await expect(line.getByTestId('request-outcome')).toHaveCount(0)
   await expect(line.getByTestId('request-retry')).toHaveCount(0)
   await expect(mine.getByTestId('job-retry')).toHaveCount(0)
-  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual([`나:${ASK}`, '봇:도경한테 맡길게요.', '봇:도경이 알아왔어요. 수리점은 열 시에 열어요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual([`나:${ASK}`, '봇:도경한테 맡길게요.', '대화:메시지 2개: 도경', '봇:도경이 알아왔어요. 수리점은 열 시에 열어요.'])
   await expect(mine.getByTestId('bots-typing')).toHaveCount(0)
   await expect.poll(() => visibleRows(theirs)).toEqual(['대화:메시지 2개: 하람'])
   await expect.poll(async () => (await jobs(world.paths, sender!)).map(task => task.team!.members.map(m => [m.role, m.attempts?.length]))).toEqual([[['도경', 1]]])

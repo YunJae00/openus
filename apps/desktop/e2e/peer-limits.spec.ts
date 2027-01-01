@@ -18,7 +18,7 @@ test('a bot that asks back the bot that handed it the work is refused as a loop,
   expect((await readLinks(world.paths)).log.map(one => [one.outcome, one.reason])).toEqual([['delivered', undefined], ['blocked', 'loop']])
   await expect.poll(() => room(world.paths, sender!), { timeout: 20_000 }).toEqual(['나>성수동 자전거 수리점 도경한테 찾아 달라고 해', '도경한테 맡길게요.', '→도경', '도경이 한 곳 찾았어요.'])
   await expect.poll(() => room(world.paths, receiver!)).toEqual(['하람>성수동 자전거 수리점 찾기'])
-  await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual(['나:성수동 자전거 수리점 도경한테 찾아 달라고 해', '봇:도경한테 맡길게요.', '봇:도경이 한 곳 찾았어요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual(['나:성수동 자전거 수리점 도경한테 찾아 달라고 해', '봇:도경한테 맡길게요.', '대화:메시지 2개: 도경', '봇:도경이 한 곳 찾았어요.'])
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)
 })
 
@@ -37,7 +37,7 @@ test('the third bot of a chain cannot ask a fourth: the ask is refused for the h
   expect(await room(world.paths, fourth!)).toEqual([])
   await expect.poll(() => room(world.paths, third!)).toEqual(['도경>반포 쪽 공사 구간 알려 줘'])
   await expect.poll(() => room(world.paths, second!)).toEqual(['하람>한강 자전거길 공사 구간 알아보기', '→은솔'])
-  await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual(['나:한강 자전거길 공사 구간 도경한테 알아봐 달라고 해', '봇:도경한테 맡길게요.', '봇:도경이 정리해 왔어요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual(['나:한강 자전거길 공사 구간 도경한테 알아봐 달라고 해', '봇:도경한테 맡길게요.', '대화:메시지 2개: 도경', '봇:도경이 정리해 왔어요.'])
   await expect.poll(async () => (await jobs(world.paths, third!)).map(task => task.from?.hop)).toEqual([2])
 })
 
@@ -55,7 +55,7 @@ test('seven asks from one bot to another inside an hour: six requests land in th
   expect((await readLinks(world.paths)).log.filter(one => one.from === asker!.id).map(one => one.reason ?? one.outcome)).toEqual([...Array.from({ length: 6 }, () => 'delivered'), 'pair-limit'])
   await expect.poll(async () => (await jobs(world.paths, asker!))[0]!.team!.members).toHaveLength(6)
   const theirs = await roomWindow(app, asker!.id)
-  await expect.poll(async () => (await visibleRows(theirs)).filter(row => !row.startsWith('봇:'))).toEqual([expect.stringMatching(/^대화:메시지 [12]개: 하람$/)])
+  await expect.poll(async () => (await visibleRows(theirs)).filter(row => !row.startsWith('봇:'))).toEqual([expect.stringMatching(/^대화:메시지 [12]개: 하람$/), '대화:메시지 12개: 은솔'])
   await expect(theirs.getByTestId('job-card')).toHaveCount(0)
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)
 })
@@ -75,7 +75,7 @@ test('three parts with their own labels go to three bots, a later one with a lab
   await expect.poll(async () => (await assigned()).length).toBe(2)
   expect(JSON.parse((await assigned())[0]!)).toMatchObject({ started: parts.map(({ who, covers }) => ({ who, part: covers })) })
   expect(JSON.parse((await assigned())[1]!)).toMatchObject({ refused: [{ who: '지후', part: '통영 굴 값', reason: 'same-part', owner: '도경' }] })
-  await expect.poll(() => visibleRows(mine), { timeout: 60_000 }).toEqual(['나:남해안 세 군데 특산물 값을 한 명씩 맡겨 줘', '봇:셋한테 나눠 맡길게요.', '봇:세 군데 값을 모았어요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 60_000 }).toEqual(['나:남해안 세 군데 특산물 값을 한 명씩 맡겨 줘', '봇:셋한테 나눠 맡길게요.', '대화:메시지 2개: 도경', '대화:메시지 2개: 은솔', '대화:메시지 2개: 채윤', '봇:세 군데 값을 모았어요.'])
   expect(await room(world.paths, world.bots['지후']!)).toEqual([])
   const members = (await jobs(world.paths, sender))[0]!.team!.members
   for (const [at, { who }] of parts.entries()) {
@@ -100,7 +100,7 @@ test('seven named parts for one job: six parts are made and the tool result give
   await expect.poll(async () => (await assigned()).length).toBe(2)
   expect(JSON.parse((await assigned())[1]!)).toMatchObject({ started: [{ who: '서우' }, { who: '나은' }], refused: [{ who: '로운', reason: 'open-limit' }] })
   expect(await room(world.paths, world.bots['로운']!)).toEqual([])
-  await expect.poll(() => visibleRows(mine), { timeout: 60_000 }).toEqual(['나:일곱 구역 가로등 점검을 한 명씩 맡겨 줘', '봇:일곱 명한테 나눠 맡길게요.', '봇:여섯 구역 점검이 끝났어요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 60_000 }).toEqual(['나:일곱 구역 가로등 점검을 한 명씩 맡겨 줘', '봇:일곱 명한테 나눠 맡길게요.', '대화:메시지 2개: 도경', '대화:메시지 2개: 은솔', '대화:메시지 2개: 채윤', '대화:메시지 2개: 지후', '대화:메시지 2개: 서우', '대화:메시지 2개: 나은', '봇:여섯 구역 점검이 끝났어요.'])
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)
 })
 
@@ -114,7 +114,7 @@ test('the first bot is handed work like any other: its room keeps one request li
   const theirs = await roomWindow(app, primary.id)
   const mine = await say(app, world.bots['하람']!, '내일 첫차 시간 Openus한테 물어봐 줘')
   await expect.poll(async () => (await visibleRows(theirs))[0], { timeout: 30_000 }).toMatch(/^대화:메시지 [12]개: 하람$/)
-  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:내일 첫차 시간 Openus한테 물어봐 줘', '봇:Openus한테 맡길게요.', '봇:Openus가 알려줬어요. 첫차는 5시 10분이에요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:내일 첫차 시간 Openus한테 물어봐 줘', '봇:Openus한테 맡길게요.', '대화:메시지 2개: Openus', '봇:Openus가 알려줬어요. 첫차는 5시 10분이에요.'])
   await expect(mine.getByTestId('job-card')).toHaveCount(0)
   await openPair(theirs)
   await expect(theirs.getByTestId('request-brief').locator('p')).toHaveText(['내일 아침 버스 첫차 시간 알아보기'])

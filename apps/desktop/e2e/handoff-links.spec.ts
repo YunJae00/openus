@@ -19,7 +19,7 @@ async function ask(list: Page, bot: Bot, text: string): Promise<Locator> {
 }
 
 const inView = (node: Locator) => node.evaluate(one => {
-  const thread = one.closest('[data-testid=bots-thread]')!.getBoundingClientRect(), box = one.getBoundingClientRect()
+  const thread = one.closest('[data-testid=bots-thread], [data-testid=pair-thread]')!.getBoundingClientRect(), box = one.getBoundingClientRect()
   return box.top >= thread.top - 1 && box.bottom <= thread.bottom + 1
 })
 
@@ -37,7 +37,7 @@ test('a finished handoff leaves no item in the asking room, and the log line sho
   await expect(mine.getByTestId('job-card')).toHaveCount(0)
   await expect(mine.getByTestId('bots-typing')).toHaveCount(0)
   await expect(mine.locator(`[data-room="${sender!.id}"]`)).toBeAttached()
-  expect(await visibleRows(mine)).toEqual(['나:연남동 세탁소 언제 쉬는지 도경한테 알아봐 줘', '봇:도경한테 맡길게요.', '봇:도경이 찾아왔어요. 세탁소는 일요일에 쉬어요.'])
+  expect(await visibleRows(mine)).toEqual(['나:연남동 세탁소 언제 쉬는지 도경한테 알아봐 줘', '봇:도경한테 맡길게요.', '대화:메시지 2개: 도경', '봇:도경이 찾아왔어요. 세탁소는 일요일에 쉬어요.'])
   const theirs = await open(list, receiver!)
   await openPair(theirs)
   const line = theirs.getByTestId('request-line')
@@ -92,7 +92,7 @@ test('work handed to a bot removed earlier brings it back with its earlier talk 
   await mine.getByTestId('bots-input').fill('을지로 인쇄소 견적 누리한테 알아봐 달라고 해')
   await mine.getByTestId('bots-input').press('Enter')
   await expect(mine.getByText('누리가 찾아왔어요.')).toBeVisible({ timeout: 30_000 })
-  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:누리는 이제 팀에서 빼줘', '봇:누리는 뺄게요.', '나:을지로 인쇄소 견적 누리한테 알아봐 달라고 해', '봇:누리한테 맡길게요.', '봇:누리가 찾아왔어요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:누리는 이제 팀에서 빼줘', '봇:누리는 뺄게요.', '나:을지로 인쇄소 견적 누리한테 알아봐 달라고 해', '봇:누리한테 맡길게요.', '대화:메시지 2개: 누리', '봇:누리가 찾아왔어요.'])
   await expect.poll(() => room(world.paths, gone), { timeout: 30_000 }).toEqual(['나>지난달 전단지 몇 장 뽑았지?', '오백 장 뽑았어요.', '하람>을지로 인쇄소 견적 찾기'])
   const theirs = await open(list, gone)
   await expect.poll(() => visibleRows(theirs)).toEqual(['나:지난달 전단지 몇 장 뽑았지?', '봇:오백 장 뽑았어요.', '대화:메시지 2개: 하람'])
@@ -119,7 +119,7 @@ test('under reduced motion a handed-out part goes from waiting to working to don
   await expect(now).toHaveAttribute('role', 'status')
   expect(await moving(now)).toEqual([])
   await expect(theirs.getByTestId('sent-quiet')).toHaveCount(0)
-  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:망원시장 떡집 몇 시에 여는지 도경한테 물어봐', '봇:도경한테 맡길게요.', '봇:도경이 알려줬어요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:망원시장 떡집 몇 시에 여는지 도경한테 물어봐', '봇:도경한테 맡길게요.', '대화:메시지 2개: 도경', '봇:도경이 알려줬어요.'])
   await expect(now).toHaveCount(0)
   await expect(mine.getByTestId('job-card')).toHaveCount(0)
   expect(await moving(mine.locator('.bots-write'))).toEqual([])

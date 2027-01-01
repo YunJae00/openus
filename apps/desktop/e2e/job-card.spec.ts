@@ -28,7 +28,7 @@ test('a four-part job at work draws no card: one status line above the input nam
   await expect(now.getByTestId('activity-label')).toHaveText('작업 중')
   const list = await listWindow(app)
   for (const name of NAMES) await expect(list.locator('.list-row').filter({ has: list.locator('.list-row-name', { hasText: new RegExp(`^${name}$`) }) }).getByTestId('list-unread')).toHaveCount(0)
-  await expect.poll(() => visibleRows(mine), { timeout: 60_000 }).toEqual([`나:${ASKED}`, `봇:${FIRST}`, `봇:${RESULT}`])
+  await expect.poll(() => visibleRows(mine), { timeout: 60_000 }).toEqual([`나:${ASKED}`, `봇:${FIRST}`, '대화:메시지 2개: 모과', '대화:메시지 2개: 산초', '대화:메시지 2개: 오디', '대화:메시지 2개: 머루', `봇:${RESULT}`])
   await expect(mine.getByTestId('bots-typing')).toHaveCount(0)
   await expect(mine.getByTestId('job-card')).toHaveCount(0)
   const theirs = await roomWindow(app, world.bots['모과']!.id)

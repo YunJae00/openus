@@ -41,7 +41,7 @@ export const NO_ERROR = '[data-testid=chat-notice], [data-testid=bubble-resend],
 function rowsOf(root: Element): string[] {
   const shown = (node: Node): string => [...node.childNodes].map(child => {
     if (child.nodeType === Node.TEXT_NODE) return child.parentElement!.checkVisibility({ visibilityProperty: true }) ? (child as Text).data : ''
-    if (!(child instanceof Element) || !child.checkVisibility()) return ''
+    if (!(child instanceof Element) || child.matches('.bubble-hover') || !child.checkVisibility()) return ''
     if (child.tagName === 'BR') return ' '
     const { display, position } = getComputedStyle(child), inner = shown(child)
     if (position === 'absolute' || position === 'fixed') return inner.trim() && ` ${inner} `
@@ -71,7 +71,7 @@ export async function closePair(root: Page | Locator): Promise<void> {
 
 export const visibleRows = (root: Page | Locator): Promise<string[]> => ('goto' in root ? root.locator('body') : root).evaluate(rowsOf)
 
-const sameRow = (before: string, after: string): boolean => before === after || before.startsWith('항목:') && after.startsWith(before.slice(0, before.indexOf('·') + 1)) || before.startsWith('봇:') && after.startsWith(before)
+const sameRow = (before: string, after: string): boolean => before === after || before.startsWith('항목:') && after.startsWith(before.slice(0, before.indexOf('·') + 1)) || before.startsWith('봇:') && after.startsWith(before) || before.startsWith('대화:') && after.startsWith('대화:') && before.slice(before.lastIndexOf(': ')) === after.slice(after.lastIndexOf(': '))
 
 export function flicker(samples: readonly string[][]): string[] {
   return samples.flatMap((after, at) => {
