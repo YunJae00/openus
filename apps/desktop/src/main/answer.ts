@@ -80,7 +80,7 @@ export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failur
 
 const OPENING_CHARS = 120
 const REWRITES = 2
-const ASKED_FOR = 'Text their message asked for in another language is not to be put into the room\'s language: write that same text again, each of its lines after "> ", and it is shown as a quote. Anything else'
+const ASKED_FOR = 'Text their message asked for in another language is not to be put into the room\'s language: write that same text again, each of its lines after "> ", and it is shown as a quote, under one short sentence of yours in the room\'s language. Anything else'
 const SEEN_CHARS = 120
 const PAST_LINE = /\n\s*\S/
 const PARAGRAPH_END = /\n[ \t]*\n\s*/
@@ -256,10 +256,12 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const heardOn: { said: readonly string[]; job: Promise<DelegatedTask | undefined> }[] = [], changes: Promise<Reading | undefined>[] = []
   let secondJob = false, steerNow: AgentTool | undefined
   const takenOff = new Set<string>()
+  let namedThen: ReturnType<typeof loadBots> | undefined
   const readChange = (said: readonly string[]): void => {
     if (internal && !heard.length || scheduled || resultRow || teammate) return
     const before = world.history.filter(row => row.role === 'assistant' && !row.progress).at(-1)?.text
     heardOn.push({ said, job: listTasks(paths).then(tasks => openJobOf(tasks, room?.id ?? botId)) })
+    namedThen ??= loadBots(paths).catch(() => [])
     const sofar = [...heardOn], turn = changes.length + 1
     changes.push((async () => {
       const jobs = await Promise.all(sofar.map(one => one.job)), last = jobs.at(-1)
@@ -386,8 +388,9 @@ export async function answer(world: World, message: string, options: AnswerOptio
     else if (streamed.slice(sent).trim() && !handedOff()) letOut(streamed.slice(sent))
     await Promise.all(handing)
     if (changesJob && !nothingToAdd) for (const reading of new Map((await Promise.all(changes)).flatMap(one => one ? [[one.last.id, one] as const] : [])).values()) {
-      const now = (await listTasks(paths)).find(job => job.id === reading.last.id)
-      for (const args of now && !signal?.aborted ? jobChangeCalls(reading.change, { ...reading, now, apart: secondJob }).filter(args => !takenOff.has(String(args['off']))) : []) { onStep?.(`steer: ${Object.values(args)[0]}`); await changesJob.run(args, { task: message, ...(signal ? { signal } : {}) }) }
+      const now = (await listTasks(paths)).find(job => job.id === reading.last.id), names = new Map((await loadBots(paths)).map(bot => [bot.id, bot.name]))
+      const renamed = (await namedThen ?? []).filter(bot => names.get(bot.id) !== bot.name).map(bot => bot.id)
+      for (const args of now && !signal?.aborted ? jobChangeCalls(reading.change, { ...reading, now, apart: secondJob, renamed }).filter(args => !takenOff.has(String(args['off']))) : []) { onStep?.(`steer: ${Object.values(args)[0]}`); await changesJob.run(args, { task: message, ...(signal ? { signal } : {}) }) }
     }
     const draft = handedOff() ? '' : groupSay() ?? (result.answer.trim() ? `${head}${result.answer}` : streamed.trim())
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }

@@ -51,7 +51,7 @@ export function readJobChange(raw: unknown, job: DelegatedTask): JobChange {
 const labels = (m: TeamMember): string[] => [m.botId ? m.role : '', m.title ?? ''].map(fold).filter(Boolean)
 const about = (item: { who: string; covers: string }, m: TeamMember): boolean => [item.who, item.covers].map(fold).filter(Boolean).some(name => labels(m).some(label => label.includes(name) || name.includes(label)))
 
-export function jobChangeCalls({ off, swap, add, condition }: JobChange, { first, last, now, apart }: { first: DelegatedTask; last: DelegatedTask; now: DelegatedTask; apart: boolean }): Record<string, unknown>[] {
+export function jobChangeCalls({ off, swap, add, condition }: JobChange, { first, last, now, apart, renamed = [] }: { first: DelegatedTask; last: DelegatedTask; now: DelegatedTask; apart: boolean; renamed?: readonly string[] }): Record<string, unknown>[] {
   const parts = jobParts(now).filter(m => m.state !== 'released'), here = (id: string): boolean => parts.some(m => m.id === id)
   const changed = (id: string, since: DelegatedTask): boolean => { const was = jobParts(since).find(m => m.id === id), is = parts.find(m => m.id === id); return !!was && !!is && (was.title !== is.title || !is.brief.startsWith(was.brief)) }
   const joined = parts.filter(m => !jobParts(first).some(one => one.id === m.id))
@@ -60,7 +60,7 @@ export function jobChangeCalls({ off, swap, add, condition }: JobChange, { first
   const bots = parts.every(m => m.botId)
   return [
     ...off.filter(here).map(part => ({ off: part })),
-    ...swap.filter(({ part }) => here(part) && !changed(part, first)).map(({ part, to }) => ({ job: part, replace: [{ covers: to, brief: to }] })),
+    ...swap.filter(({ part }) => here(part) && !changed(part, first) && !renamed.includes(parts.find(m => m.id === part)?.botId ?? '')).map(({ part, to }) => ({ job: part, replace: [{ covers: to, brief: to }] })),
     ...(missing.length ? [{ add: missing.map(({ who, covers }) => ({ who: bots ? who : '', covers })) }] : []),
     ...(condition && !told && !apart ? [{ tell: condition }] : []),
   ]

@@ -192,6 +192,19 @@ it('a table read carries, for a column of dates, how many days before today each
   expect((await tools()('file_read', { path: loose })).sums).toBeUndefined()
 })
 
+it('a table read counts the rows and sums of each day of a date column, however many days it holds', async () => {
+  const path = join(root, 'ferry.csv'), lines = ['sailed,pier,cars']
+  for (let trip = 0; trip < 60; trip++) lines.push(`2031-03-${String(1 + trip % 20).padStart(2, '0')},${['east', 'west'][trip % 2]},${trip % 7}`)
+  await writeFile(path, lines.join('\n') + '\n')
+  const [sums] = (await tools()('file_read', { path })).sums
+  expect(sums.by).toContainEqual({ sailed: '2031-03-04', rows: 3, cars: 3 + 2 + 1 })
+  expect(sums.by.filter((line: Record<string, unknown>) => 'sailed' in line)).toHaveLength(20)
+  expect(sums.by).toContainEqual({ pier: 'west', rows: 30, cars: lines.slice(1).filter(line => line.includes('west')).reduce((sum, line) => sum + Number(line.split(',')[2]), 0) })
+  const once = join(root, 'once.csv')
+  await writeFile(once, 'sailed,cars\n2031-03-01,4\n2031-03-02,5\n2031-03-03,6\n')
+  expect((await tools()('file_read', { path: once })).sums[0].by).toEqual([])
+})
+
 it('a table read carries its sums by code, for each value of the columns that repeat and for each pair of them', async () => {
   const path = join(root, 'crates.csv')
   const lines = ['dock,grade,item,crates,note']

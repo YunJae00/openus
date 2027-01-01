@@ -27,16 +27,14 @@ function tableSums(rows: unknown[][], now: Date): TableSums | undefined {
   const columns = names.map((name, at) => {
     const cells = body.map(row => row[at] ?? '')
     const distinct = new Set(cells.map(String)).size
-    return { name, at, group: distinct >= 2 && distinct <= GROUP_VALUES && distinct * 2 <= body.length,
+    const dated = cells.some(cell => cell !== '') && cells.every(cell => cell === '' || dayOf(cell) !== undefined)
+    return { name, at, cells, dated, group: distinct >= 2 && (dated || distinct <= GROUP_VALUES) && distinct * 2 <= body.length,
       numeric: cells.some(cell => cell !== '') && cells.every(cell => cell === '' || amount(cell) !== undefined) }
   })
   const sums = columns.filter(column => column.numeric), groups = columns.filter(column => column.group)
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY_MS
-  const days = body.length > DAY_ROWS ? [] : columns.flatMap((column) => {
-    const cells = body.map(row => row[column.at] ?? '')
-    if (!cells.some(cell => cell !== '') || cells.some(cell => cell !== '' && dayOf(cell) === undefined)) return []
-    return [{ column: column.name, today: new Date(today * DAY_MS).toISOString().slice(0, 10), daysBeforeToday: cells.map(cell => cell === '' ? null : today - dayOf(cell)!) }]
-  })
+  const days = body.length > DAY_ROWS ? [] : columns.filter(column => column.dated).map(column => (
+    { column: column.name, today: new Date(today * DAY_MS).toISOString().slice(0, 10), daysBeforeToday: column.cells.map(cell => cell === '' ? null : today - dayOf(cell)!) }))
   if (!sums.length && !days.length) return undefined
   const lines = (picked: typeof groups): Line[] => {
     const found = new Map<string, Line>(), added = sums.filter(column => !picked.includes(column))
@@ -50,7 +48,8 @@ function tableSums(rows: unknown[][], now: Date): TableSums | undefined {
     return [...found.values()]
   }
   const by: Line[] = []
-  const sets = [...groups.map(one => [one]), ...groups.flatMap((one, at) => groups.slice(at + 1).map(other => [one, other]))]
+  const plain = groups.filter(column => !column.dated)
+  const sets = [...plain.map(one => [one]), ...groups.filter(column => column.dated).map(one => [one]), ...plain.flatMap((one, at) => plain.slice(at + 1).map(other => [one, other]))]
   for (const picked of sets) {
     const next = lines(picked)
     if (by.length + next.length > GROUP_LINES) break

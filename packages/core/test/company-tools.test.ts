@@ -566,6 +566,17 @@ test('a condition added by handing four working parts out again reaches all four
   expect(o.task.team!.members.map(m => [m.role, m.state, m.brief])).toEqual(narrowed.map(part => [part.who, 'working', part.brief]))
 })
 
+test('bots asked for under one label with a brief each are a bot each with its own part, and the same label and brief twice is still one part', async () => {
+  const o = await office()
+  const out = facts(await o.assign({ ask: '동네 빵집 납품처', newBots: '둘', parts: [{ covers: '납품처 후보', brief: '강북 쪽 카페 다섯 곳' }, { covers: '납품처 후보', brief: '강남 쪽 카페 다섯 곳' }] }))
+  expect(out).not.toHaveProperty('refused')
+  expect(out.started).toEqual([{ who: '납품처 후보 1', part: '납품처 후보' }, { who: '납품처 후보 2', part: '납품처 후보' }])
+  expect(o.task.team!.members.map(m => [m.role, m.brief.includes('강북'), m.brief.includes('강남')])).toEqual([['납품처 후보 1', true, false], ['납품처 후보 2', false, true]])
+  const twin = await office()
+  const same = facts(await twin.assign({ ask: '동네 빵집 납품처', newBots: '둘', parts: [{ covers: '납품처 후보', brief: '카페 다섯 곳' }, { covers: '납품처 후보', brief: '카페 다섯 곳' }] }))
+  expect(same.started).toHaveLength(1)
+})
+
 test('parts that are closing their work are left as they are when the lead hands them out again in other words to add one more: none is taken off or started anew, and only the new part starts', async () => {
   const o = await office()
   const towns = ['여수', '순천', '광양', '보성']

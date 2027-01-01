@@ -56,3 +56,10 @@ test('a condition told before their last message does not stand for the one in i
   expect(jobChangeCalls(read, at(changed(all => all.map(m => ({ ...m, brief: `당일 배송되는 ${m.brief}` })))))).toEqual([])
   expect(jobChangeCalls(read, at(job, { apart: true }))).toEqual([])
 })
+
+test('a swap read for the part of a bot the same turn renamed is the new name and no new work: that part is left as it is, and another part is still swapped', () => {
+  const read = readJobChange({ swap: [{ part: '하람', to: '보리' }] }, job)
+  expect(jobChangeCalls(read, { ...at(), renamed: ['b2'] })).toEqual([])
+  expect(jobChangeCalls(read, { ...at(), renamed: ['b9'] })).toEqual([{ job: 'm2', replace: [{ covers: '보리', brief: '보리' }] }])
+  expect(jobChangeCalls(readJobChange({ swap: [{ part: '상토', to: '마사토' }] }, job), { ...at(), renamed: ['b2'] })).toEqual([{ job: 'm1', replace: [{ covers: '마사토', brief: '마사토' }] }])
+})

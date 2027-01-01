@@ -891,6 +891,7 @@ describe('a reply that does not read in the room\'s language is written again be
     const done = await answer(world, '집들이 건배사를 영어로 한 줄 써줘', { tools: [], onToken: text => shown.push(text) })
     expect(prompts).toHaveLength(2)
     expect(prompts[1]).toContain('is not to be put into the room\'s language: write that same text again, each of its lines after \\"> \\"')
+    expect(prompts[1]).toContain('and it is shown as a quote, under one short sentence of yours in the room\'s language. Anything else')
     expect(prompts[1].indexOf('write that same text again')).toBeLessThan(prompts[1].indexOf('is written in Korean'))
     expect(shown.join('')).toContain(toast)
     expect(done.result!.answer).toBe(`집들이 건배사예요.\n\n${toast}\n\n잔을 들고 천천히 읽으면 돼요.`)
