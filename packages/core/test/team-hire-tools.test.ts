@@ -81,7 +81,7 @@ describe('team hire tools', () => {
     expect(await call([open, fee])).toMatchObject({ accepted: true })
     expect(received.at(-1)).toEqual({ back: { items: [open, fee], status: 'done' }, ready: true })
   })
-  it('what a part that has read pages wrote itself is taken with no source and never sent back for one; a part that has read nothing is still refused', async () => {
+  it('what a part that has read pages wrote itself is taken with no source and never sent back for one; from a part that has looked and read nothing it comes back once, and is taken as its own writing when it is handed back again', async () => {
     const taken: HandBack[] = []
     let read = 2
     const tool = handBackTool({ brief: '온실 견학 요금과 하루 동선' }, (back, ready) => { if (back && ready) taken.push(back) }, new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => read })
@@ -91,8 +91,18 @@ describe('team hire tools', () => {
     expect(taken.at(-1)!.items.map(item => item.text)).toEqual([fee.text, route.text, lunch.text])
     read = 0
     expect(JSON.parse(await tool.run({ items: [route], status: 'done' }, { task: '' })).reason).toContain('Not an address and not a note, chat or file you read in this part: "제가 짠 동선"')
-    expect(JSON.parse(await tool.run({ items: [lunch], status: 'done' }, { task: '' })).reason).toBe('Every item needs text and sources.')
-    expect(taken).toHaveLength(1)
+    expect(JSON.parse(await tool.run({ items: [route, lunch], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+    expect(taken.at(-1)!.items).toEqual([{ ...route, sources: [] }, lunch])
+    const poster: HandBack[] = []
+    const writer = handBackTool({ brief: '벼룩시장 안내 포스터 문구 한 줄' }, (back, ready) => { if (back && ready) poster.push(back) }, new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => 0 })
+    const line = { text: '이번 주말, 안 쓰는 물건에 새 주인을 찾아 주세요.', sources: [] }
+    expect(JSON.parse(await writer.run({ items: [line], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false, reason: expect.stringContaining('hand that back again as it is') })
+    expect(poster).toHaveLength(0)
+    expect(JSON.parse(await writer.run({ items: [line], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+    expect(poster).toEqual([{ items: [line], status: 'done' }])
+    const idle = handBackTool({ brief: '내일 아침 기온' }, () => undefined, new Set(), () => false, undefined, { looked: () => false, landed: () => [], refused: () => undefined, found: () => 0 })
+    const guess = { text: '내일 아침은 3도예요.', sources: [] }
+    for (const round of [1, 2, 3]) expect(JSON.parse(await idle.run({ items: [guess], status: 'done' }, { task: '' })), `round ${round}`).toMatchObject({ accepted: false })
   })
   it('a hand-back with a bad item that comes again with nothing new read since is taken with the items that pass, and one with none that pass is still refused', async () => {
     const received: { back: HandBack; ready: boolean }[] = []
@@ -349,7 +359,9 @@ describe('team hire tools', () => {
     expect(MEMBER_RULE.length).toBeLessThanOrEqual(600)
     expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
     expect(JSON.parse(await back.run({ items: [{ text: '12도', sources: [] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false })
-    expect(JSON.parse(await back.run({ items: [{ text: '12도', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false })
+    expect(JSON.parse(await back.run({ items: [{ text: '12도', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: true })
+    const unlooked = handBackTool({ brief: 'b', lookup: true }, () => undefined, new Set(), () => false, undefined, { looked: () => false, landed: () => [], refused: () => undefined })
+    for (const sources of [[], ['예전 기억'], []]) expect(JSON.parse(await unlooked.run({ items: [{ text: '12도', sources }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false })
     expect(reader.rule).toBe(MEMBER_RULE)
     expect(judged(MEMBER_RULE, reader).tool).toBeUndefined()
     expect(judged(MEMBER_RULE, reader).quoted).toBeUndefined()
@@ -625,9 +637,9 @@ describe('team hire tools', () => {
 
   it('a hand-back source that is neither a web address nor something this part read is refused', async () => {
     const tool = handBackTool(part('m1', '빵집', { lookup: true }), () => undefined, new Set(['장부 메모']))
-    expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "예전 기억". Give the address, or the name as your tool returned it; what you made from what you read takes the pages it rests on. With nothing found, hand back status nothing with no items.' })
+    expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "예전 기억". Give the address, or the name as your tool returned it; what you made from what you read takes the pages it rests on. With nothing found, hand back status nothing with no items; a text the brief has you write yourself is handed back again as it is.' })
     const bare = handBackTool(part('m1', '빵집', { lookup: true }), () => undefined)
-    expect(JSON.parse(await bare.run({ items: [{ text: '창고 선반 목록은 못 찾았어요', sources: ['메모 검색: 선반 (없음)'] }], status: 'partial' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "메모 검색: 선반 (없음)". No note, chat or file was read here, so only a web address can be a source. With nothing found, hand back status nothing with no items.' })
+    expect(JSON.parse(await bare.run({ items: [{ text: '창고 선반 목록은 못 찾았어요', sources: ['메모 검색: 선반 (없음)'] }], status: 'partial' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "메모 검색: 선반 (없음)". No note, chat or file was read here, so only a web address can be a source. With nothing found, hand back status nothing with no items; a text the brief has you write yourself is handed back again as it is.' })
     expect(JSON.parse(await bare.run({ items: [], status: 'nothing' }, { task: '' }))).toEqual({ accepted: true, status: 'nothing', missing: 0 })
     expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['https://refused.example/404'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
   })

@@ -78,21 +78,20 @@ test('with no teammate added, nothing is refused, and tools outside reading and 
   expect(hold(other)).toBe(other)
 })
 
-test('a turn that ends while an added teammate holds no part owes the fact once, and owes nothing once assign gave them a part or they left', async () => {
+test('a turn that ends while an added teammate holds no part owes no round: a teammate asked for and nothing else is the whole turn, and a refused hand-off beside it is still owed its fact', async () => {
   const idle = turn()
   expect(handOverFirstOwed(idle)).toBeUndefined()
   await idle.run(idle.team, { add: [{ name: 'Moss', role: 'bus routes' }] })
-  const fact = JSON.parse(handOverFirstOwed(idle)!) as { unfinished: { added: string[] } }
-  expect(fact.unfinished.added).toEqual(['Moss'])
-  expect(handOverFirstOwed(idle)).toBeUndefined()
+  expect([idle.hold.owes(), handOverFirstOwed(idle)]).toEqual([false, undefined])
   const handed = turn()
   await handed.run(handed.team, { add: [{ name: 'Moss', role: 'bus routes' }] })
   await handed.run(handed.assign, { parts: [{ who: 'Moss', brief: 'night bus routes' }] })
   expect(handOverFirstOwed(handed)).toBeUndefined()
-  const left = turn()
-  await left.run(left.team, { add: [{ name: 'Moss', role: 'bus routes' }] })
-  await left.run(left.team, { remove: ['Moss'] })
-  expect(handOverFirstOwed(left)).toBeUndefined()
+  const refused = handOverFirst()
+  await refused(stub('team', () => ({ changed: true, added: [{ name: 'Fern' }] }))).run({ add: [{ name: 'Fern', role: 'tram lines' }] }, { task: '' })
+  await refused(stub('assign', () => ({ started: [], refused: [{ who: 'Fern', reason: 'same-part' }] }))).run({ parts: [{ who: 'Fern', covers: 'tram lines' }] }, { task: '' })
+  expect(JSON.parse(refused.owed()!)).toMatchObject({ unfinished: { started: [] } })
+  expect(refused.owed()).toBeUndefined()
 })
 
 test('a job handed to an unnamed helper right after a teammate joined idle is refused with the fact every time until the teammate holds a part or leaves', async () => {
@@ -148,7 +147,7 @@ test('a turn whose hand-off calls all started nothing is owed one round with tha
     const owed = hold.owed()
     expect(JSON.parse(owed!), name).toMatchObject({ unfinished: { started: [] } })
     expect(owed).not.toMatch(/[가-힣]/)
-    expect([hold.unhanded(), hold.voided(), hold.voided(), hold.owed()], name).toEqual([false, true, false, undefined])
+    expect([hold.voided(), hold.voided(), hold.owed()], name).toEqual([true, false, undefined])
   }
   for (const [name, out] of STARTS) {
     const hold = handOverFirst(), refused = hold(stub(name, () => REFUSALS.find(one => one[0] === name)![1])), tool = hold(stub(name, () => out))
@@ -180,7 +179,7 @@ test('a team call that started the parts is the hand-over, so a repeated hand-of
   const hold = handOverFirst(), context = { task: '' }
   const team = hold(stub('team', () => ({ added: [{ name: 'Pine' }, { name: 'Alder' }], started: [{ who: 'Pine', part: 'rooms' }, { who: 'Alder', part: 'ferries' }] })))
   const assign = hold(stub('assign', () => ({ started: [], refused: [{ who: 'Pine', reason: 'has-part' }] })))
-  await team.run({ add: [{ name: 'Pine', now: 'rooms' }, { name: 'Alder', now: 'ferries' }] }, context)
+  await team.run({ add: [{ name: 'Pine', firstTask: 'rooms' }, { name: 'Alder', firstTask: 'ferries' }] }, context)
   await assign.run({ ask: 'rooms and ferries', parts: [{ who: 'Pine', brief: 'rooms' }] }, context)
   expect([hold.owed(), hold.voided()]).toEqual([undefined, false])
 })

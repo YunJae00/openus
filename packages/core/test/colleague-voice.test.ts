@@ -69,7 +69,7 @@ it('no result of a tool that settles at once orders a sentence back', async () =
   const paths = await initVault(await tmpVaultRoot('colleague-voice'), { git: false })
   await createBot(paths, { name: '물결' })
   const tasks: BotTask[] = []
-  const schedule = scheduleTool({ list: async () => tasks, add: async input => { const task = { id: `t${tasks.length + 1}`, ...input }; tasks.push(task); return task }, remove: async () => true, change: async () => false, now: () => new Date(2026, 9, 19, 10, 0) })
+  const schedule = scheduleTool({ list: async () => tasks, add: async input => { const task = { id: `t${tasks.length + 1}`, ...input }; tasks.push(task); return task }, remove: async () => true, rewrite: async () => undefined, change: async () => false, now: () => new Date(2026, 9, 19, 10, 0) })
   const team = teamTool(paths, () => undefined)
   await team.run({ add: [{ name: '이슬', role: '온실 담당' }, { name: '바람', role: '모종 담당' }] }, { task: '' })
   const members = (await loadBots(paths)).filter(bot => bot.name === '이슬' || bot.name === '바람').map(bot => bot.name)

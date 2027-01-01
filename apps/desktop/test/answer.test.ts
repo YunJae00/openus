@@ -79,7 +79,7 @@ describe('answer is the one entry the app and the runner share', () => {
     await addBotTask(world.paths, helper.id, { name: '장부', goal: '반찬 가게 장부 맞춰 줘', schedule: { days: [], hour: 21, minute: 0, on: '2031-03-09' } })
     await answer(world, '이번 주에 잡힌 거 있어?', { tools: [kit] })
     await answer(world, '이번 주에 잡힌 거 있어?', { tools: [] })
-    const line = 'Their timetable, 2 kept by schedule: "베란다 화분 물 주라고 알려 줘" Tue, Sat 07:30; "반찬 가게 장부 맞춰 줘" 2031-03-09 21:00, once, 모아\'s. Asked what is on their schedule, answer from this list first; a calendar in an app or on a page is opened only when they name it.'
+    const line = 'Their timetable, 2 kept by schedule: 1. "베란다 화분 물 주라고 알려 줘" Tue, Sat 07:30; 2. "반찬 가게 장부 맞춰 줘" 2031-03-09 21:00, once, 모아\'s. Asked what is on their schedule, answer from this list first; a calendar in an app or on a page is opened only when they name it. A condition for one of these, or moving it, is schedule add with its number in changes; other work, also at another time, is a new routine with changes 0.'
     expect(seen.map(job => job.prompt.includes(line))).toEqual([false, true, false])
     expect(seen[0]!.prompt).not.toContain('Their timetable')
   })
@@ -1204,9 +1204,9 @@ describe('what a room has been shown stays: live text is always the start of the
       await answer(await openWorld(await temp(), play([[short, { tool: 'team', args, streams: true }, final]])), '베란다 화분 분갈이 준비 좀 챙겨줘', { tools, onFirst: async text => { rows.push(text) } })
       return { rows, before }
     }
-    expect((await shownAt({ add: [{ name: '수련', role: '화분', now: '흙 고르기' }] })).before).toEqual([short])
-    expect(await shownAt({ add: [{ name: '수련', role: '화분', now: '' }] })).toEqual({ rows: [], before: [] })
-    expect(await shownAt({ rename: [{ name: '모란', to: '"now": "수련"' }] })).toEqual({ rows: [], before: [] })
+    expect((await shownAt({ add: [{ name: '수련', role: '화분', firstTask: '흙 고르기' }] })).before).toEqual([short])
+    expect(await shownAt({ add: [{ name: '수련', role: '화분', firstTask: '' }] })).toEqual({ rows: [], before: [] })
+    expect(await shownAt({ rename: [{ name: '모란', to: '"firstTask": "수련"' }] })).toEqual({ rows: [], before: [] })
   })
 
   it('a reply to words sent while a call waits is its own bubble at once, before the call has its result, and the result is told after it', async () => {

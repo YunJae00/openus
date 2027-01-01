@@ -26,7 +26,7 @@ export const HAND_OFFS: ReadonlySet<string> = new Set([...ENDS_WORDS, 'ask_peer'
 export const SAYS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD, 'ask_teammate', 'ask_peer', 'use_app', 'use_web'])
 const SAY_CHARS = 400
 export function saidFirst(tool: string, written: string): string | undefined {
-  if (tool === 'team') return /"now"\s*:\s*"[^"\s]/.test(written) ? '' : undefined
+  if (tool === 'team') return /"firstTask"\s*:\s*"[^"\s]/.test(written) ? '' : undefined
   if (!SAYS.has(tool)) return undefined
   const whole = /^\s*\{\s*"say"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(written.slice(0, SAY_CHARS))
   try { return whole ? String(JSON.parse(whole[1]!)) : undefined } catch { return undefined }
@@ -52,20 +52,15 @@ export function whatStarted(fact: string): { started: boolean; changed: boolean 
 export const endsWords = (tool: string, fact: string): boolean => whatStarted(fact)[tool === 'steer' ? 'changed' : 'started']
 export const startedLines = (steps: readonly { tool: string; observation: string }[]): string[] => steps.filter(step => HAND_OFFS.has(step.tool)).map(step => { const { started, changed } = whatStarted(step.observation); return `${step.tool}: ${started ? 'started work' : changed ? 'changed work already handed out' : 'started nothing'}` })
 
-export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; owes(): boolean; unhanded(): boolean; untold(): boolean; voided(): boolean } {
+export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; owes(): boolean; voided(): boolean } {
   const idle = new Set<string>()
   const refused = new Set<string>()
   let told = false, handed: boolean | undefined, voided = false
-  const owes = (): boolean => !told && claims && !idle.size && handed === false
+  const owes = (): boolean => !told && claims && handed === false
   const owed = (): string | undefined => {
-    if (told) return undefined
-    if (owes()) {
-      told = voided = true
-      return JSON.stringify({ unfinished: { started: [], reason: 'no hand-off call you just made started or changed any work, so nothing new is handed out; earlier work goes on. Write your reply to the person again from that fact, in one or two short sentences; it takes the place of what you wrote' } })
-    }
-    if (!idle.size) return undefined
-    told = true
-    return JSON.stringify({ unfinished: { added: [...idle], reason: 'they hold no part. A role is not work: only when the person asked for work to be done now, hand each their part over and say so in one line. Otherwise write nothing; your answer stands' } })
+    if (!owes()) return undefined
+    told = voided = true
+    return JSON.stringify({ unfinished: { started: [], reason: 'no hand-off call you just made started or changed any work, so nothing new is handed out; earlier work goes on. Write your reply to the person again from that fact, in one or two short sentences; it takes the place of what you wrote' } })
   }
   return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && tool.name !== 'stop' && !HAND_OFFS.has(tool.name) && !OWN_WORK.has(tool.name) ? tool : {
     ...tool,
@@ -85,7 +80,7 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
       for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
       return out
     },
-  }, { owed, owes, unhanded: () => idle.size > 0, untold: () => idle.size > 0 && !told, voided: () => { const now = voided; voided = false; return now } })
+  }, { owed, owes, voided: () => { const now = voided; voided = false; return now } })
 }
 
 const NOT_WORK = 'Not for work asked now: assign adds a new teammate.'
@@ -99,16 +94,16 @@ export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[]
     return {
       ...tool,
       description: tool.description.replace(` ${NOT_WORK}`, ''),
-      argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, now: { ...text, description: 'Work wanted now, not what the bot is for. Else empty.' } } } } } },
+      argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, firstTask: { ...text, description: 'A task their message gives this bot to do right now. Making the bot is no task: then empty.' } } } } } },
       async run(args, context) {
-        const asked = rows(args['add']), working = asked.filter(row => { const now = botNameKey(said(row['now'], BOT_LABEL_CHARS)); return now && now !== botNameKey(said(row['role'], BOT_LABEL_CHARS)) && now !== botNameKey(said(row['how'], BOT_LABEL_CHARS)) })
+        const asked = rows(args['add']), working = asked.filter(row => { const now = botNameKey(said(row['firstTask'], BOT_LABEL_CHARS)); return now && now !== botNameKey(said(row['role'], BOT_LABEL_CHARS)) && now !== botNameKey(said(row['how'], BOT_LABEL_CHARS)) })
         if (!working.length) {
           const out = await tool.run(args, context), team = parsed(out)['team']
           return Array.isArray(team) && !team.length ? JSON.stringify({ ...parsed(out), nobody: NOBODY }) : out
         }
         const others = Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'add')), rest = asked.filter(row => !working.includes(row))
         const changed = rest.length || Object.keys(others).length ? parsed(await tool.run({ ...others, ...(rest.length ? { add: rest } : {}) }, context)) : {}
-        const fact = parsed(await assign.run({ ask: ask(), parts: working.map(row => ({ who: cleanName(row['name']), covers: said(row['now'], BOT_LABEL_CHARS) })) }, context))
+        const fact = parsed(await assign.run({ ask: ask(), parts: working.map(row => ({ who: cleanName(row['name']), covers: said(row['firstTask'], BOT_LABEL_CHARS) })) }, context))
         return JSON.stringify({ ...changed, ...fact, ...(Array.isArray(changed['added']) && Array.isArray(fact['added']) ? { added: [...changed['added'] as unknown[], ...fact['added'] as unknown[]] } : {}) })
       },
     }

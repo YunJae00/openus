@@ -25,7 +25,7 @@ async function world(name: string, files: Record<string, string> = {}): Promise<
 const RECEIPTS = { '영수증/1월.txt': '만 원', '영수증/2월.txt': '이만 원', '영수증/3월.txt': '삼만 원' }
 
 function tool(paths: VaultPaths, botId: string, peek: Peek = peekIn(paths), watchable = ['files'], remove: ScheduleDeps['remove'] = id => removeScheduled(paths, id)) {
-  return scheduleTool({ list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []), runs: () => readRuns(paths), add: input => keepTask(paths, botId, input, peek, NOW), remove, watchable, now: () => NOW })
+  return scheduleTool({ list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []), runs: () => readRuns(paths), add: input => keepTask(paths, botId, input, peek, NOW), remove, rewrite: async () => undefined, change: async () => false, watchable, now: () => NOW })
 }
 function ticker(paths: VaultPaths, peek: Peek = peekIn(paths), end: (run: ScheduledRun) => Promise<RunEnd> = async () => ({ state: 'done' })) {
   const said: ScheduledRun[] = []

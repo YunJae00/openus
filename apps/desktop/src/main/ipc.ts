@@ -42,6 +42,7 @@ import {
   engineCwd,
   listCards,
   pauseKept,
+  rewriteKept,
   readRuns,
   type ScheduleDeps,
   teamFiles,
@@ -181,7 +182,7 @@ import { friendLoopback, friendWindowTransport } from './friend-window.js'
 import { appOffice } from './office-port.js'
 import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-work.js'
 import { appFileHost, registerArtifactIpc } from './file-host.js'
-import { fullMenu, noteSearch } from './tool-kit.js'
+import { fullMenu, noteSearch, routineMenu } from './tool-kit.js'
 import { workEvidenceTools } from './work-evidence.js'
 import { appImage, chatAttachmentIds, chatAttachmentText, readAttachment, readChatAttachments, registerChatAttachmentIpc, saveChatAttachment } from './chat-attachments.js'
 import { messageWords, withAttached } from 'core/src/attached-names'
@@ -1333,6 +1334,7 @@ export function registerIpc(ctx: VaultContext): Voice {
     add: async (input) => { const task = await keepTask(paths, botId, input, watch => peekWatch(paths, watch)); broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); return task },
     remove: (id) => removeScheduled(paths, id),
     change: async (id, to) => { const done = to === 'run' ? await runNow(standing, id) : await pauseKept(paths, id, to === 'pause', new Date()); broadcast({ type: 'bots:changed' }); return done },
+    rewrite: async (id, to) => { const task = await rewriteKept(paths, id, to, new Date()); broadcast({ type: 'bots:changed' }); return task },
     watchable: WATCHABLE,
   })
 
@@ -1534,6 +1536,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       const thread = savedHistory.map((turn) => ({ role: turn.role, text: withAttached(turn.text, turn.attachments), at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) }))
       const steered: string[] = []
       const everyTool = (await botToolSet({ heard: steered, thread, channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, language: spokenIn(savedHistory, request.message), audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n'), ...(quoted ? { re: quoted.text } : {}) }))
+      if (request.scheduled) everyTool.splice(0, everyTool.length, ...routineMenu(everyTool))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const rewriting = !!reporting && !!await keptTurn(paths, view?.id ?? bot.id, resultKey(reporting.id))
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, at => [...takeNotes(channel), ...team.owed(at)], (at, back) => void team.picked(at, back))

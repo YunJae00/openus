@@ -12,6 +12,7 @@ export interface ScheduleDeps {
   add(input: { name: string; goal: string; schedule?: Schedule; watch?: TaskWatch }): Promise<BotTask>
   remove(id: string): Promise<boolean>
   change(id: string, to: 'pause' | 'resume' | 'run'): Promise<boolean>
+  rewrite(id: string, to: { goal: string; schedule?: Schedule }): Promise<BotTask | undefined>
   watchable?: string[]
   now?(): Date
 }
@@ -35,11 +36,18 @@ export async function pauseKept(paths: VaultPaths, id: string, paused: boolean, 
   return !!owner
 }
 
+export async function rewriteKept(paths: VaultPaths, id: string, to: { goal: string; schedule?: Schedule }, now: Date): Promise<BotTask | undefined> {
+  const owner = (await loadBots(paths)).find(bot => (bot.tasks ?? []).some(task => task.id === id && keptItem(task)))
+  if (!owner) return undefined
+  await markBotTask(paths, owner.id, id, { name: to.goal.slice(0, 60), goal: to.goal, ...(to.schedule ? { schedule: to.schedule, since: keptAt(now) } : {}) })
+  return (await loadBots(paths)).find(bot => bot.id === owner.id)?.tasks?.find(task => task.id === id)
+}
+
 const TIMETABLE_SHOWN = 12
 export function timetableLine(tasks: readonly KeptTask[]): string {
   const kept = tasks.filter(keptItem)
-  const rows = kept.slice(0, TIMETABLE_SHOWN).map(task => `${JSON.stringify(task.goal.slice(0, 80))} ${task.schedule ? scheduleWords(task.schedule) : 'when something new appears'}${task.paused ? ', paused' : ''}${task.owner ? `, ${task.owner}'s` : ''}`)
-  return rows.length ? `Their timetable, ${kept.length} kept by schedule: ${rows.join('; ')}. Asked what is on their schedule, answer from this list first; a calendar in an app or on a page is opened only when they name it.` : ''
+  const rows = kept.slice(0, TIMETABLE_SHOWN).map((task, at) => `${at + 1}. ${JSON.stringify(task.goal.slice(0, 80))} ${task.schedule ? scheduleWords(task.schedule) : 'when something new appears'}${task.paused ? ', paused' : ''}${task.owner ? `, ${task.owner}'s` : ''}`)
+  return rows.length ? `Their timetable, ${kept.length} kept by schedule: ${rows.join('; ')}. Asked what is on their schedule, answer from this list first; a calendar in an app or on a page is opened only when they name it. A condition for one of these, or moving it, is schedule add with its number in changes; other work, also at another time, is a new routine with changes 0.` : ''
 }
 
 const watchWords = (watch: TaskWatch): string => watch.tool === 'files' && typeof watch.args['folder'] === 'string' ? `files in ${watch.args['folder']}` : watch.tool
@@ -91,12 +99,13 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
     facts: true,
     description: 'The person\'s timetable and routines: work that runs by itself at a local time, once on a date or on given days, maybe repeating, or when something new appears. list: all of it, whose, how it ran. run: once now.',
     argsSchema: {
-      type: 'object', additionalProperties: false, required: ['action'],
+      type: 'object', additionalProperties: false, required: ['action', 'changes'],
       properties: {
         action: { type: 'string', enum: ['add', 'list', ...Object.keys(CHANGED)] },
         what: { type: 'string', description: 'Their request in their words, enough to run alone.' }, time: { type: 'string', description: 'HH:MM, 24-hour.' },
         days: { type: 'array', description: '0 Sunday to 6 Saturday.', items: { type: 'integer', minimum: 0, maximum: 6 } },
         date: { type: 'string', description: 'YYYY-MM-DD, for once.' }, id: { type: 'string' },
+        changes: { type: 'integer', minimum: 0, maximum: TIMETABLE_SHOWN, description: 'add: 0 for a new routine. Else the timetable number of the one routine this rewrites: same work, new condition or time.' },
         every: { type: 'integer', description: 'Repeat every this many minutes from time.', minimum: EVERY_MIN, maximum: EVERY_MAX },
         ...(watchable.length ? { onlyWhenNew: { type: 'object', description: 'For what came in or is new: runs only on something new, at time or every if set. files: args.folder as they name it.', required: ['tool'], properties: { tool: { type: 'string', enum: watchable }, args: { type: 'object' } } } } : {}),
       },
@@ -118,7 +127,15 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
       const what = typeof args['what'] === 'string' ? args['what'].trim() : ''
       if (!what || what.length > 500) throw new Error('what is the request to run, 1 to 500 characters.')
       const asked = args['onlyWhenNew']
-      const schedule = asked !== undefined && ['time', 'days', 'date', 'every'].every(key => args[key] === undefined) ? undefined : scheduleFrom(args, deps.now?.() ?? new Date())
+      const schedule = (asked !== undefined || Number(args['changes']) > 0) && ['time', 'days', 'date', 'every'].every(key => args[key] === undefined) ? undefined : scheduleFrom(args, deps.now?.() ?? new Date())
+      const changes = args['changes']
+      if (typeof changes === 'number' && changes > 0) {
+        const old = (await deps.list()).filter(keptItem)[changes - 1]
+        if (!old || asked !== undefined) throw new Error(old ? 'onlyWhenNew cannot be changed; remove that routine and add it anew.' : `The timetable has no number ${changes}; call schedule with action "list".`)
+        const task = await deps.rewrite(old.id, { goal: what, ...(schedule ? { schedule } : {}) })
+        if (!task) throw new Error('That routine is gone; call schedule with action "list".')
+        return JSON.stringify({ changed: described(task, [], deps.now?.() ?? new Date()) })
+      }
       let watch: TaskWatch | undefined
       if (asked !== undefined) {
         const record = typeof asked === 'object' && asked !== null && !Array.isArray(asked) ? asked as Record<string, unknown> : {}

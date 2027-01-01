@@ -14,7 +14,7 @@ const parts = [
 ]
 const task = { id: 't1', goal: '이번 겨울 시립 전시랑 공연 일정 모아줘', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { ask: '겨울 시립 전시와 공연 일정, 날짜와 링크', members: parts, hires: 2, maxHires: 8, maxDepth: 2, big: false } } as unknown as DelegatedTask
 const host = {} as Parameters<typeof assignTool>[1]
-const SCHEDULE = { list: async () => [], add: async () => { throw new Error('unused') }, remove: async () => false, change: async () => false }
+const SCHEDULE = { list: async () => [], add: async () => { throw new Error('unused') }, remove: async () => false, rewrite: async () => undefined, change: async () => false }
 
 describe('the merge turn and the team tools: one result text in both merge turns, facts in the hand-back, final descriptions', () => {
   it('every turn the app starts by itself tells the lead, right under its instruction and the row names of a result, to reply in the language the person writes in, not the note\'s', () => {

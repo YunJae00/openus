@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, rewriteKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -144,6 +144,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
         ...(world.clock ? { now: world.clock } : {}),
         remove: async id => { const owner = (await loadBots(paths)).find(bot => bot.tasks?.some(task => task.id === id && keptItem(task))); if (owner) await removeBotTask(paths, owner.id, id); return !!owner },
         change: async (id, to) => to !== 'run' && pauseKept(paths, id, to === 'pause', world.clock?.() ?? new Date()),
+        rewrite: (id, to) => rewriteKept(paths, id, to, world.clock?.() ?? new Date()),
       },
       changed: created => { if (created?.length) world.added = [...world.added ?? [], ...created] },
       said: () => message,
@@ -277,7 +278,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
   const owed = (): string | undefined => {
     const text = streamed.slice(sent).trim()
-    rewriting = !handOver.owes() && !handOver.untold() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && !groupSay() && rewrites < REWRITES && !!text && !reads(text)
+    rewriting = !handOver.owes() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && !groupSay() && rewrites < REWRITES && !!text && !reads(text)
     if (rewriting) {
       rewrites++
       rewrote = true
@@ -325,7 +326,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       ...(ended ? { signal: ended } : {}),
       ...(steer ? { takeSteer: steer, ...(steered ? { steered } : {}) } : {}),
       owed,
-      unhanded: wrote => { if (leftOver && !rewriting) { leftOver = false; pledged = false; return !wrote || !calledSince || delegations > 0 } if (!rewriting) return handOver.unhanded(); rewrote = wrote; return !wrote },
+      unhanded: wrote => { if (leftOver && !rewriting) { leftOver = false; pledged = false; return !wrote || !calledSince || delegations > 0 } if (!rewriting) return false; rewrote = wrote; return !wrote },
       context: notes,
       onStep: line => { trace.steps.push({ line, ms: ms() }); onStep?.(line) },
       onToken: text => {

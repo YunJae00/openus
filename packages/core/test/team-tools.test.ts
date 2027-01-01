@@ -239,19 +239,19 @@ test('beside the hand-off tool, a teammate added with the part it starts on is h
   expect(addsWithWork([alone], () => '')[0]).toBe(alone)
   const [team] = addsWithWork([alone, assign], () => '포구 세 곳 물때 알아봐줘')
   expect(alone.description).toBe(`${team!.description} Not for work asked now: assign adds a new teammate.`)
-  expect(JSON.stringify(team!.argsSchema)).toContain('"now":{"type":"string","description":"Work wanted now, not what the bot is for. Else empty."}')
+  expect(JSON.stringify(team!.argsSchema)).toContain('"firstTask":{"type":"string","description":"A task their message gives this bot to do right now. Making the bot is no task: then empty."}')
   expect(JSON.stringify(team!.argsSchema)).toContain('"required":["name","role"]')
-  expect(JSON.stringify(alone.argsSchema)).not.toContain('"now"')
+  expect(JSON.stringify(alone.argsSchema)).not.toContain('"firstTask"')
   const empty = JSON.parse(await team!.run({ add: [], rename: [], done: [] }, { task: '' }) as string) as Record<string, unknown>
   expect(empty['team']).toEqual([])
   expect(empty['nobody'], 'a team with nobody on it is told as no obstacle').toMatch(/holds no work up.*already their yes/)
-  const out = JSON.parse(await team!.run({ add: [{ name: '갯바위', role: '물때 담당', now: '동쪽 포구 물때' }, { name: '등대', role: '물때 담당', now: '서쪽 포구 물때' }, { name: '부표', role: '날씨 담당' }] }, { task: '' }) as string) as { started: { who: string }[]; added: { name: string }[] }
+  const out = JSON.parse(await team!.run({ add: [{ name: '갯바위', role: '물때 담당', firstTask: '동쪽 포구 물때' }, { name: '등대', role: '물때 담당', firstTask: '서쪽 포구 물때' }, { name: '부표', role: '날씨 담당' }] }, { task: '' }) as string) as { started: { who: string }[]; added: { name: string }[] }
   expect(handed).toEqual([{ ask: '포구 세 곳 물때 알아봐줘', parts: [{ who: '갯바위', covers: '동쪽 포구 물때' }, { who: '등대', covers: '서쪽 포구 물때' }] }])
   expect(out.started.map(one => one.who)).toEqual(['갯바위', '등대'])
   expect(out.added.map(one => one.name)).toEqual(['부표', '갯바위', '등대'])
   expect((await loadBots(paths)).map(bot => bot.name)).toEqual(['부표'])
   handed.length = 0
-  await team!.run({ add: [{ name: '닻', role: '장비 담당' }, { name: '돛', role: '일지 담당', now: ' ' }] }, { task: '' })
+  await team!.run({ add: [{ name: '닻', role: '장비 담당' }, { name: '돛', role: '일지 담당', firstTask: ' ' }] }, { task: '' })
   expect(JSON.parse(await team!.run({}, { task: '' }) as string)).not.toHaveProperty('nobody')
   expect(handed).toEqual([])
 })
@@ -272,9 +272,9 @@ test('work for now that only repeats what the bot is for starts nothing: the tea
   const handed: Record<string, unknown>[] = []
   const assign: AgentTool = { name: 'assign', effect: 'act', description: '', argsSchema: { type: 'object' }, run: async args => { handed.push(args); return JSON.stringify({ started: (args['parts'] as { who: string }[]).map(part => ({ who: part.who })) }) } }
   const [tool] = addsWithWork([teamTool(paths, () => {}), assign], () => '꽃집 일 맡을 봇 둘 만들어줘')
-  const out = JSON.parse(await tool!.run({ add: [{ name: '포장봇', role: '꽃다발 포장을 맡아요.', now: '꽃다발 포장을 맡아요.' }, { name: '배달봇', role: '배달 담당', how: '배달 경로를 짜요.', now: ' 배달 경로를 짜요. ' }] }, { task: '' }) as string) as { added: { name: string }[] }
+  const out = JSON.parse(await tool!.run({ add: [{ name: '포장봇', role: '꽃다발 포장을 맡아요.', firstTask: '꽃다발 포장을 맡아요.' }, { name: '배달봇', role: '배달 담당', how: '배달 경로를 짜요.', firstTask: ' 배달 경로를 짜요. ' }] }, { task: '' }) as string) as { added: { name: string }[] }
   expect(handed).toEqual([])
   expect(out.added.map(one => one.name)).toEqual(['포장봇', '배달봇'])
-  await tool!.run({ add: [{ name: '장부봇', role: '장부 담당', now: '지난달 매입 합계' }] }, { task: '' })
+  await tool!.run({ add: [{ name: '장부봇', role: '장부 담당', firstTask: '지난달 매입 합계' }] }, { task: '' })
   expect(handed).toEqual([{ ask: '꽃집 일 맡을 봇 둘 만들어줘', parts: [{ who: '장부봇', covers: '지난달 매입 합계' }] }])
 })

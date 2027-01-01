@@ -171,7 +171,6 @@ it('a teammate added in the turn with no part blocks the first own reading or bu
   expect(seen[0]).toMatch(/"refused".*"Pine"/)
   const buildAdds: ToolSessionJob[] = []
   const build = scripted(buildAdds, job => handOff(job, 'Starting.', 'fare table'), async job => {
-    if (job.prompt.includes('"unfinished"')) return { answer: '' }
     await run(job, 'team', { add: [{ name: 'Cedar', role: 'fares' }] })
     seen.push(await run(job, 'search_web', { query: 'ferry fares' }))
     return { answer: 'made' }
@@ -179,43 +178,37 @@ it('a teammate added in the turn with no part blocks the first own reading or bu
   const buildWorld = await world('build-tier-added-build', build), work = await ownWork(buildWorld, 'add Cedar and have them compare ferry fares')
   await answer(buildWorld, 'add Cedar and have them compare ferry fares')
   await work.part()
-  expect(buildAdds.map(job => job.tier)).toEqual(['small', 'big', 'big'])
+  expect(buildAdds.map(job => job.tier)).toEqual(['small', 'big'])
   expect(seen[1]).toMatch(/"refused".*"Cedar"/)
 }, 60_000)
 
-it('a turn that ends while a teammate it added holds no part gets one more round with that fact, once; nothing said there keeps the answer, words written there with no part handed over are shown nowhere, and a turn that added nobody gets no extra round', async () => {
+it('a turn that ends while a teammate it added holds no part gets no further round: the answer it wrote stands, also when the turn changed that teammate\'s settings, and a reply in another language is still written again', async () => {
   const run = (job: ToolSessionJob, name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args, { task: '' })
   const jobs: ToolSessionJob[] = []
   const engine = scripted(jobs, async job => {
-    if (job.prompt.includes('"unfinished"')) return { answer: '' }
     if (/Wren/.test(job.prompt)) await run(job, 'team', { add: [{ name: 'Wren', role: 'museum hours' }] })
     await run(job, 'teammate_settings', { teammate: 'Wren', instructions: 'check the opening hours of two museums' })
     job.onToken?.('Wren is on the team.')
     return { answer: 'Wren is on the team.' }
   }, async () => ({ answer: 'made' }))
   const added = await answer(await world('build-tier-owed', engine), 'make a teammate called Wren and get them to look up two museums')
-  expect(jobs.length).toBe(2)
-  const fact = JSON.parse(jobs[1]!.prompt.slice(jobs[1]!.prompt.indexOf('{'))) as { unfinished: { added: string[]; work: string } }
-  expect(fact.unfinished.added).toEqual(['Wren'])
-  expect(jobs[1]!.prompt).not.toMatch(/[가-힣]/)
+  expect(jobs.length).toBe(1)
   expect(added.trace.final.text).toBe('Wren is on the team.')
   jobs.length = 0
   const shown: string[] = []
   const talking = scripted(jobs, async job => {
-    if (job.prompt.includes('"unfinished"')) { job.onToken?.('Finch has nothing to do yet.'); return { answer: 'Finch has nothing to do yet.' } }
     await run(job, 'team', { add: [{ name: 'Finch', role: 'tide tables' }] })
     job.onToken?.('Finch is on the team.')
     return { answer: 'Finch is on the team.' }
   }, async () => ({ answer: 'made' }))
   const plain = await answer(await world('build-tier-owed-talk', talking), 'make a teammate called Finch for tide tables', { onToken: text => { shown.push(text) } })
-  expect(jobs.length).toBe(2)
+  expect(jobs.length).toBe(1)
   expect(plain.trace.final.text).toBe('Finch is on the team.')
   expect(shown).toEqual(['Finch is on the team.'])
   jobs.length = 0
   shown.length = 0
   const foreign = scripted(jobs, async job => {
-    if (job.prompt.includes('"added"')) return { answer: '' }
-    if (job.prompt.includes('"unfinished"')) { job.onToken?.('등대 봇을 팀에 넣었어요.'); return { answer: '등대 봇을 팀에 넣었어요.' } }
+    if (jobs.length > 1) { job.onToken?.('등대 봇을 팀에 넣었어요.'); return { answer: '등대 봇을 팀에 넣었어요.' } }
     await run(job, 'team', { add: [{ name: '등대', role: '물때 담당' }] })
     job.onToken?.('Are there any harbours you want them to watch first?')
     return { answer: 'Are there any harbours you want them to watch first?' }
@@ -223,9 +216,7 @@ it('a turn that ends while a teammate it added holds no part gets one more round
   const korean = await answer(await world('build-tier-owed-language', foreign), '물때 봐 주는 등대라는 봇 하나 두자', { onToken: text => { shown.push(text) } })
   expect(korean.trace.final.text, 'a reply in another language is written again after a teammate was added with no part').toBe('등대 봇을 팀에 넣었어요.')
   expect(shown.join('')).toBe('등대 봇을 팀에 넣었어요.')
-  jobs.length = 0
-  await answer(await world('build-tier-owed-none', engine), 'what are museum hours like on Mondays')
-  expect(jobs.length).toBe(1)
+  expect(jobs.length).toBe(2)
 }, 60_000)
 
 it('a step whose only hand-off was refused gets one more round with that fact, and the reply is that round\'s text with the earlier claim as no bubble; a step whose hand-off started work gets no such round', async () => {

@@ -31,7 +31,7 @@ export const jobDueMs = (members: readonly TeamMember[]): number => (members.som
 export const LATE_CEILING_MS = 600_000
 export const OWN_CEILING_MS = 3_600_000
 const PARTIAL_ONCE = { accepted: false as const, keepLooking: true, reason: 'Handed back as partial, so it comes back this once; your next hand-back is taken as it is, and what it still lacks it says in an item. What the ask leaves open is yours to choose and say, and what it asks you to make from what you read (a plan, a pick, a summary) is yours to write. A figure a page or a search row you read gives is found, also when it is not for an exact day: give it and say what it is for. Look up what is still missing, then hand back. With all it asks for in your items, your own choices included, the status is done.' }
-const NOT_LOOKED = { accepted: false as const, reason: 'Nothing has been looked up for this part yet. Look it up with your tools first, then hand back what they return.' }
+const NOT_LOOKED = { accepted: false as const, reason: 'Nothing has been looked up for this part yet, so nothing here has a source. Look it up with your tools first, then hand back what they return. Only a text the brief has you write yourself needs no look: hand that back again as it is.' }
 export const NOBODY_THERE = 'Nobody answers a question on a part. What the ask leaves open (when, how many, how much, which one) is yours to choose: choose it, say in your items what you chose, and do the whole part with it. A choice of yours is not a missing part.'
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
 
@@ -48,7 +48,7 @@ export const wordsBack = (words: string, sources: Iterable<string>, titles?: Rea
 export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void; found?(): number; returned?(): void; dry?(): void }): AgentTool {
   const unseen = (): boolean => !told() && part?.looked() === false
   const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
-  let heldLate = false, heldAt = -1, returned = false
+  let heldLate = false, heldAt = -1, returned = false, toldOwn = false
   return {
     name: 'hand_back', effect: 'read',
     facts: true,
@@ -61,9 +61,11 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const language = scriptLanguage(member.brief)
       const found = part?.found?.() ?? 0, fresh = heldAt !== found
       heldAt = found
-      const sound = (item: HandBack['items'][number]): boolean => !!item && typeof item.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && (!!item.sources.length || !!found) && item.sources.every(source => typeof source === 'string')
       const read = (source: string): boolean => /^https?:\/\/\S+$/.test(source) || names.has(sourceName(source))
-      const cited = (sources: string[]): string[] => { const own = sources.filter(read); return own.length || found ? own : sources }
+      const written = !found && given.items.length > 0 && given.items.every(item => typeof item?.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && !item.sources.some(source => typeof source === 'string' && read(source))), own = toldOwn && written && !unseen()
+      toldOwn = written
+      const sound = (item: HandBack['items'][number]): boolean => !!item && typeof item.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && (!!item.sources.length || !!found || own) && item.sources.every(source => typeof source === 'string')
+      const cited = (sources: string[]): string[] => { const mine = sources.filter(read); return mine.length || found || own ? mine : sources }
       const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: cited(item.sources.map(source => sourceAddress(source) ?? /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source)) } : item) }
       const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && windows(member.period).some(one => item.date! >= one.from && item.date! <= one.to))
       const outside = (item: HandBack['items'][number]): boolean => !!member.period && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && !dated(item)
@@ -77,10 +79,10 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
         else part?.refused(back.items.filter(item => sound(item) && !outside(item)).map(handedText).join('\n'))
         return JSON.stringify(passed.length && last ? { accepted: true, status, dropped: back.items.length - passed.length } : reply)
       }
-      if (!back.items.every(sound)) return refused({ accepted: false, reason: 'Every item needs text and sources.' })
+      if (!back.items.every(sound)) return refused(written ? NOT_LOOKED : { accepted: false, reason: 'Every item needs text and sources.' })
       const unread = back.items.flatMap(item => item.sources).find(source => !read(source))
       if (unread !== undefined && unseen()) return refused(NOT_LOOKED)
-      if (unread !== undefined) return refused({ accepted: false, reason: `Not an address and not a note, chat or file you read in this part: ${JSON.stringify(unread)}. ${names.size ? 'Give the address, or the name as your tool returned it; what you made from what you read takes the pages it rests on.' : 'No note, chat or file was read here, so only a web address can be a source.'}${found ? '' : ' With nothing found, hand back status nothing with no items.'}` })
+      if (unread !== undefined) return refused({ accepted: false, reason: `Not an address and not a note, chat or file you read in this part: ${JSON.stringify(unread)}. ${names.size ? 'Give the address, or the name as your tool returned it; what you made from what you read takes the pages it rests on.' : 'No note, chat or file was read here, so only a web address can be a source.'}${found ? '' : ` With nothing found, hand back status nothing with no items${written ? '; a text the brief has you write yourself is handed back again as it is' : ''}.`}` })
       if (back.items.some(item => !writtenIn(item.text, language))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)

@@ -1,5 +1,5 @@
 import { botOfPlace } from '../shared/place.js'
-import { activationRerank, addsWithWork, askPeerTool, botTools, choosesFirst, connectorTools, deskSkills, engineCwd, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, skipWalls, peerRoster, PROFILE_TYPE, readFriends, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type Engine, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
+import { activationRerank, addsWithWork, askPeerTool, botTools, choosesFirst, connectorTools, deskSkills, engineCwd, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, skipWalls, WEB_READS, peerRoster, PROFILE_TYPE, readFriends, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type Engine, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { workOnLane } from './agent-browser.js'
 import { availableMemory } from './available-memory.js'
@@ -70,6 +70,8 @@ export interface MenuInputs extends ToolKitInputs {
 }
 
 const PLAN_BLOCKED = /^(team$|use_app$|delete_file$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_|use_web$)/
+
+export const routineMenu = (tools: AgentTool[]): AgentTool[] => tools.map(tool => WEB_READS.has(tool.name) ? skipWalls(tool) : tool)
 
 export function roleMenu(tools: AgentTool[], role: 'lead' | 'teammate', lookup = false): AgentTool[] {
   const chat = tools.filter(tool => tool.acts === false && !tool.buildOnly)
