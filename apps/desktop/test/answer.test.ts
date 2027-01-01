@@ -890,7 +890,8 @@ describe('a reply that does not read in the room\'s language is written again be
     const world = await openWorld(await temp(), speaking(['To the two of you: may the kettle always be warm and the door always open.', `집들이 건배사예요.\n\n${toast}\n\n잔을 들고 천천히 읽으면 돼요.`], prompts))
     const done = await answer(world, '집들이 건배사를 영어로 한 줄 써줘', { tools: [], onToken: text => shown.push(text) })
     expect(prompts).toHaveLength(2)
-    expect(prompts[1]).toContain('each of their lines begins with \\"> \\"')
+    expect(prompts[1]).toContain('is not to be put into the room\'s language: write that same text again, each of its lines after \\"> \\"')
+    expect(prompts[1].indexOf('write that same text again')).toBeLessThan(prompts[1].indexOf('is written in Korean'))
     expect(shown.join('')).toContain(toast)
     expect(done.result!.answer).toBe(`집들이 건배사예요.\n\n${toast}\n\n잔을 들고 천천히 읽으면 돼요.`)
   })
@@ -905,7 +906,7 @@ describe('a reply that does not read in the room\'s language is written again be
         return `${opening}${opening ? '고사리는 매일 조금씩 주세요.\n\n' : ''}${text}`
       }))
       const done = await answer(world, '다육이랑 고사리는 물을 언제 줘?', { tools: [], onToken: text => shown.push(text) })
-      expect(prompts[1]).toContain('Go on from there in Korean')
+      expect(prompts[1]).toContain('Anything else goes on from there in Korean')
       expect(prompts[1]).toContain('고사리는 매일 조금씩 주세요.')
       expect(done.result!.answer).toBe(`다육이는 이 주에 한 번이면 충분해요.\n\n고사리는 매일 조금씩 주세요.\n\n${again || 'A shaded balcony only needs water every other day, so check the soil first.'}`)
       if (again) expect(shown.join('')).toBe(done.result!.answer)

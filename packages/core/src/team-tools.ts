@@ -96,7 +96,7 @@ export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[]
       description: tool.description.replace(` ${NOT_WORK}`, ''),
       argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, firstTask: { ...text, description: 'A task their message gives this bot to do right now. Making the bot is no task: then empty.' } } } } } },
       async run(args, context) {
-        const asked = rows(args['add']), working = asked.filter(row => { const now = botNameKey(said(row['firstTask'], BOT_LABEL_CHARS)); return now && now !== botNameKey(said(row['role'], BOT_LABEL_CHARS)) && now !== botNameKey(said(row['how'], BOT_LABEL_CHARS)) })
+        const asked = rows(args['add']), working = asked.filter(row => said(row['firstTask'], BOT_LABEL_CHARS))
         if (!working.length) {
           const out = await tool.run(args, context), team = parsed(out)['team']
           return Array.isArray(team) && !team.length ? JSON.stringify({ ...parsed(out), nobody: NOBODY }) : out

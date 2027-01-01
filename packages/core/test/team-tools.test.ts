@@ -267,14 +267,13 @@ test('a field a model fills with nothing asks for nothing: an empty avatar list 
   expect((await run({ avatar: ['없는 봇', 'none'] }))['refused']).toEqual([{ who: '없는 봇', reason: 'No teammate by that name.' }])
 })
 
-test('work for now that only repeats what the bot is for starts nothing: the teammate is added, and one whose work differs from its role still starts', async () => {
+test('whether an added bot has work for now is the field alone: code compares its words with nothing, so a filled one starts and a blank one adds', async () => {
   const paths = await initVault(await tmpVaultRoot('team-tool-now-role'), { git: false })
   const handed: Record<string, unknown>[] = []
   const assign: AgentTool = { name: 'assign', effect: 'act', description: '', argsSchema: { type: 'object' }, run: async args => { handed.push(args); return JSON.stringify({ started: (args['parts'] as { who: string }[]).map(part => ({ who: part.who })) }) } }
-  const [tool] = addsWithWork([teamTool(paths, () => {}), assign], () => '꽃집 일 맡을 봇 둘 만들어줘')
-  const out = JSON.parse(await tool!.run({ add: [{ name: '포장봇', role: '꽃다발 포장을 맡아요.', firstTask: '꽃다발 포장을 맡아요.' }, { name: '배달봇', role: '배달 담당', how: '배달 경로를 짜요.', firstTask: ' 배달 경로를 짜요. ' }] }, { task: '' }) as string) as { added: { name: string }[] }
-  expect(handed).toEqual([])
-  expect(out.added.map(one => one.name)).toEqual(['포장봇', '배달봇'])
-  await tool!.run({ add: [{ name: '장부봇', role: '장부 담당', firstTask: '지난달 매입 합계' }] }, { task: '' })
-  expect(handed).toEqual([{ ask: '꽃집 일 맡을 봇 둘 만들어줘', parts: [{ who: '장부봇', covers: '지난달 매입 합계' }] }])
+  const [tool] = addsWithWork([teamTool(paths, () => {}), assign], () => '꽃집 봇 둘 만들고 포장봇은 리본 재고부터 세어 줘')
+  const out = JSON.parse(await tool!.run({ add: [{ name: '포장봇', role: '리본 재고 세기', firstTask: '리본 재고 세기' }, { name: '배달봇', role: '배달 담당', how: '배달 경로를 짜요.', firstTask: '  ' }] }, { task: '' }) as string) as { added: { name: string }[]; started: { who: string }[] }
+  expect(handed).toEqual([{ ask: '꽃집 봇 둘 만들고 포장봇은 리본 재고부터 세어 줘', parts: [{ who: '포장봇', covers: '리본 재고 세기' }] }])
+  expect(out.started).toEqual([{ who: '포장봇' }])
+  expect(out.added.map(one => one.name)).toEqual(['배달봇'])
 })

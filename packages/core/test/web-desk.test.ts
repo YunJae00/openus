@@ -114,6 +114,19 @@ it('tries a results page a second time and then another search page before it sa
   expect(failed).toContain('did not run')
 })
 
+it('a results page that only repeats the words searched for holds nothing: its own lines with the search in them are not read as a result', async () => {
+  const asked: string[] = []
+  const query = '통영 욕지도 배편 2인 왕복 요금 3월 둘째 주'
+  const empty = { title: query, text: `${query} 검색 결과\n'${query.slice(0, 16)}...'에 대한 검색결과가 없습니다.\n${'검색어를 줄이거나 다른 말로 찾아 보세요.\n'.repeat(20)}`, links: [{ text: '검색 도움말 보기', url: 'https://help.search.example/guide' }, { text: '개인정보처리방침', url: 'https://policy.search.example/privacy' }] }
+  const good = { title: 'results', text: `${'욕지도 배편 왕복 요금 안내 '.repeat(30)}`, links: [{ text: '욕지도 배편 요금표', url: 'https://ferry.example/yokji' }] }
+  const tool = navigationTools({ courier: { fetchPage: async (url: string) => { asked.push(new URL(url).host); return { url, ...(asked.length === 1 ? empty : good) } } }, guided: false } as unknown as BotToolDeps).find(one => one.name === 'search_web')!
+  const said = await tool.run({ query }, { task: query, steps: [], read: '' } as never)
+  expect(asked).toHaveLength(2)
+  expect(new Set(asked).size).toBe(2)
+  expect(said).toContain('https://ferry.example/yokji')
+  expect(said).not.toContain('help.search.example')
+})
+
 it('takes a search whose results page holds nothing of the words to the other search page, starts the next search there, and says nothing came back only when neither holds them', async () => {
   const asked: string[] = []
   const junk = { title: 'results', text: `${'weather greeting recipe '.repeat(30)}`, links: [{ text: 'A recipe for a greeting card', url: 'https://cards.example/recipe' }] }

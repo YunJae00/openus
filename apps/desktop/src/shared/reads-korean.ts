@@ -9,10 +9,7 @@ const LINKED_OR_QUOTED = /`[^`]*`|\[[^\]]*\]\([^)]*\)|"[^"]*"|“[^”]*”|「[
 const OTHER_SCRIPT = /(?<=[가-힣])[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]{2,}|[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]{2,}(?=[가-힣])/gu
 const LONE_WORD = /(?<![^\s(,])(?<![A-Za-z][.,]? +)[a-z]{4,}(?= +[^\sA-Za-z]|[),]|[.!?]?(?:\n|$))/g
 
-const LATIN_RUN = /[A-Za-z]+(?:\s+[A-Za-z]+){3}/
-export const latinRun = (piece: string): boolean => LATIN_RUN.test(piece)
-
-export function mostlyLatin(piece: string): boolean {
+function mostlyLatin(piece: string): boolean {
   const words = piece.split(/[\s,;:]+/), korean = words.filter(word => /[가-힣]/.test(word)).length, latin = words.filter(word => /[A-Za-z]/.test(word) && !/[가-힣]/.test(word)).length
   return latin > korean && latin >= (korean ? LATIN_AMONG_KOREAN : LATIN_ALONE)
 }

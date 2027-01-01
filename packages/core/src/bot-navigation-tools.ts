@@ -201,7 +201,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             if (counted) deps.onMetric?.({ kind: 'tool', operation: 'news-pass', ms: Date.now() - started, counts: { pass: 1, recent: recent.length, older: older.length, kept: picked.length } })
             const behind = await resolveResultLinks(picked.map(one => ({ text: one.title, url: one.url })), at, courier.followRedirect?.bind(courier), context.signal)
             const links = picked.map((one, index) => ({ ...one, url: behind[index]?.url ?? one.url }))
-            const found = [page.text, ...links.map((one) => `${one.title} ${one.url}`)].join(' ')
+            const found = links.length ? links.map(one => `${one.title} ${one.url} ${one.snippet}`).join(' ') : page.text
             if (links.length === 0 && !page.text.trim())
               return none(`the search for "${query}" returned an empty page: no results and no text. The results did not load, which is not the same as nothing existing — search again once in other words, or open a site that would hold it with open_page`)
             if (!answersTheQuestion(found, query))
