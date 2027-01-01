@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { vaultPaths } from 'core'
 import { boxedCommand, type CommandBox } from '../src/main/command-box.js'
 import { botNativeTools, commandSandbox, nativeDecision, type NativePolicy } from '../src/main/native-tools.js'
+import { remaining } from './helpers/fake-clock.js'
 
 const found = vi.hoisted(() => ({ binary: undefined as string | null | undefined }))
 vi.mock('../src/main/codex-binary.js', async original => {
@@ -14,7 +15,7 @@ vi.mock('../src/main/codex-binary.js', async original => {
 
 const WINDOWS = process.platform === 'win32'
 const GIT_BASH = join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
-const LONG = { timeout: 240_000 }
+const LONG = 240_000
 
 let root: string, task: string, project: string, outside: string, home: string
 beforeEach(() => {
@@ -95,7 +96,8 @@ describe('a command decision with confinement on', () => {
 
   it('allows a command only as its confined text, with no card', async () => {
     const ask = vi.fn(async () => 'approve' as const)
-    expect(await nativeDecision(policy({ ask }), 'PowerShell', { command: 'pnpm build', timeout: 9 })).toEqual({ behavior: 'allow', updatedInput: { command: 'boxed PowerShell <pnpm build>', timeout: 9 } })
+    const asked = 9
+    expect(await nativeDecision(policy({ ask }), 'PowerShell', { command: 'pnpm build', timeout: asked })).toEqual({ behavior: 'allow', updatedInput: { command: 'boxed PowerShell <pnpm build>', timeout: asked } })
     expect(ask).not.toHaveBeenCalled()
   })
 
@@ -169,8 +171,8 @@ describe.runIf(WINDOWS)('a confined command on a real Windows', () => {
   const run = async (tool: 'PowerShell' | 'Bash', command: string, over: Partial<CommandBox> = {}, at = task) => {
     const sent = boxedCommand(tool, command, { binary: await real(), home, cwd: task, roots: [project], network: true, ...over })!
     return tool === 'Bash'
-      ? spawnSync(GIT_BASH, ['-c', sent], { cwd: at, encoding: 'utf8', timeout: 200_000 })
-      : spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', sent], { cwd: at, encoding: 'utf8', timeout: 200_000 })
+      ? spawnSync(GIT_BASH, ['-c', sent], { cwd: at, encoding: 'utf8', timeout: remaining() })
+      : spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', sent], { cwd: at, encoding: 'utf8', timeout: remaining() })
   }
   const write = (tool: string, file: string, text: string) => tool === 'Bash' ? `printf %s '${text}' > '${file.replaceAll('\\', '/')}'` : `Set-Content -NoNewline -LiteralPath '${file}' -Value '${text}'`
   const script = (tool: string, name: string, bash: string, powershell: string): string => {
