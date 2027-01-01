@@ -1,6 +1,6 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { applyKinds, loadBotMemory, memoryBlock, memoryIds, mergeMemory, normalizeFact, PERSON_MEMORY, type BotMemoryFile } from './bot-memory.js'
-import { clipped, createBot, loadArchivedBots, loadBots, markMadeFor, nameFromLabel, PART_NAME_CHARS, restoreBot, type Bot } from './bots.js'
+import { clipped, createBot, loadArchivedBots, loadBots, markMadeFor, nameFromLabel, numberedName, PART_NAME_CHARS, restoreBot, type Bot } from './bots.js'
 import type { DelegatedTask, HandBack } from './delegated-tasks.js'
 import { enqueue, openForRoot, openItems, type EnqueueResult, type PeerThread } from './bot-inbox.js'
 import { changeLinks } from './staff-link-policy.js'
@@ -347,7 +347,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const nameless = new Map(read.filter(part => bots && !part.who && !whom).map(part => [part, ownName(part.covers, roster, held)]))
       const share = (part: Part): string => part.want ? `${read.indexOf(part)}` : fold(part.brief)
       const sharing = (part: Part): string[] => [...new Set([...nameless.keys()].filter(one => fold(one.covers) === fold(part.covers)).map(share))]
-      const newName = (part: Part): string => sharing(part).length > 1 ? `${nameless.get(part)} ${sharing(part).indexOf(share(part)) + 1}` : nameless.get(part)!
+      const newName = (part: Part): string => sharing(part).length > 1 ? numberedName(nameless.get(part)!, sharing(part).indexOf(share(part)) + 1) : nameless.get(part)!
       const parts = read.map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || whom || newName(part), ...(!part.who && !whom && sharing(part).length > 1 ? { renamed: true as const } : {}) } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
@@ -553,7 +553,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   if (misfits.length) {
     const nameless = (part: Part): boolean => oneForAll(part) && !part.named && part.who !== then?.after
     const taken = new Set([...active.map(bot => bot.name.trim()), ...[...hiring.keys()].filter(name => parts.filter(part => part.who === name).length !== 1)]), renamed = new Map(misfits.map(part => {
-      const label = partWords(part), head = nameFromLabel(label), who = [head, ...(Array.from(label).length <= PART_NAME_CHARS ? [label] : []), ...Array.from({ length: taken.size + misfits.length }, (_, at) => `${head} ${at + (active.some(bot => bot.name.trim() === head) ? 2 : 1)}`)].find(name => !taken.has(name))!
+      const label = partWords(part), head = nameFromLabel(label), who = [head, ...(Array.from(label).length <= PART_NAME_CHARS ? [label] : []), ...Array.from({ length: taken.size + misfits.length }, (_, at) => numberedName(head, at + (active.some(bot => bot.name.trim() === head) ? 2 : 1)))].find(name => !taken.has(name))!
       if (nameless(part)) return [part, { ...part, who: '' }]
       taken.add(who)
       return [part, { ...part, who, renamed: true as const }]

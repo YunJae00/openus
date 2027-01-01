@@ -300,6 +300,7 @@ export function titleFromMessage(message: string): string {
 }
 
 export const PART_NAME_CHARS = 20
+export const numberedName = (head: string, n: number): string => `${clipped(head, PART_NAME_CHARS - String(n).length - 1)} ${n}`
 export function nameFromLabel(label: string): string {
   const line = label.replace(/\s+/g, ' ').trim(), head = firstSentence(line).split(/\s*[,;:([{|]|\s[-–—]\s/u)[0]!.trim()
   return clipped(head || line, PART_NAME_CHARS)

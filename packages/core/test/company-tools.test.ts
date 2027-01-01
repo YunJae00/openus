@@ -574,12 +574,16 @@ test('a count divided between bots is a bot for each row, though the rows are al
   expect(o.task.team!.members.map(m => m.want)).toEqual([4, 4])
 })
 
-test('rows that share a label as long as a name keep their numbers, so each is a bot of its own', async () => {
+test('rows that share a label as long as a name keep their numbers, so each is a bot of its own, and the head makes room for the number so the name is no longer than a name', async () => {
   const o = await office()
   const covers = '부산 서면 근처 야간 진료 동물병원 세 곳'
   const out = facts(await o.assign({ ask: '야간 진료 동물병원 여섯 곳', newBots: '2 bots', parts: [{ covers, brief: '서면 근처에서 세 곳', want: 3 }, { covers, brief: '앞 봇과 겹치지 않게 세 곳', want: 3 }] }))
   expect(out).not.toHaveProperty('refused')
-  expect(out.started).toEqual([{ who: '부산 서면 근처 야간 진료 동물병원 1', part: covers }, { who: '부산 서면 근처 야간 진료 동물병원 2', part: covers }])
+  expect(out.started).toEqual([{ who: '부산 서면 근처 야간 진료 1', part: covers }, { who: '부산 서면 근처 야간 진료 2', part: covers }])
+  const wide = '강릉 안목해변 가까운 로스터리 카페 후보'
+  const more = facts(await o.assign({ ask: '로스터리 카페 열두 곳', newBots: '3 bots', separate: true, parts: [{ covers: wide, want: 4 }, { covers: wide, want: 4 }, { covers: wide, want: 4 }] }))
+  expect(more.started.map((one: { who: string }) => one.who)).toEqual(['강릉 안목해변 가까운 로스터리 1', '강릉 안목해변 가까운 로스터리 2', '강릉 안목해변 가까운 로스터리 3'])
+  for (const one of [...out.started, ...more.started] as { who: string }[]) expect(Array.from(one.who).length).toBeLessThanOrEqual(20)
 })
 
 test('a label too long for a row is cut at a word and before a bracket it leaves open, and the part is still told all of it', async () => {
