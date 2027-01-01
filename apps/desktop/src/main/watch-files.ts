@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { addBotTask, loadBots, SEEN_CAP, type BotTask, type ScheduleDeps, type TaskWatch, type VaultPaths } from 'core'
 import { inBoxPath, placedBy, type Placed } from './file-move.js'
@@ -24,16 +24,24 @@ export function aboutItem(fields: Record<string, unknown>): string | undefined {
   return shown.length ? shown.join('; ') : undefined
 }
 
+const LISTED = 20
+const foldersIn = async (root: string): Promise<string[]> => (await readdir(root, { withFileTypes: true }).catch(() => [])).filter(entry => entry.isDirectory() && !entry.name.startsWith('.')).map(entry => entry.name)
+
 async function folderOf(paths: VaultPaths, folder: unknown): Promise<{ root: string; real: string }> {
-  try { return await inBoxPath(paths, folder) } catch {
+  let found: { root: string; real: string }
+  try { found = await inBoxPath(paths, folder) } catch {
     throw new Error(`Only a folder inside their own files can be watched, not ${typeof folder === 'string' ? folder : 'that'}.`)
   }
+  if (typeof folder !== 'string' || await stat(found.real).then(() => true, () => false)) return found
+  const words = folder.normalize('NFC').split(/\s+/), named = (await foldersIn(found.root)).filter(name => words.includes(name.normalize('NFC')))
+  return named.length === 1 ? { root: found.root, real: join(found.root, named[0]!) } : found
 }
 
 export async function peekFiles(paths: VaultPaths, folder: unknown): Promise<WatchItem[]> {
-  const { real } = await folderOf(paths, folder)
-  const entries = await readdir(real, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
-    throw new Error(error.code === 'ENOENT' ? `There is no folder ${String(folder)} in their files.` : error.code === 'ENOTDIR' ? `${String(folder)} is a file, not a folder.` : `${String(folder)} could not be read.`)
+  const { root, real } = await folderOf(paths, folder)
+  const entries = await readdir(real, { withFileTypes: true }).catch(async (error: NodeJS.ErrnoException) => {
+    const there = error.code === 'ENOENT' ? await foldersIn(root) : []
+    throw new Error(error.code === 'ENOENT' ? `There is no folder ${String(folder)} in their files.${there.length ? ` The folders there: ${there.slice(0, LISTED).join(', ')}.` : ''}` : error.code === 'ENOTDIR' ? `${String(folder)} is a file, not a folder.` : `${String(folder)} could not be read.`)
   })
   return entries.filter(entry => entry.isFile() && !entry.name.startsWith('.')).map(entry => { const made = placedBy(join(real, entry.name)); return { key: entry.name, id: entry.name, ...(made ? { made } : {}) } })
 }

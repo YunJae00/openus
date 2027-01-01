@@ -566,6 +566,14 @@ test('a condition added by handing four working parts out again reaches all four
   expect(o.task.team!.members.map(m => [m.role, m.state, m.brief])).toEqual(narrowed.map(part => [part.who, 'working', part.brief]))
 })
 
+test('a count divided between bots is a bot for each row, though the rows are alike word for word', async () => {
+  const o = await office()
+  const out = facts(await o.assign({ ask: '수제 비누 입점할 편집숍 여덟 곳', newBots: '봇 둘', parts: [{ covers: '편집숍 후보 네 곳', want: 4 }, { covers: '편집숍 후보 네 곳', want: 4 }] }))
+  expect(out).not.toHaveProperty('refused')
+  expect(out.started).toEqual([{ who: '편집숍 후보 네 곳 1', part: '편집숍 후보 네 곳' }, { who: '편집숍 후보 네 곳 2', part: '편집숍 후보 네 곳' }])
+  expect(o.task.team!.members.map(m => m.want)).toEqual([4, 4])
+})
+
 test('bots asked for under one label with a brief each are a bot each with its own part, and the same label and brief twice is still one part', async () => {
   const o = await office()
   const out = facts(await o.assign({ ask: '동네 빵집 납품처', newBots: '둘', parts: [{ covers: '납품처 후보', brief: '강북 쪽 카페 다섯 곳' }, { covers: '납품처 후보', brief: '강남 쪽 카페 다섯 곳' }] }))

@@ -340,8 +340,9 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const promised = !host.members && !bots && !!say && !!read.length && read.every(part => !part.who) ? namedIn(say, teammates(await loadBots(paths), host.self).filter(bot => !bot.madeFor)) : []
       if (promised.length) return nothing('say-names-a-teammate-and-no-row-names-anyone', { teammates: promised, forTheirWork: 'their name as who on that row', forHelpers: 'a say that names no teammate' })
       const nameless = new Map(read.filter(part => bots && !part.who && !whom).map(part => [part, ownName(part.covers, roster, held)]))
-      const sharing = (part: Part): string[] => [...new Set([...nameless.keys()].filter(one => fold(one.covers) === fold(part.covers)).map(one => fold(one.brief)))]
-      const newName = (part: Part): string => sharing(part).length > 1 ? `${nameless.get(part)} ${sharing(part).indexOf(fold(part.brief)) + 1}` : nameless.get(part)!
+      const share = (part: Part): string => part.want ? `${read.indexOf(part)}` : fold(part.brief)
+      const sharing = (part: Part): string[] => [...new Set([...nameless.keys()].filter(one => fold(one.covers) === fold(part.covers)).map(share))]
+      const newName = (part: Part): string => sharing(part).length > 1 ? `${nameless.get(part)} ${sharing(part).indexOf(share(part)) + 1}` : nameless.get(part)!
       const parts = read.map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || whom || newName(part) } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined

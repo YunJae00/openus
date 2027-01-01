@@ -107,6 +107,18 @@ describe('a task that runs when something new lands in a folder', () => {
     expect(said[0]!.context).toContain('5 new since the last look')
   })
 
+  it('a folder named with a word around its name is the one folder of that name, and a name that fits none is refused with the folders that are there', async () => {
+    const { paths, botId } = await world('watch-worded', { ...RECEIPTS, '견적서/a.txt': '1', '계약/b.txt': '2' })
+    const one = tool(paths, botId)
+    await add(one, { what: '새 견적서 알려줘', onlyWhenNew: { tool: 'files', args: { folder: '견적서 폴더' } } })
+    await add(one, { what: 'tell me of new contracts', onlyWhenNew: { tool: 'files', args: { folder: 'the 계약 folder' } } })
+    expect(((await loadBots(paths))[0]!.tasks ?? []).map(task => task.watch?.args['folder'])).toEqual(['견적서', '계약'])
+    await expect(add(one, { what: 'x', onlyWhenNew: { tool: 'files', args: { folder: '송장 폴더' } } })).rejects.toThrow(/There is no folder 송장 폴더 in their files\. The folders there: .*견적서.*\./)
+    await mkdir(join(paths.workspace, '폴더'))
+    await expect(add(one, { what: 'x', onlyWhenNew: { tool: 'files', args: { folder: '견적서 폴더' } } })).rejects.toThrow('There is no folder 견적서 폴더')
+    expect((await loadBots(paths))[0]!.tasks ?? []).toHaveLength(2)
+  })
+
   it('a folder outside their files, a path climbing out and a folder that is not there are refused at add and nothing is kept', async () => {
     const { paths, botId } = await world('watch-refused', RECEIPTS)
     const one = tool(paths, botId)
