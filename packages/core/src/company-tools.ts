@@ -546,8 +546,8 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const misfits = await on.change((task, tasks = [task]) => parts.filter(part => oneForAll(part) || !answering.has(part.who) && atWorkElsewhere(part.who, task, tasks))) ?? []
   if (misfits.length) {
     const nameless = (part: Part): boolean => oneForAll(part) && !part.named && part.who !== then?.after
-    const taken = new Set([...active.map(bot => bot.name.trim()), ...hiring.keys()]), renamed = new Map(misfits.map(part => {
-      const label = partWords(part), head = nameFromLabel(label), who = [head, ...(Array.from(label).length <= PART_NAME_CHARS ? [label] : []), ...Array.from(taken, (_, at) => `${head} ${at + (active.some(bot => bot.name.trim() === head) ? 2 : 1)}`)].find(name => !taken.has(name))!
+    const taken = new Set([...active.map(bot => bot.name.trim()), ...[...hiring.keys()].filter(name => parts.filter(part => part.who === name).length !== 1)]), renamed = new Map(misfits.map(part => {
+      const label = partWords(part), head = nameFromLabel(label), who = [head, ...(Array.from(label).length <= PART_NAME_CHARS ? [label] : []), ...Array.from({ length: taken.size + misfits.length }, (_, at) => `${head} ${at + (active.some(bot => bot.name.trim() === head) ? 2 : 1)}`)].find(name => !taken.has(name))!
       if (nameless(part)) return [part, { ...part, who: '' }]
       taken.add(who)
       return [part, { ...part, who, renamed: true as const }]

@@ -2153,12 +2153,14 @@ test('one more item for a job whose every part has a bot made for it or a bot th
   }
 })
 
-test('two bots whose labels share a head too long for a name are named by that head and a number, never by a label longer than a name; short labels that share a head stay whole', async () => {
+test('two bots whose labels share a head too long for a name are named by that head and a number, never by a label longer than a name; short labels that share a head stay whole, and new names that differ only by a number are each the label of their own part with nothing added', async () => {
   const o = await office()
   const out = facts(await o.assign({ ask: '서점 납품처', newBots: '둘', parts: [{ covers: '전남 지역 작은 서점 납품처 후보 앞쪽 다섯' }, { covers: '전남 지역 작은 서점 납품처 후보 뒤쪽 다섯' }] }))
   expect(out.started.map(one => one.who)).toEqual(['전남 지역 작은 서점 납품처 후보 1', '전남 지역 작은 서점 납품처 후보 2'])
   const short = await office()
   expect(facts(await short.assign({ ask: '항구', newBots: '둘', parts: [{ covers: '항구 조사: 목포' }, { covers: '항구 조사: 여수' }] })).started.map(one => one.who)).toEqual(['항구 조사: 목포', '항구 조사: 여수'])
+  const ranged = await office()
+  expect(facts(await ranged.assign({ ask: '거래처', newBots: '둘', parts: [{ who: '거래처 후보 1~4', covers: '거래처 후보 1~4' }, { who: '거래처 후보 5~8', covers: '거래처 후보 5~8' }] })).started.map(one => one.who)).toEqual(['거래처 후보 1~4', '거래처 후보 5~8'])
 })
 
 test('what the person was told when the work was handed out stands on the ask card, so every part and the one result can keep that word', async () => {
