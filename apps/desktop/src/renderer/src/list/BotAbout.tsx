@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { FileText, Globe, Image as ImageIcon, Search, X } from 'lucide-react'
 import type { BotProfile, ListRow, ProfileRoutine } from 'core'
+import type { BotDto } from '../../../shared/types.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { ChatAttachment } from '../components/ChatAttachment.js'
 import { useEscape } from '../lib/useEscape.js'
@@ -127,7 +128,7 @@ export function useBotPanel(room: string): boolean {
   return useSyncExternalStore(botPanel.subscribe, shown, shown)
 }
 
-export function BotPanel({ row, messages, mode, screen, onClose, onFile }: { row: ListRow; messages: readonly Filed[]; mode: 'docked' | 'sheet'; screen?: ReactNode; onClose(): void; onFile(href: string): void }) {
+export function BotPanel({ row, messages, pairs = [], onPair, mode, screen, onClose, onFile }: { row: ListRow; messages: readonly Filed[]; pairs?: readonly Pick<BotDto, 'id' | 'name' | 'avatar'>[]; onPair?: (other: string) => void; mode: 'docked' | 'sheet'; screen?: ReactNode; onClose(): void; onFile(href: string): void }) {
   const [about, setAbout] = useState<BotProfile | null>(null)
   const [tab, setTab] = useState<'activity' | 'library'>('activity')
   useEffect(() => { void api.botProfile(row.room).then(setAbout, () => setAbout(null)) }, [row.room, messages.length])
@@ -144,6 +145,7 @@ export function BotPanel({ row, messages, mode, screen, onClose, onFile }: { row
         <p className="profile-line">{t(row.primary ? 'list.lead' : 'list.teammate')}</p>
         {row.role && <p className="profile-note" data-testid="profile-role">{row.role}</p>}
         <section className="known" data-testid="profile-screen"><h3>{t('panel.screen')}</h3>{screen ?? <p className="known-none">{t('panel.noScreen')}</p>}</section>
+        {pairs.length > 0 && <Part heading="pair.threads" none={false} testId="profile-pairs">{pairs.map(one => <li key={one.id}><button type="button" className="profile-file" data-testid="profile-pair" onClick={() => onPair?.(one.id)}><Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} />{one.name}</button></li>)}</Part>}
         {about && <>
           <Part heading="profile.routines" none={!about.routines.length} testId="profile-routines">{about.routines.map((routine, at) => {
             const state = routineState(routine)

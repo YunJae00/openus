@@ -48,7 +48,8 @@ function rowsOf(root: Element): string[] {
     return display.startsWith('inline') || display === 'contents' ? inner : ` ${inner} `
   }).join('')
   const text = (node: Element | null): string => node ? shown(node).replace(/\s+/g, ' ').trim() : ''
-  return [...root.querySelectorAll<HTMLElement>('.bubble-msg, [data-testid=job-row], [data-testid=request-line], [data-testid=room-event], [data-testid=task-approvals], .card-line')].filter(node => node.getClientRects().length).map(node => {
+  return [...root.querySelectorAll<HTMLElement>('.bubble-msg, [data-testid=job-row], [data-testid=request-line], [data-testid=pair-marker], [data-testid=room-event], [data-testid=task-approvals], .card-line')].filter(node => node.getClientRects().length && !node.closest('[data-testid=pair-thread]')).map(node => {
+    if (node.matches('[data-testid=pair-marker]')) return `대화:${node.getAttribute('aria-label')}`
     if (node.matches('[data-testid=task-approvals]')) return `카드:${text(node.querySelector('.decision-card-title'))}`
     if (node.matches('.card-line')) return `결정:${text(node)}`
     if (node.matches('[data-testid=job-row]')) return `항목:${text(node.querySelector('.job-name'))}·${text(node.querySelector('[data-testid=job-state]'))}`
@@ -56,6 +57,16 @@ function rowsOf(root: Element): string[] {
     if (node.matches('[data-testid=room-event]')) return `알림:${text(node)}`
     return `${node.classList.contains('user') ? '나' : '봇'}:${text(node)}`
   })
+}
+
+export async function openPair(root: Page | Locator): Promise<void> {
+  if (await root.getByTestId('pair-thread').count() === 0) await root.getByTestId('pair-marker').last().click()
+  await root.getByTestId('pair-thread').waitFor()
+}
+
+export async function closePair(root: Page | Locator): Promise<void> {
+  await root.getByTestId('pair-close').click()
+  await root.getByTestId('pair-thread').waitFor({ state: 'detached' })
 }
 
 export const visibleRows = (root: Page | Locator): Promise<string[]> => ('goto' in root ? root.locator('body') : root).evaluate(rowsOf)

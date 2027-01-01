@@ -2,7 +2,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomJobs: async () => ({ jobs: [] }) } }))
-import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
+import { BotMessages, RequestLine } from '../src/renderer/src/components/BotMessages.js'
+import { partNote, partOf } from '../src/renderer/src/lib/sentTurn.js'
 import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 import type { RoomJobsDto } from '../src/shared/ipc-types-1.js'
 
@@ -30,11 +31,18 @@ describe('job card', () => {
     expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/j1|m1|scout|파트|search_web|\brunning\b|\bfailed\b|하카타역 근처 숙소|[“”"]/)
   })
 
-  it('draws a request from another bot as a line on the bot side with the request and, under it, what the bot handed back as its answer bubble, never a list of steps or a bubble from the person, and offers to send it again only when it failed', () => {
+  it('draws a request from another bot in the receiving room as one marker that counts its messages and names the sender, and in the thread of the two bots as the sender\'s request with, under it, what the bot handed back as its answer bubble, never a list of steps or a bubble from the person, and offers to send it again only when it failed', () => {
     const brief: BotMessage = { role: 'user', text: '하카타역 근처 숙소', at: '2026-12-11T00:00:03.000Z', by: { id: 'lead', name: '서아' }, job: 'j1', part: 'm1', key: 'brief:j1:m1' }
-    const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'scout', messages: [brief], busy: false, jobs: jobs('failed') }))
+    const drawn = (all: RoomJobsDto): string => renderToStaticMarkup(createElement(RequestLine, { message: brief, speaker: { id: 'lead', name: '서아' }, receiver: { id: 'scout', name: '숙소조사' }, lang: 'ko', part: partOf(brief, all), note: partNote(brief, all) }))
+    const marked = (all: RoomJobsDto): string => renderToStaticMarkup(createElement(BotMessages, { scope: 'scout', messages: [brief], busy: false, jobs: all }))
+    const answered = { jobs: [{ id: 'j1', parts: [{ ...jobs('done').jobs[0]!.parts[0]!, result: '하카타 호텔은 역에서 5분이에요.' }] }] }
+    expect(marked(jobs('failed')).match(/data-testid="pair-marker"/g)).toHaveLength(1)
+    expect(marked(jobs('failed'))).toContain('aria-label="메시지 1개: 서아"')
+    expect(marked(answered)).toContain('aria-label="메시지 2개: 서아"')
+    for (const room of [marked(jobs('failed')), marked(answered)]) expect(room).not.toMatch(/request-line|request-brief|request-answer|bubble-msg|하카타|문제가 생겨서/)
+    const html = drawn(jobs('failed'))
     expect(html.match(/data-testid="request-line"/g)).toHaveLength(1)
-    expect(html).toContain('<span class="request-from">서아가 맡긴 일</span>')
+    expect(html).toContain('<span class="request-from">서아</span>')
     expect(html).not.toContain('bubble-msg')
     expect(html).not.toContain('by-bot')
     expect(html).toContain('<div class="sent-brief" data-testid="request-brief"><p>하카타역 근처 숙소</p></div>')
@@ -44,7 +52,7 @@ describe('job card', () => {
     expect(/data-testid="request-outcome">([^<]*)</.exec(html)?.[1]).toBe('문제가 생겨서 끝내지 못했어요.')
     expect(html).not.toContain('data-testid="request-retry"')
     expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/j1|m1|scout/)
-    const room = (part: Partial<RoomJobsDto['jobs'][number]['parts'][number]>): string => renderToStaticMarkup(createElement(BotMessages, { scope: 'scout', messages: [brief], busy: false, jobs: { jobs: [{ id: 'j1', parts: [{ ...jobs('failed').jobs[0]!.parts[0]!, ...part }] }] } }))
+    const room = (part: Partial<RoomJobsDto['jobs'][number]['parts'][number]>): string => drawn({ jobs: [{ id: 'j1', parts: [{ ...jobs('failed').jobs[0]!.parts[0]!, ...part }] }] })
     const down = room({ cause: 'page-tool', steps: ['search_web', 'search_web', 'open_page'], retry: true })
     expect(down).not.toMatch(/<li>|request-steps|검색하는 중|페이지 여는 중/)
     expect(/data-testid="request-outcome">([^<]*)</.exec(down)?.[1]).toBe('웹 페이지를 열 수 없었어요.')

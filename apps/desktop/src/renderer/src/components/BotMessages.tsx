@@ -15,6 +15,7 @@ import type { Callable } from '../lib/mentionHelp.js'
 import { JobCard } from './JobCard.js'
 import { ApprovalRow } from './ApprovalRow.js'
 import { cardRows, partEnd, partNote, partOf } from '../lib/sentTurn.js'
+import { pairMarks, type PairMark } from '../lib/pairThread.js'
 import type { RoomJobsDto, RoomPartDto } from '../../../shared/ipc-types-1.js'
 import { api } from '../api.js'
 import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/threadLang.js'
@@ -51,18 +52,25 @@ function QuoteLine({ quote }: { quote: Quote }) {
 
 const FOOT = -Infinity
 
-function RequestLine({ message: m, speaker, lang, arrived, part, note }: { message: BotMessage; speaker: Speaker; lang: ThreadLang; arrived: boolean; part: RoomPartDto | undefined; note: ReturnType<typeof partNote> }) {
+export function RequestLine({ message: m, speaker, receiver, lang, part, note }: { message: BotMessage; speaker: Speaker; receiver: Speaker | undefined; lang: ThreadLang; part: RoomPartDto | undefined; note: ReturnType<typeof partNote> }) {
   const tt = threadT(lang), end = partEnd(part)
-  return <div className={`request-line${arrived ? ' arrived' : ''}`} data-testid="request-line" {...(m.key ? { 'data-turn': m.key } : {})}>
-    <div className="request-chip">
-      <Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={20} />
-      <span className="request-from">{tt('request.from', { name: speaker.name })}</span>
-    </div>
+  return <div className="request-line" data-testid="request-line" {...(m.key ? { 'data-turn': m.key } : {})}>
+    <div className="bubble-speaker"><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={28} /><span className="request-from">{speaker.name}</span></div>
     <div className="sent-brief" data-testid="request-brief"><p>{m.text}</p></div>
-    {part?.result && <div className="bubble-msg assistant" data-testid="request-answer"><StreamingAnswer text={part.result} done /></div>}
+    {part?.result && <>
+      {receiver && <div className="bubble-speaker"><Avatar name={receiver.name} seed={receiver.id} {...avatarFace(receiver.avatar)} size={28} /><span>{receiver.name}</span></div>}
+      <div className="bubble-msg assistant" data-testid="request-answer"><StreamingAnswer text={part.result} done /></div>
+    </>}
     {note && <p className="request-outcome" role="status" data-testid="sent-quiet">{tt(note)}</p>}
     {end && <p className="request-outcome" role="status"><span data-testid="request-outcome">{tt(end)}</span>{part?.retry && <button type="button" className="text-button" data-testid="request-retry" onClick={() => void api.retryPart(m.job!, part.id).catch(() => undefined)}>{tt('request.retry')}</button>}</p>}
   </div>
+}
+
+function PairMarker({ mark, speaker, turn, lang, arrived, onOpen }: { mark: PairMark; speaker: Speaker; turn: string | undefined; lang: ThreadLang; arrived: boolean; onOpen: ((other: string) => void) | undefined }) {
+  const count = threadT(lang)('pair.count', { n: mark.count })
+  return <button type="button" className={`pair-marker${arrived ? ' arrived' : ''}`} data-testid="pair-marker" aria-label={`${count} ${speaker.name}`} {...(turn ? { 'data-turn': turn } : {})} onClick={() => onOpen?.(mark.other)}>
+    <span>{count}</span><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={20} /><span>{speaker.name}</span>
+  </button>
 }
 
 function HeardLine({ heard, turn, lang, arrived }: { heard: NonNullable<BotMessage['heard']>; turn?: string | undefined; lang: ThreadLang; arrived: boolean }) {
@@ -141,7 +149,7 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, live
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, scope, group = false, messages: shown, bots = [], self, busy, waiting = [], roster, onResend, onReply, after, foot, children, jobs = { jobs: [] } }: {
+export function BotMessages({ firstKey = 0, scope, group = false, messages: shown, bots = [], self, busy, waiting = [], roster, onResend, onReply, after, foot, children, jobs = { jobs: [] }, onPair }: {
   firstKey?: number
   scope?: string | undefined
   group?: boolean
@@ -157,6 +165,7 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages: show
   foot?: ReactNode
   children?: ReactNode
   jobs?: RoomJobsDto
+  onPair?: ((other: string) => void) | undefined
 }) {
   const open = useRef<Arrival | null>(null), notes = useRef<Arrival | null>(null)
   open.current = arrival(open.current, scope, firstKey + shown.length, shown.flatMap((message, index) => message.role === 'assistant' && message.streaming && !message.text.trim() ? [firstKey + index] : []))
@@ -168,6 +177,7 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages: show
   const dividers = dividerBefore(shown), now = new Date(), skips = laterFiles(shown)
   const turnAt = shown.map(m => !m.sent && !m.event && !m.card && !(m.role === 'user' && m.by) && !(m.role === 'assistant' && (m.progress || (!m.text.trim() && !m.attachments?.length && !failed(m)))))
   const runEnd = runEnds(shown, shown.map((m, i) => (turnAt[i]! && !m.streaming) || (!m.sent && !m.event && m.role === 'user' && !!m.by)), dividers, sender)
+  const marks = pairMarks(shown, one => !!partOf(one, jobs)?.result)
   let before: BotMessage | undefined
   return <ChatFiles.Provider value={linkedFiles(shown)}>
     {shown.map((m, i) => {
@@ -177,9 +187,9 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages: show
         return <JobCard key={firstKey + i} job={job} turn={m.key} rows={cardRows(jobs.jobs.find(one => one.id === job))} lang={lang} bots={bots} arrived={arrivedAt(open.current, firstKey + i)} />
       }
       if (m.role === 'user' && m.by) {
-        const known = bots.find(bot => bot.id === m.by!.id), note = partNote(m, jobs)
+        const known = bots.find(bot => bot.id === m.by!.id), mark = marks[i]
         before = m
-        return <RequestLine key={firstKey + i} message={m} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} part={partOf(m, jobs)} note={note} />
+        return mark ? <PairMarker key={firstKey + i} mark={mark} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} turn={m.key} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} onOpen={onPair} /> : null
       }
       if (m.heard) return <HeardLine key={firstKey + i} heard={m.heard} turn={m.key} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} />
       if (m.card) return <ApprovalRow key={firstKey + i} mark={m.card} t={threadT(lang)} arrived={arrivedAt(open.current, firstKey + i)} />

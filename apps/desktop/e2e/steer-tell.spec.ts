@@ -1,6 +1,6 @@
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import { listTasks, openItems } from 'core'
-import { assign, handBack, jobs, NO_ERROR, peerWorld, room, say } from './peer-world.js'
+import { assign, handBack, jobs, NO_ERROR, openPair, peerWorld, room, say } from './peer-world.js'
 import { roomWindow } from './room-window.mjs'
 
 let app: ElectronApplication | undefined
@@ -57,6 +57,7 @@ test('a part taken off while its bot works stops that bot at once: its part is s
   await input.press('Enter')
   await expect.poll(async () => (await jobs(world.paths, lead))[0]!.team!.members.map(m => [m.role, m.ended]), { timeout: 10_000 }).toEqual([['도경', undefined], ['은솔', undefined], ['가온', 'stopped']])
   await expect.poll(async () => (await jobs(world.paths, off)).map(task => task.state), { timeout: 3_000 }).toEqual(['stopped'])
+  await openPair(theirs)
   await expect(theirs.getByTestId('request-line').getByTestId('sent-quiet')).toHaveText('멈췄어요', { timeout: 10_000 })
   await expect(mine.getByText('춘천이랑 원주만 모았어요.')).toBeVisible({ timeout: 60_000 })
   await expect(mine.getByTestId('bots-typing')).toHaveCount(0)

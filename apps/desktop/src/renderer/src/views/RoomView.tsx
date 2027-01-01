@@ -33,6 +33,8 @@ import { usePageShown, usePreviewFrames } from '../components/usePreviewFrames.j
 import { useCompactBrowser } from '../lib/useCompactBrowser.js'
 import { WebPane } from '../components/WebPane.js'
 import { ThreadAsks } from '../components/ThreadAsks.js'
+import { PairThread } from '../components/PairThread.js'
+import { pairsOf } from '../lib/pairThread.js'
 import { PermissionCard } from '../components/PermissionCard.js'
 import { BotComposer } from '../components/BotComposer.js'
 import { BotEmpty } from '../components/BotEmpty.js'
@@ -196,6 +198,10 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
   const lang = threadLang(turns)
   const about = useBotPanel(room)
   const closeAbout = useCallback(() => botPanel.close(room), [room])
+  const [paired, setPaired] = useState<{ room: string; other: string }>()
+  const pair = paired?.room === room && !about ? paired.other : undefined
+  const openPair = useCallback((other: string) => { botPanel.close(room); setPaired({ room, other }) }, [room])
+  const closePair = useCallback(() => setPaired(undefined), [])
   const screen = frontFrame(panel.frames.filter(frame => frame.source !== 'doc'))
   useEffect(() => {
     const open = (event: Event) => openFile(room, String((event as CustomEvent<string>).detail))
@@ -245,7 +251,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && empty}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} group={group} messages={messages} bots={bots} self={self} {...work} roster={roster} {...caps.lead ? { onResend: resend, onReply: reply } : {}} after={message => <>{message.role === 'user' && message.turn && <AskCaption state={asked.get(message.turn)} lang={lang} />}<PastChoices options={pastOptions(messages, message, decision)} /></>} foot={foot}>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} group={group} messages={messages} bots={bots} self={self} {...work} roster={roster} {...caps.lead ? { onResend: resend, onReply: reply } : {}} {...caps.panel ? { onPair: openPair } : {}} after={message => <>{message.role === 'user' && message.turn && <AskCaption state={asked.get(message.turn)} lang={lang} />}<PastChoices options={pastOptions(messages, message, decision)} /></>} foot={foot}>
             <DecisionMotion>
               <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
               <ThreadAsks botId={room} shown={shown} />
@@ -256,8 +262,10 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
         <BotComposer botId={room} initialDraft={draft} busy={caps.stop && speaking} placeholder={caps.asks ? t('room.friendPlaceholder', { name: row?.name ?? '' }) : t('bots.placeholder')} notice={notice} activity={roomActivity(threadT(lang), messages, work, group ? undefined : self ?? { id: room, name: '' }, named)} {...caps.mentions ? { roster, onMentionOpen: poke } : {}} dropZone={zone} onSend={send} onStop={stop} />
       </div>
-      {caps.panel && (about && row?.kind === 'bot'
-        ? <BotPanel row={row} messages={messages} mode={narrow ? 'sheet' : 'docked'} screen={screen && <PreviewCard key={previewSlot(screen, lane)} frame={screen} busy={busy} lang={lang} lane={lane} />} onClose={closeAbout} onFile={href => { openFile(room, href); closeAbout() }} />
+      {caps.panel && (pair
+        ? <PairThread room={room} other={pair} bots={bots} messages={messages} jobs={work.jobs} lang={lang} mode={narrow ? 'sheet' : 'docked'} onClose={closePair} />
+        : about && row?.kind === 'bot'
+        ? <BotPanel row={row} messages={messages} pairs={pairsOf(messages).flatMap(id => bots.filter(one => one.id === id))} onPair={openPair} mode={narrow ? 'sheet' : 'docked'} screen={screen && <PreviewCard key={previewSlot(screen, lane)} frame={screen} busy={busy} lang={lang} lane={lane} />} onClose={closeAbout} onFile={href => { openFile(room, href); closeAbout() }} />
         : <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} seats={screens} onSeat={seat} narrow={narrow} /></ChatFiles.Provider>)}
       {caps.panel && <WebPane key={lane} channel={lane} busy={busy} onStop={stop} toolbar={<SeatTabs seats={screens} lane={lane} lang={lang} onSeat={seat} />} />}
     </section>

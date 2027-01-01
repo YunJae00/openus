@@ -1,6 +1,6 @@
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import { loadBots, readAudit, readLinks } from 'core'
-import { ask, assign, handBack, jobs, NO_ERROR, peerWorld, room, say, visibleRows } from './peer-world.js'
+import { ask, assign, handBack, jobs, NO_ERROR, openPair, peerWorld, room, say, visibleRows } from './peer-world.js'
 import { roomWindow } from './room-window.mjs'
 
 let app: ElectronApplication | undefined
@@ -55,7 +55,7 @@ test('seven asks from one bot to another inside an hour: six requests land in th
   expect((await readLinks(world.paths)).log.filter(one => one.from === asker!.id).map(one => one.reason ?? one.outcome)).toEqual([...Array.from({ length: 6 }, () => 'delivered'), 'pair-limit'])
   await expect.poll(async () => (await jobs(world.paths, asker!))[0]!.team!.members).toHaveLength(6)
   const theirs = await roomWindow(app, asker!.id)
-  await expect.poll(async () => (await visibleRows(theirs)).filter(row => !row.startsWith('봇:'))).toEqual(['기록:하람이 맡긴 일'])
+  await expect.poll(async () => (await visibleRows(theirs)).filter(row => !row.startsWith('봇:'))).toEqual([expect.stringMatching(/^대화:메시지 [12]개: 하람$/)])
   await expect(theirs.getByTestId('job-card')).toHaveCount(0)
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)
 })
@@ -113,11 +113,12 @@ test('the first bot is handed work like any other: its room keeps one request li
   const primary = (await loadBots(world.paths)).find(bot => bot.primary)!
   const theirs = await roomWindow(app, primary.id)
   const mine = await say(app, world.bots['하람']!, '내일 첫차 시간 Openus한테 물어봐 줘')
-  await expect.poll(async () => (await visibleRows(theirs))[0], { timeout: 30_000 }).toBe('기록:하람이 맡긴 일')
+  await expect.poll(async () => (await visibleRows(theirs))[0], { timeout: 30_000 }).toMatch(/^대화:메시지 [12]개: 하람$/)
   await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:내일 첫차 시간 Openus한테 물어봐 줘', '봇:Openus한테 맡길게요.', '봇:Openus가 알려줬어요. 첫차는 5시 10분이에요.'])
   await expect(mine.getByTestId('job-card')).toHaveCount(0)
+  await openPair(theirs)
   await expect(theirs.getByTestId('request-brief').locator('p')).toHaveText(['내일 아침 버스 첫차 시간 알아보기'])
   await expect.poll(() => room(world.paths, primary), { timeout: 20_000 }).toEqual(['하람>내일 아침 버스 첫차 시간 알아보기'])
-  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:첫차는 5시 10분에 떠나요. found.example'])
+  expect(await visibleRows(theirs)).toEqual(['대화:메시지 2개: 하람'])
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)
 })

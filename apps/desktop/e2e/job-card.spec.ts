@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication } from '@playwright/test'
-import { handBack, assign, NO_ERROR, peerWorld, say, visibleRows } from './peer-world.js'
+import { assign, handBack, NO_ERROR, openPair, peerWorld, say, visibleRows } from './peer-world.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 let app: ElectronApplication | undefined
@@ -32,6 +32,7 @@ test('a four-part job at work draws no card: one status line above the input nam
   await expect(mine.getByTestId('bots-typing')).toHaveCount(0)
   await expect(mine.getByTestId('job-card')).toHaveCount(0)
   const theirs = await roomWindow(app, world.bots['모과']!.id)
+  await openPair(theirs)
   await expect(theirs.getByTestId('request-brief')).toHaveText('옥상 화분 1번 줄 물 준 날 확인')
   await expect(theirs.getByTestId('request-answer')).toHaveText('1번 줄은 그저께 줬어요. found.example')
   const [brief, said] = await Promise.all([theirs.getByTestId('request-brief').boundingBox(), theirs.getByTestId('request-answer').boundingBox()])

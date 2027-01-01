@@ -2,7 +2,7 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import { appendBotTurn, changeRooms, newRoom, type Bot } from 'core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { assign, peerWorld } from './peer-world.js'
+import { assign, openPair, peerWorld } from './peer-world.js'
 import { windowPng } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
@@ -71,6 +71,7 @@ test('each bot\'s face carries its one state on its list row, the room head and 
   await expect(strip.getByTestId(`member-${worker.id}`)).toHaveAttribute('title', hover!)
   await writeFile(`${SHOTS}B2-3-hover.png`, await windowPng(app, list))
   await open(worker.id)
+  await openPair(pane)
   await expect(pane.getByTestId('request-brief').locator('p')).toHaveText(['망원동 꽃집 여는 시간 찾기'])
   await writeFile(`${SHOTS}B2-4-receiver-log.png`, await windowPng(app, list))
 })

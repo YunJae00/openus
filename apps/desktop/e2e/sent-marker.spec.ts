@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
 import { listWindow } from './room-window.mjs'
-import { visibleRows } from './peer-world.js'
+import { openPair, visibleRows } from './peer-world.js'
 
 const TMP = join(fileURLToPath(new URL('../../../tmp', import.meta.url)))
 const MAIN = fileURLToPath(new URL('../out/main/index.js', import.meta.url))
@@ -108,7 +108,8 @@ test('a handover shows one first line, a status line that names the bot at work 
   await expect(now).toHaveCount(0)
   await expect(room.getByTestId('job-card')).toHaveCount(0)
   await row.click()
-  await expect.poll(() => visibleRows(room)).toEqual(['기록:Openus가 맡긴 일', `봇:${FOUND} stay.example`])
+  await expect.poll(() => visibleRows(room)).toEqual(['대화:메시지 2개: Openus'])
+  await openPair(room)
   await expect(room.getByTestId('request-brief').locator('p')).toHaveText([BRIEF])
   await expect(room.getByTestId('request-answer')).toHaveText(`${FOUND} stay.example`)
   await expect(row).toContainText(FOUND)
@@ -143,7 +144,8 @@ test('a part that ends without a result reads 못 끝냈어요, never 실패, an
   await expect(marker.getByRole('button').first()).toHaveAttribute('aria-expanded', 'true')
   await expect(marker.getByTestId('job-brief').locator('p')).toHaveText([BRIEF])
   await list.locator('.list-row').filter({ has: list.locator('.list-row-name', { hasText: /^숙소조사$/ }) }).click()
-  await expect.poll(() => visibleRows(room)).toEqual(['기록:Openus가 맡긴 일'])
+  await expect.poll(() => visibleRows(room)).toEqual(['대화:메시지 1개: Openus'])
+  await openPair(room)
   await expect(room.getByTestId('request-brief').locator('p')).toHaveText([BRIEF])
   await expect(room.getByTestId('request-outcome')).toHaveCount(1)
   await expect(room.getByTestId('request-outcome')).toHaveText('문제가 생겨서 끝내지 못했어요.')

@@ -1,6 +1,6 @@
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import { openItems, readBotTranscript } from 'core'
-import { assign, handBack, jobs, NO_ERROR, peerWorld, room, say, visibleRows } from './peer-world.js'
+import { assign, handBack, jobs, NO_ERROR, openPair, peerWorld, room, say, visibleRows } from './peer-world.js'
 import { dueNow } from './inbox-world.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
@@ -21,18 +21,19 @@ test('a request that was being worked on when the app closed keeps one request l
   app = await world.launch({ 하람: [[{ say: '도경이 번호를 찾아왔어요.' }], [{ say: '도경이 번호를 찾아왔어요.' }]], 도경: [[{ say: '이어서 찾을게요.' }, { wait: 2000 }, handBack('열쇠 가게 번호는 02-555-0100이에요.')]] })
   const list = await listWindow(app)
   const theirs = await roomWindow(app, receiver!.id)
-  await expect.poll(async () => (await visibleRows(theirs))[0]).toBe('기록:하람이 맡긴 일')
+  await expect.poll(async () => (await visibleRows(theirs))[0]).toMatch(/^대화:메시지 [12]개: 하람$/)
   await expect(list.getByTestId(`list-row-${receiver!.id}`).locator('[data-working]')).toHaveCount(1, { timeout: 60_000 })
   await expect.poll(async () => (await room(world.paths, sender!)).filter(line => line === '도경이 번호를 찾아왔어요.').length, { timeout: 90_000 }).toBe(1)
   const again = await roomWindow(app, sender!.id)
   await expect.poll(() => visibleRows(again), { timeout: 30_000 }).toEqual(['나:연남동 열쇠 가게 번호 도경한테 찾아 달라고 해', '봇:도경한테 맡길게요.', '봇:도경이 번호를 찾아왔어요.'])
   await expect(again.getByTestId('job-card')).toHaveCount(0)
+  await openPair(theirs)
   await expect(theirs.getByTestId('request-brief').locator('p')).toHaveText(['연남동 열쇠 가게 전화번호 찾기'])
   await expect.poll(async () => (await openItems(world.paths)).length, { timeout: 30_000 }).toBe(0)
   await theirs.waitForTimeout(2_000)
   await expect.poll(async () => (await room(world.paths, sender!)).filter(line => line === '도경이 번호를 찾아왔어요.')).toHaveLength(1)
   await expect.poll(() => room(world.paths, receiver!), { timeout: 20_000 }).toEqual(['하람>연남동 열쇠 가게 전화번호 찾기'])
-  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:열쇠 가게 번호는 02-555-0100이에요. found.example'])
+  expect(await visibleRows(theirs)).toEqual(['대화:메시지 2개: 하람'])
   await expect.poll(async () => (await jobs(world.paths, sender!))[0], { timeout: 20_000 }).toMatchObject({ state: 'done' })
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)
 })
@@ -51,7 +52,7 @@ test('after the app is opened again a bot that did handed work answers the perso
   const theirs = await say(app, receiver!, '아까 그 가격 다시 알려 줘')
   await expect(theirs.getByText('아까 그 인쇄소는 100장에 12,000원이었어요.')).toBeVisible({ timeout: 60_000 })
   await expect.poll(() => room(world.paths, receiver!), { timeout: 30_000 }).toEqual(['하람>서교동 인쇄소 명함 가격 알아보기', '나>아까 그 가격 다시 알려 줘', '아까 그 인쇄소는 100장에 12,000원이었어요.'])
-  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:명함 100장에 12,000원이에요. found.example', '나:아까 그 가격 다시 알려 줘', '봇:아까 그 인쇄소는 100장에 12,000원이었어요.'])
+  expect(await visibleRows(theirs)).toEqual(['대화:메시지 2개: 하람', '나:아까 그 가격 다시 알려 줘', '봇:아까 그 인쇄소는 100장에 12,000원이었어요.'])
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)
 })
 

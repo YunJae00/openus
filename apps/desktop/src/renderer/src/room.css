@@ -60,8 +60,17 @@ button.room-chip:hover { background: var(--fill-control); }
 .room-state[data-motion='rise'] { animation: enter-up var(--motion-slow) var(--ease); }
 .bubble-msg.user { max-width: min(72%, var(--bubble-max)); padding: 9px 14px; background: var(--accent); color: var(--on-accent); }
 .bots-thread :is(.job-card, .request-line, .card-line, .chat-approval, .decision-card):not(:is(.job-card, .request-line, .card-line, .chat-approval, .decision-card) *) { margin-left: var(--avatar-gutter); max-width: var(--row-max); }
-.request-line { display: flex; flex-direction: column; align-items: flex-start; margin: var(--space-1) 0 var(--space-2); }
-.request-line.arrived { animation: enter-up var(--motion-slow) var(--ease); }
+.request-line { display: flex; flex-direction: column; align-items: flex-start; margin: var(--space-1) 0 var(--space-3); }
+.pair-marker { display: flex; align-items: center; gap: var(--space-1); margin: var(--space-3) auto; padding: 2px var(--space-2); border-radius: var(--radius-bubble); color: var(--text-3); font: var(--t-caption); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
+.pair-marker:hover, .pair-marker:focus-visible { background: var(--fill-control); color: var(--text-2); }
+.pair-marker.arrived { animation: enter-up var(--motion-slow) var(--ease); }
+.pair-faces { display: flex; flex: none; }
+.pair-faces .avatar + .avatar { margin-left: -8px; }
+.pair-rows { --avatar-gutter: 36px; padding-left: calc(var(--space-4) + var(--avatar-gutter)); }
+.pair-rows .bubble-speaker { margin-top: var(--space-2); }
+.pair-rows .sent-brief { margin-left: 0; padding: var(--space-3) var(--space-4); color: var(--text); font: var(--t-body); }
+.pair-rows .request-outcome { margin-left: 0; }
+.pair-readonly { display: flex; align-items: center; gap: var(--space-1); align-self: center; margin: 0; padding: var(--space-1) var(--space-3); border-radius: 999px; box-shadow: 0 0 0 1px var(--line); color: var(--text-3); font: var(--t-caption); }
 .request-chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: 4px 10px 4px 0; color: var(--text-3); font: var(--t-caption); }
 .request-outcome { display: flex; gap: var(--space-2); align-items: baseline; margin: var(--space-1) 0 0 calc(20px + var(--space-2)); color: var(--text-2); font: var(--t-caption); }
 .request-line > .bubble-msg { margin-top: var(--space-1); }
