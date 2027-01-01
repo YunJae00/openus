@@ -443,8 +443,8 @@ describe('jobs reached through the answer path', () => {
     expect(row.checks).toEqual({ oneResult: true })
     expect(persimmonTries).toBe(2)
     expect(tangerineTries).toBe(1)
-    expect(result).toMatch(/- 도우미 1 \(감 따는 시기 확인\) \[done\]:[\s\S]*감은 시월에 따요/)
-    expect(result).toMatch(/- 도우미 2 \(귤 따는 시기 확인\) \[ended without a result: the AI usage limit was reached; nobody is working on it\]:\n\[outside text[^\n]*\nWhat failed: API Error: 429 rate_limit_error, retry-after: 3600\n\[end of outside text[^\n]*\nNo part is running; nothing more will arrive\./)
+    expect(result).toMatch(/- 감 따는 시기 확인 \[done\]:[\s\S]*감은 시월에 따요/)
+    expect(result).toMatch(/- 귤 따는 시기 확인 \[ended without a result: the AI usage limit was reached; nobody is working on it\]:\n\[outside text[^\n]*\nWhat failed: API Error: 429 rate_limit_error, retry-after: 3600\n\[end of outside text[^\n]*\nNo part is running; nothing more will arrive\./)
   })
 
   it('dates a background report when its first text appears', async () => {
@@ -1193,8 +1193,8 @@ describe('kept tasks on a fixed clock', () => {
     const turnsSeen: string[] = [], watchedSeen: string[] = []
     const engine = fakeEngine(async (job, call) => {
       const text = `${job.system}\n${job.prompt}`
-      if (text.includes('영수증 들어오면') && text.includes('This runs a task the person already set up')) { watchedSeen.push(text); return '영수증 4월.txt가 새로 들어왔어요.' }
-      if (text.includes('This runs a task the person already set up')) { turnsSeen.push(text); return '늦었지만 밀가루 주문량 확인했어요.' }
+      if (text.includes('영수증 들어오면') && text.includes('This is one run of a routine the person already set up')) { watchedSeen.push(text); return '영수증 4월.txt가 새로 들어왔어요.' }
+      if (text.includes('This is one run of a routine the person already set up')) { turnsSeen.push(text); return '늦었지만 밀가루 주문량 확인했어요.' }
       if (text.includes('영수증 폴더')) { await call('schedule', { action: 'add', what: '영수증 들어오면 알려줘', onlyWhenNew: { tool: 'files', args: { folder: '영수증' } } }); return '새 영수증 들어오면 알려 드릴게요.' }
       return '안녕하세요.'
     })
@@ -1219,7 +1219,7 @@ describe('kept tasks on a fixed clock', () => {
     const seen: string[] = []
     const engine = fakeEngine(async job => {
       const text = `${job.system}\n${job.prompt}`
-      if (!text.includes('This runs a task the person already set up')) return '네, 여기 있어요.'
+      if (!text.includes('This is one run of a routine the person already set up')) return '네, 여기 있어요.'
       seen.push(text)
       return text.includes('This is its first run') ? '화분 세 개 모두 흙이 말라 있어요.' : ''
     })
@@ -1232,7 +1232,7 @@ describe('kept tasks on a fixed clock', () => {
     expect(watered!.thread.map(turn => turn.text)).toEqual(['베란다 화분 흙 마른 거 있으면 알려줘', '화분 세 개 모두 흙이 말라 있어요.', '거기 있어?', '네, 여기 있어요.'])
     expect(seen).toHaveLength(2)
     expect(seen[1]).toContain(`The task: "베란다 화분 흙 마른 거 있으면 알려줘". Its last run was ${localDay(new Date())} 16:03.`)
-    expect(seen[1]).toContain('Report only what is new since its last run; if nothing is, write nothing')
+    expect(seen[1]).toContain('When it asks only for what is new and nothing is new since its last run, write nothing, not even a first line')
   })
 })
 

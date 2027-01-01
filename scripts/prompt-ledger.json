@@ -1062,7 +1062,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/group-rooms.ts": {
-      "prose": 1075,
+      "prose": 1165,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-change.ts": {

@@ -133,7 +133,7 @@ test('a speaker reads the room before the message, and the replies already given
   const caught = roomNote(view, ids['보미']!, [], true, [], missed).split('\n')
   expect(caught.slice(1, 4)).toEqual(['Said in the room since your last message there, oldest first:', 'The person said "@나래 장바구니 세 줄로 적어 줘"', '나래 said "두부 두 모, 대파 한 단, 달걀 한 판이에요."'])
   expect(caught.some(line => /^\S+: /.test(line))).toBe(false)
-  expect(note).toContain("answer the person's message itself, as yourself, in a short chat message. Say")
+  expect(note).toContain("answer the person's message itself, as yourself, in a short chat message. What you could offer to look up or do for the message, you do now with the tools, and you say")
   expect(note).toContain("Write @ and a member's name only when the person asked for that member's answer")
   expect(note).not.toContain('Nobody was named')
   expect(note).not.toMatch(/\bpass\b/)
@@ -156,7 +156,7 @@ test('the room note gives a speaker its identity only: who is there and that it 
   const group = roomNote((await roomView(paths, made.ok ? made.value.id : ''))!, a.id, [])
   const guest = roomNote((await roomView(paths, b.id))!, a.id, [])
   for (const note of [group, guest]) expect(note).not.toMatch(/assign|steer|ask_/)
-  expect(group).toContain('Say you will do work only when a tool call of this turn starts it.')
+  expect(group).toContain('What you could offer to look up or do for the message, you do now with the tools, and you say you will do work only when a tool call of this turn starts it.')
   expect(guest).toContain('answer this message as yourself, for your own part.')
   const open = 'Only when the person\'s message asks what all of you could do together: your whole reply is one thing you picked yourself'
   expect(group.split('\n').at(-1)).toContain(open)
