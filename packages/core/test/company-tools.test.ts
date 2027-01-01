@@ -2002,7 +2002,7 @@ test('an assign the model marks as a different ask starts on the turn\'s own tas
   expect(o.task.team).toEqual(before)
   expect([turn.team!.ask, turn.team!.members.map(m => m.title)]).toEqual(['중고 자전거 시세', ['접이식 자전거 시세']])
   const joining = turnTask(o, 't3', '물뿌리개도')
-  expect(facts(await twoJobHost(o, [o.task], joining).assign({ ask: '옥상 텃밭, 물뿌리개도', parts: [{ covers: '물뿌리개 파는 곳', brief: '물뿌리개 파는 곳 찾아줘' }] })).started).toEqual([{ part: '물뿌리개 파는 곳' }])
+  expect(facts(await twoJobHost(o, [o.task], joining).assign({ ask: '옥상 텃밭, 물뿌리개도', parts: [{ covers: '물뿌리개 파는 곳', brief: '물뿌리개 파는 곳 찾아줘' }] })).started).toEqual([{ who: '물뿌리개 파는 곳', part: '물뿌리개 파는 곳' }])
   expect(joining.team).toBeUndefined()
   expect(o.task.team!.members.map(m => m.title)).toEqual(['상추 모종 가게', '물뿌리개 파는 곳'])
   expect(o.task.team!.ask).toBe('옥상 텃밭 상추 모종 파는 곳\n옥상 텃밭, 물뿌리개도')
@@ -2033,7 +2033,7 @@ test('in a room that keeps one job, an assign marked as a different ask is refus
   const desk = twoJobHost(o, [o.task], turn, '엔그램')
   expect(JSON.parse(await desk.assign({ ask: '중고 자전거 시세', separate: true, parts: [{ covers: '접이식 자전거 시세', brief: '접이식 중고 자전거 시세 찾아줘' }] }))).toEqual({ started: [], refused: [{ reason: ROOM_JOB_OPEN, owner: '엔그램' }] })
   expect([o.task.team, turn.team]).toEqual([before, undefined])
-  expect(facts(await desk.assign({ ask: '물뿌리개도', parts: [{ covers: '물뿌리개 파는 곳', brief: '물뿌리개 파는 곳 찾아줘' }] })).started).toEqual([{ part: '물뿌리개 파는 곳' }])
+  expect(facts(await desk.assign({ ask: '물뿌리개도', parts: [{ covers: '물뿌리개 파는 곳', brief: '물뿌리개 파는 곳 찾아줘' }] })).started).toEqual([{ who: '물뿌리개 파는 곳', part: '물뿌리개 파는 곳' }])
 })
 
 test('a part with the label of an open part in other spacing and case does not start, and one with another label is another part whatever its brief: it is refused with the reason and the name of the bot that has the part', async () => {
@@ -2134,7 +2134,7 @@ test('asked for a bot per part, a part with no name becomes a bot named after wh
   expect(JSON.stringify(assignTool({} as never, { members: async () => ['하람'] } as unknown as AssignHost, () => {}).argsSchema)).not.toContain('newBots')
 })
 
-test('one more item for a job whose every part has a bot made for it gets a bot of its own, by steer or by assign; a job of helpers, or of a bot the person had before, gets a helper', async () => {
+test('one more item for a job whose every part has a bot made for it or a bot the person had before, gets a bot of its own, by steer or by assign; a job of helpers gets a helper', async () => {
   const add = async (parts: object[], by: 'steer' | 'assign'): Promise<string | undefined> => {
     const o = await office()
     await o.assign({ ask: '섬 배편', parts })
@@ -2149,8 +2149,16 @@ test('one more item for a job whose every part has a bot made for it gets a bot 
   for (const by of ['steer', 'assign'] as const) {
     expect(await add([{ who: '굴업도 담당', covers: '굴업도 배편' }, { who: '청산도 담당', covers: '청산도 배편' }], by), by).toBe('욕지도 배편')
     expect(await add([{ covers: '굴업도 배편' }, { covers: '청산도 배편' }], by), by).toBeUndefined()
-    expect(await add([{ who: '지민', covers: '굴업도 배편' }], by), by).toBeUndefined()
+    expect(await add([{ who: '지민', covers: '굴업도 배편' }], by), by).toBe('욕지도 배편')
   }
+})
+
+test('two bots whose labels share a head too long for a name are named by that head and a number, never by a label longer than a name; short labels that share a head stay whole', async () => {
+  const o = await office()
+  const out = facts(await o.assign({ ask: '서점 납품처', newBots: '둘', parts: [{ covers: '전남 지역 작은 서점 납품처 후보 앞쪽 다섯' }, { covers: '전남 지역 작은 서점 납품처 후보 뒤쪽 다섯' }] }))
+  expect(out.started.map(one => one.who)).toEqual(['전남 지역 작은 서점 납품처 후보 1', '전남 지역 작은 서점 납품처 후보 2'])
+  const short = await office()
+  expect(facts(await short.assign({ ask: '항구', newBots: '둘', parts: [{ covers: '항구 조사: 목포' }, { covers: '항구 조사: 여수' }] })).started.map(one => one.who)).toEqual(['항구 조사: 목포', '항구 조사: 여수'])
 })
 
 test('what the person was told when the work was handed out stands on the ask card, so every part and the one result can keep that word', async () => {

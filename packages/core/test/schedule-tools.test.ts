@@ -71,6 +71,27 @@ it('a kept request is paused, resumed or run now by its id from the list, which 
   expect((tool.argsSchema as { properties: { action: { enum: string[] } } }).properties.action.enum).toEqual(['add', 'list', 'remove', 'pause', 'resume', 'run'])
 })
 
+it('a routine is paused for given days only: the window goes to the store, the list and the timetable say which days are off and give the next run after them, and a window that is not days or lies in the past is refused', async () => {
+  const tasks: KeptTask[] = [{ id: 'k-kiln', name: '가마', goal: '가마 온도 적기', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 7, minute: 40 } }]
+  const asked: unknown[] = []
+  const tool = scheduleTool({ list: async () => tasks, add: async () => { throw new Error('not here') }, remove: async () => false, rewrite: async () => undefined, change: async (id, to, off) => { asked.push([to, id, off]); if (off) tasks[0]!.off = off; return true }, now: () => new Date(2026, 3, 9, 21, 0) })
+  expect(JSON.parse(await tool.run({ action: 'pause', id: 'k-kiln', date: '2026-04-13', until: '2026-04-17' }, { task: '' }) as string)).toEqual({ paused: 'k-kiln', off: { from: '2026-04-13', to: '2026-04-17' } })
+  expect(asked).toEqual([['pause', 'k-kiln', { from: '2026-04-13', to: '2026-04-17' }]])
+  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled).toEqual([{ id: 'k-kiln', what: '가마 온도 적기', off: { from: '2026-04-13', to: '2026-04-17' }, when: 'every day 07:40', next: '04-10 07:40' }])
+  expect(scheduleTools.timetableLine(tasks, new Date(2026, 3, 9, 21, 0))).toContain('every day 07:40, off 2026-04-13 to 2026-04-17')
+  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled[0].next).toBe('04-10 07:40')
+  tasks[0]!.off = { from: '2026-04-10', to: '2026-04-12' }
+  expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled[0].next).toBe('04-13 07:40')
+  expect(scheduleTools.timetableLine(tasks, new Date(2026, 3, 13, 8, 0))).not.toContain('off')
+  asked.length = 0
+  expect(JSON.parse(await tool.run({ action: 'pause', id: 'k-kiln', until: 'none' }, { task: '' }) as string)).toEqual({ paused: 'k-kiln' })
+  expect(JSON.parse(await tool.run({ action: 'resume', id: '1' }, { task: '' }) as string)).toEqual({ resumed: 'k-kiln' })
+  expect(JSON.parse(await tool.run({ action: 'run', changes: 1 }, { task: '' }) as string)).toEqual({ started: 'k-kiln' })
+  expect(asked).toEqual([['pause', 'k-kiln', undefined], ['resume', 'k-kiln', undefined], ['run', 'k-kiln', undefined]])
+  await expect(tool.run({ action: 'pause', id: '4' }, { task: '' })).rejects.toThrow('timetable number')
+  for (const bad of [{ date: '2026-04-13', until: '2026-04-12' }, { date: '2026-03-30', until: '2026-04-01' }, { until: '2026-04-11' }, { date: '2026-04-13', until: 'next week' }]) await expect(tool.run({ action: 'pause', id: 'k-kiln', ...bad }, { task: '' })).rejects.toThrow('YYYY-MM-DD')
+})
+
 it('a weekly or daily ask with a time reaches the schedule tool in the model\'s own call however it is worded: no host matcher reads the words and each goal is kept as the call gave it', async () => {
   const company = await import('../src/company-tools.js')
   for (const gone of ['takesCompanyLane', 'isDutyAsk', 'isDutyCancel']) expect(Object.keys(company)).not.toContain(gone)
@@ -106,7 +127,7 @@ it('measures the tool as the lead is given it: description, argument texts and a
   const tasks: BotTask[] = Array.from({ length: 12 }, (_, n) => ({ id: `task-mj${n}abcd-${n}f3a`, name: '밀가루', goal: `빵집 밀가루 주문량 확인하고 모자라면 알려줘 ${n}`, schedule: { days: [1, 2, 3, 4, 5], hour: 7, minute: 40 }, lastRunAt: '2026-12-04T22:40:12.000Z' }))
   const tool = scheduleTool({ list: async () => tasks, add: async () => { throw new Error('not here') }, remove: async () => false, rewrite: async () => undefined, change: async () => false, watchable: ['notifications'] })
   const texts = (schema: unknown): string[] => !schema || typeof schema !== 'object' ? [] : Object.entries(schema).flatMap(([key, value]) => key === 'description' && typeof value === 'string' ? [value] : texts(value))
-  expect({ description: tool.description.length, args: texts(tool.argsSchema).map(text => text.length), list: (await tool.run({ action: 'list' }, { task: '' }) as string).length }).toEqual({ description: 210, args: [50, 15, 23, 21, 119, 41, 116], list: 1605 })
+  expect({ description: tool.description.length, args: texts(tool.argsSchema).map(text => text.length), list: (await tool.run({ action: 'list' }, { task: '' }) as string).length }).toEqual({ description: 210, args: [50, 15, 23, 21, 24, 99, 119, 41, 116], list: 1605 })
 })
 
 it('a condition for a kept routine rewrites that routine by its timetable number and makes no second one', async () => {

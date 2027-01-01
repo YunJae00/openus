@@ -28,6 +28,7 @@ export interface BotTask {
   seen?: string[]
   chat?: string
   paused?: true
+  off?: { from: string; to: string }
 }
 
 export interface TaskWatch { tool: string; args: Record<string, unknown> }
@@ -298,7 +299,7 @@ export function titleFromMessage(message: string): string {
   return clipped(firstSentence(message.replace(/\s+/g, ' ').trim()), TITLE_CHARS) || UNTITLED_BOT_NAME
 }
 
-const PART_NAME_CHARS = 20
+export const PART_NAME_CHARS = 20
 export function nameFromLabel(label: string): string {
   const line = label.replace(/\s+/g, ' ').trim(), head = firstSentence(line).split(/\s*[,;:([{|]|\s[-–—]\s/u)[0]!.trim()
   return clipped(head || line, PART_NAME_CHARS)
@@ -398,7 +399,7 @@ export async function removeBotTask(paths: VaultPaths, botId: string, taskId: st
   })
 }
 
-export async function markBotTask(paths: VaultPaths, botId: string, taskId: string, patch: Partial<Pick<BotTask, 'lastRunAt' | 'since' | 'seen' | 'paused' | 'name' | 'goal' | 'schedule'>>): Promise<void> {
+export async function markBotTask(paths: VaultPaths, botId: string, taskId: string, patch: Partial<Pick<BotTask, 'lastRunAt' | 'since' | 'seen' | 'paused' | 'off' | 'name' | 'goal' | 'schedule'>>): Promise<void> {
   await mutateBots(paths, (bots) => {
     const task = bots.find((b) => b.id === botId)?.tasks?.find((x) => x.id === taskId)
     if (task) Object.assign(task, patch)

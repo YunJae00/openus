@@ -515,9 +515,10 @@ it('an own part started beside a teammate\'s part of the same job is one beside 
   await desk.idle()
 })
 
-it('the own part\'s task in the app holds the words the person sent while the lead ran, after the message that started the turn', () => {
+it('the own part\'s task in the app is the message that started the turn, and the words the person sent while the lead ran go with it as what they wrote after', () => {
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-  expect(ipc).toContain("said = job.resumed?.prompt ?? [input.said ?? turnGoals.get(channel) ?? '', ...input.heard ?? []].join('\\n')")
+  expect(ipc).toContain("said = job.resumed?.prompt ?? input.said ?? turnGoals.get(channel) ?? '', after = job.resumed ? [] : input.heard ?? []")
+  expect(ipc).toContain('earlierOutputs: [...earlierOutputs, ...made] }), own, after)')
   expect(ipc).toContain('const everyTool = (await botToolSet({ heard: steered, thread, channel,')
 })
 

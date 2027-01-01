@@ -5,3 +5,4 @@ export function leadTurn(tools: readonly string[] = []): string[] {
   const settles = tools.filter(name => SETTLES_AT_ONCE.has(name))
   return [...settles.length ? [`${settles.join(', ')}: no sentence before, one line after.`] : [], CHAT_RULE]
 }
+export const afterTask = (after: readonly string[]): string => `After the Task they also wrote, oldest first: ${after.map(one => JSON.stringify(one)).join(', ')}. The Task is still done whole. Each of these changes it or asks something beside it, and is answered in the same reply, after the Task's result.`

@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, rewriteKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { afterTask, contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, rewriteKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -117,10 +117,10 @@ export async function commandsFor(world: World, channel: string, message: string
 }
 
 const OWN_PART_ROWS = 8
-export async function makePart(world: World, message: string, job: MakeJob, tools: AgentTool[], native?: NativeTools): Promise<AgentLoopResult> {
+export async function makePart(world: World, message: string, job: MakeJob, tools: AgentTool[], native?: NativeTools, heard: readonly string[] = []): Promise<AgentLoopResult> {
   const own: World = { ...world, history: world.history.slice(-OWN_PART_ROWS) }
   delete own.team
-  const ran = await answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onProgress: job.onProgress, onStep: job.onStep, onUsage: job.onUsage, onObservation: job.onObservation, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ ...(job.beside ? { build: { what: job.what } } : {}), outputs: priorOutputLines(job.resumed?.made ?? []) }) })
+  const ran = await answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onProgress: job.onProgress, onStep: job.onStep, onUsage: job.onUsage, onObservation: job.onObservation, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ ...(job.beside ? { build: { what: job.what } } : {}), ...(heard.length ? { turn: afterTask(heard) } : {}), outputs: priorOutputLines(job.resumed?.made ?? []) }) })
   if (!ran.result) throw ran.failure
   return ran.result
 }
@@ -143,7 +143,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
         watchable: WATCHABLE,
         ...(world.clock ? { now: world.clock } : {}),
         remove: async id => { const owner = (await loadBots(paths)).find(bot => bot.tasks?.some(task => task.id === id && keptItem(task))); if (owner) await removeBotTask(paths, owner.id, id); return !!owner },
-        change: async (id, to) => to !== 'run' && pauseKept(paths, id, to === 'pause', world.clock?.() ?? new Date()),
+        change: async (id, to, off) => to !== 'run' && pauseKept(paths, id, to === 'pause', world.clock?.() ?? new Date(), off),
         rewrite: (id, to) => rewriteKept(paths, id, to, world.clock?.() ?? new Date()),
       },
       changed: created => { if (created?.length) world.added = [...world.added ?? [], ...created] },
@@ -154,7 +154,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
     files: { readable: [], workFolder, consent: machine ? { ask: machine.ask } : {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted(), trash: async path => { await mkdir(join(paths.cache, 'trash'), { recursive: true }); await renameWithRetry(path, join(paths.cache, 'trash', `${Date.now()}-${basename(path)}`)) } } },
     ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), assertActive: () => signal?.throwIfAborted() } } : {}),
     host: { activity: async () => null, notifications: async () => [], approvals: standingStore(approvalsStore(paths.cache), paths, own?.opened), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
-    ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal), make: job => makePart(world, job.resumed?.prompt ?? [message, ...heard].join('\n'), job, menuFor(world, job.lane, message, job.signal, own), own) }, changed: () => {} } } : {}),
+    ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal), make: job => makePart(world, job.resumed?.prompt ?? message, job, menuFor(world, job.lane, message, job.signal, own), own, job.resumed ? [] : heard) }, changed: () => {} } } : {}),
     pages: { engine: world.engine, step: () => {}, language: spokenIn(world.history, message) },
     ...(machine ? { apps: { desk: machine.desk, office: machine.office, ask: machine.ask, engine: world.engine, step: () => {}, language: spokenIn(world.history, message) }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message, card: what => machine.ask(what) } } : {}),
   })
@@ -365,7 +365,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (!services.length && !/https?:\/\//i.test(message)) everyTool = everyTool.filter(tool => tool.name !== 'use_connector')
     const desk = world.friends ?? world.machine?.friends
     const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
-    const timetable = everyTool.some(tool => tool.name === 'schedule') ? timetableLine(bots.flatMap(bot => (bot.tasks ?? []).map(task => bot.id === botId ? task : { ...task, owner: bot.name }))) : ''
+    const timetable = everyTool.some(tool => tool.name === 'schedule') ? timetableLine(bots.flatMap(bot => (bot.tasks ?? []).map(task => bot.id === botId ? task : { ...task, owner: bot.name })), world.clock?.() ?? new Date()) : ''
     const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), roster: [roster, handedOut, timetable].filter(Boolean).join('\n\n'), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), language }
     const chat = chatMenu(everyTool)
     const handed = new AbortController()

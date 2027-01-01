@@ -8,10 +8,10 @@ import { lettersOf } from './tool-args.js'
 import { jobTitle } from './company-tools.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
 import { sayFirst } from './team-tools.js'
-import { KEEPS_FACT, SETTLES_AT_ONCE } from './lead-turn.js'
+import { afterTask, KEEPS_FACT, SETTLES_AT_ONCE } from './lead-turn.js'
 import { OWN_WORK, SAME_ASK } from './job-ledger.js'
 
-export { KEEPS_FACT, SETTLES_AT_ONCE }
+export { afterTask, KEEPS_FACT, SETTLES_AT_ONCE }
 
 export const MEMBER_RULE = 'Hand back your whole part: what you found, each item with address and date, and what it has you make of that (a plan, a pick), or a short account and the files you made. What it leaves open you choose and say. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. One way fails, try another, then say what is missing.'
 export const MEMBER_BLOCKED = /^(team|assign|build|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room|use_app)$/

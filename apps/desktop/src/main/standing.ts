@@ -1,4 +1,4 @@
-import { endRun, isSchedule, keptAt, keptItem, keptRunLine, LATE_MS, lateLine, loadBotsStrict, markBotTask, noteRuns, outside, owed, readRuns, removeBotTask, SEEN_CAP, type Bot, type BotTask, type RunLine, type TaskWatch, type VaultPaths } from 'core'
+import { endRun, isSchedule, keptAt, keptItem, keptRunLine, LATE_MS, lateLine, loadBotsStrict, localDay, markBotTask, noteRuns, offOn, outside, owed, readRuns, removeBotTask, SEEN_CAP, type Bot, type BotTask, type RunLine, type TaskWatch, type VaultPaths } from 'core'
 import type { Peek, WatchItem } from './watch-files.js'
 
 export const STANDING_TICK_MS = 60_000
@@ -79,6 +79,7 @@ async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<s
   if (!task.lastRunAt && !task.since) { await markBotTask(deps.paths, bot.id, task.id, { since: keptAt(now) }); return false }
   const found = task.schedule ? owed(task.schedule, (task.since ?? '') > (task.lastRunAt ?? '') ? task.since : task.lastRunAt, now) : { due: now, missed: [] }
   if (!found) return false
+  if (offOn(task, localDay(found.due))) { await markBotTask(deps.paths, bot.id, task.id, { since: keptAt(now) }); return false }
   const at = now.toISOString()
   const line = (state: RunLine['state'], extra: Partial<RunLine> = {}): RunLine => ({ task: task.id, bot: bot.id, what: task.goal, ...(task.schedule ? { due: found.due.toISOString() } : {}), at, state, ...extra })
   const begun = [...found.missed.map(due => line('missed', { due: due.toISOString() })), line('started', { ...(now.getTime() - found.due.getTime() > LATE_MS ? { late: true as const } : {}), ...(found.missed.length ? { missed: found.missed.length } : {}) })]

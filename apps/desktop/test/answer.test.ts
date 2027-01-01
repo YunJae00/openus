@@ -448,7 +448,8 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
     expect((await work.part()).result).toBe('네 화단 모종 배치를 발표 자료로 만들었어요.')
     expect(jobs).toHaveLength(2)
     expect(jobs[1]!.tools.map(one => one.name)).toEqual(['read_note', 'ppt_build'])
-    expect(jobs[1]!.prompt).toContain(`Task: ${ask}\n아 동쪽 화단도 같이 넣어줘`)
+    expect(jobs[1]!.prompt).toContain('After the Task they also wrote, oldest first: "아 동쪽 화단도 같이 넣어줘". The Task is still done whole.')
+    expect(jobs[1]!.prompt).not.toContain(`${ask}\n아 동쪽 화단도 같이 넣어줘`)
     expect(jobs[1]!.prompt).not.toContain('Your note on the Task')
   })
 

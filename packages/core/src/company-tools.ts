@@ -1,6 +1,6 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { applyKinds, loadBotMemory, memoryBlock, memoryIds, mergeMemory, normalizeFact, PERSON_MEMORY, type BotMemoryFile } from './bot-memory.js'
-import { createBot, loadArchivedBots, loadBots, markMadeFor, nameFromLabel, restoreBot, type Bot } from './bots.js'
+import { createBot, loadArchivedBots, loadBots, markMadeFor, nameFromLabel, PART_NAME_CHARS, restoreBot, type Bot } from './bots.js'
 import type { DelegatedTask, HandBack } from './delegated-tasks.js'
 import { enqueue, openForRoot, openItems, type EnqueueResult, type PeerThread } from './bot-inbox.js'
 import { changeLinks } from './staff-link-policy.js'
@@ -445,7 +445,8 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   }
   const active = await loadBots(paths), gone = await loadArchivedBots(paths), me = active.find(bot => bot.id === host.self)?.name.trim() ?? ''
   const mates = [...(job?.parts.filter(jobPart) ?? []).map(m => active.find(bot => bot.id === m.botId)), ...parts.filter(part => part.who && !part.note).map(part => active.find(bot => bot.id !== host.self && bot.name.trim() === part.who)).filter(Boolean)]
-  if (mates.length && mates.every(bot => bot?.madeFor)) parts = parts.map(part => part.who || part.self || !part.covers || swap.includes(part) ? part : { ...part, who: ownName(part.covers, active, [...gone.map(bot => bot.name.trim()), host.person?.() ?? '']) })
+  const crewed = !host.members && !!job?.parts.some(jobPart) && job.parts.filter(jobPart).every(m => active.some(bot => bot.id === m.botId))
+  if (mates.length && (crewed || mates.every(bot => bot?.madeFor))) parts = parts.map(part => part.who || part.self || !part.covers || swap.includes(part) ? part : { ...part, who: ownName(part.covers, active, [...gone.map(bot => bot.name.trim()), host.person?.() ?? '']) })
   const refusals: { who: string; reason: string }[] = then && [me, UNNAMED].includes(helperless(then.who) || UNNAMED) ? [{ who: then.who, reason: 'the-one-result' }] : []
   if (refusals.length) { if (then?.own) parts = [...parts, then.own]; then = undefined }
   if (parts.some(part => part.who !== me && !part.note)) parts = parts.map(part => part.who === me && !part.note ? { ...part, who: '', self: me, ...(part.told ? { brief: `${part.brief}\n${part.told}` } : {}) } : part)
@@ -546,7 +547,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   if (misfits.length) {
     const nameless = (part: Part): boolean => oneForAll(part) && !part.named && part.who !== then?.after
     const taken = new Set([...active.map(bot => bot.name.trim()), ...hiring.keys()]), renamed = new Map(misfits.map(part => {
-      const label = partWords(part), who = [nameFromLabel(label), label, ...Array.from(taken, (_, at) => `${label} ${at + 2}`)].find(name => !taken.has(name))!
+      const label = partWords(part), head = nameFromLabel(label), who = [head, ...(Array.from(label).length <= PART_NAME_CHARS ? [label] : []), ...Array.from(taken, (_, at) => `${head} ${at + (active.some(bot => bot.name.trim() === head) ? 2 : 1)}`)].find(name => !taken.has(name))!
       if (nameless(part)) return [part, { ...part, who: '' }]
       taken.add(who)
       return [part, { ...part, who, renamed: true as const }]

@@ -5,13 +5,14 @@ import type { VaultPaths } from './vault.js'
 import type { RunLine } from './schedule-runs.js'
 
 export type KeptTask = BotTask & { owner?: string }
+type DaysOff = NonNullable<BotTask['off']>
 
 export interface ScheduleDeps {
   list(): Promise<KeptTask[]>
   runs?(): Promise<RunLine[]>
   add(input: { name: string; goal: string; schedule?: Schedule; watch?: TaskWatch }): Promise<BotTask>
   remove(id: string): Promise<boolean>
-  change(id: string, to: 'pause' | 'resume' | 'run'): Promise<boolean>
+  change(id: string, to: 'pause' | 'resume' | 'run', off?: DaysOff): Promise<boolean>
   rewrite(id: string, to: { goal: string; schedule?: Schedule }): Promise<BotTask | undefined>
   watchable?: string[]
   now?(): Date
@@ -30,9 +31,12 @@ export function scheduleWords(schedule: Schedule): string {
 
 export const keptItem = (task: BotTask): boolean => !!(task.schedule || task.watch) && !task.routineId
 
-export async function pauseKept(paths: VaultPaths, id: string, paused: boolean, now: Date): Promise<boolean> {
+export const offOn = (task: Pick<BotTask, 'off'>, day: string): boolean => !!task.off && task.off.from <= day && day <= task.off.to
+const offAhead = (task: Pick<BotTask, 'off'>, now: Date): DaysOff | undefined => task.off && task.off.to >= localDay(now) ? task.off : undefined
+
+export async function pauseKept(paths: VaultPaths, id: string, paused: boolean, now: Date, off?: DaysOff): Promise<boolean> {
   const owner = (await loadBots(paths)).find(bot => (bot.tasks ?? []).some(task => task.id === id && keptItem(task)))
-  if (owner) await markBotTask(paths, owner.id, id, paused ? { paused: true } : { paused: undefined, since: keptAt(now) })
+  if (owner) await markBotTask(paths, owner.id, id, off ? { off } : paused ? { paused: true } : { paused: undefined, off: undefined, since: keptAt(now) })
   return !!owner
 }
 
@@ -44,9 +48,9 @@ export async function rewriteKept(paths: VaultPaths, id: string, to: { goal: str
 }
 
 const TIMETABLE_SHOWN = 12
-export function timetableLine(tasks: readonly KeptTask[]): string {
+export function timetableLine(tasks: readonly KeptTask[], now = new Date()): string {
   const kept = tasks.filter(keptItem)
-  const rows = kept.slice(0, TIMETABLE_SHOWN).map((task, at) => `${at + 1}. ${JSON.stringify(task.goal.slice(0, 80))} ${task.schedule ? scheduleWords(task.schedule) : 'when something new appears'}${task.paused ? ', paused' : ''}${task.owner ? `, ${task.owner}'s` : ''}`)
+  const rows = kept.slice(0, TIMETABLE_SHOWN).map((task, at) => `${at + 1}. ${JSON.stringify(task.goal.slice(0, 80))} ${task.schedule ? scheduleWords(task.schedule) : 'when something new appears'}${task.paused ? ', paused' : ''}${offAhead(task, now) ? `, off ${task.off!.from} to ${task.off!.to}` : ''}${task.owner ? `, ${task.owner}'s` : ''}`)
   return rows.length ? `Their timetable, ${kept.length} kept by schedule: ${rows.join('; ')}. Asked what is on their schedule, answer from this list first; a calendar in an app or on a page is opened only when they name it. A condition for one of these, or moving it, is schedule add with its number in changes; other work, also at another time, is a new routine with changes 0.` : ''
 }
 
@@ -66,10 +70,11 @@ function shown(line: RunLine): string {
 
 function described(task: KeptTask, lines: RunLine[], now: Date): Record<string, unknown> {
   const own = lines.filter(line => line.task === task.id)
-  const next = task.schedule && nextDue(task.schedule, now)
+  const off = offAhead(task, now), first = task.schedule && nextDue(task.schedule, now)
+  const next = first && off && task.schedule && offOn(task, localDay(first)) ? nextDue(task.schedule, new Date(`${off.to}T23:59:59`)) : first
   const missed = own.filter(line => ENDS.has(line.state)).at(-1)?.missed
   return {
-    id: task.id, ...(task.owner ? { owner: task.owner } : {}), what: task.goal, ...(task.paused ? { paused: true } : {}), when: task.schedule ? scheduleWords(task.schedule) : 'when something new appears',
+    id: task.id, ...(task.owner ? { owner: task.owner } : {}), what: task.goal, ...(task.paused ? { paused: true } : {}), ...(off ? { off } : {}), when: task.schedule ? scheduleWords(task.schedule) : 'when something new appears',
     ...(task.watch ? { onlyWhenNew: watchWords(task.watch) } : {}),
     ...(next ? { next: short(next.toISOString()) } : {}),
     ...(own.length ? { lastState: own.at(-1)!.state, ...(missed ? { missed } : {}), runs: own.slice(-RUNS_SHOWN).map(shown) } : task.lastRunAt ? { lastRun: short(task.lastRunAt) } : {}),
@@ -92,6 +97,13 @@ export function scheduleFrom(args: Record<string, unknown>, now: Date): Schedule
   return schedule
 }
 
+function daysOff(args: Record<string, unknown>, now: Date): DaysOff {
+  const day = (value: unknown): string => typeof value === 'string' ? value.trim() : '', today = localDay(now)
+  const to = day(args['until']), from = day(args['date'])
+  if (![from, to].every(one => /^\d{4}-\d{2}-\d{2}$/.test(one) && !Number.isNaN(Date.parse(one))) || to < from || to < today) throw new Error(`pause for days takes date, the first day off, and until, the last, as YYYY-MM-DD; until is not before date or today, ${today}.`)
+  return { from, to }
+}
+
 export function scheduleTool(deps: ScheduleDeps): AgentTool {
   const watchable = deps.watchable ?? []
   return {
@@ -104,7 +116,8 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
         action: { type: 'string', enum: ['add', 'list', ...Object.keys(CHANGED)] },
         what: { type: 'string', description: 'Their request in their words, enough to run alone.' }, time: { type: 'string', description: 'HH:MM, 24-hour.' },
         days: { type: 'array', description: '0 Sunday to 6 Saturday.', items: { type: 'integer', minimum: 0, maximum: 6 } },
-        date: { type: 'string', description: 'YYYY-MM-DD, for once.' }, id: { type: 'string' },
+        date: { type: 'string', description: 'YYYY-MM-DD, for once.' }, id: { type: 'string', description: 'Or its timetable number.' },
+        until: { type: 'string', description: 'pause: none, or when they name the days off the last one, with date the first; it runs again after.' },
         changes: { type: 'integer', minimum: 0, maximum: TIMETABLE_SHOWN, description: 'add: 0 for a new routine. Else the timetable number of the one routine this rewrites: same work, new condition or time.' },
         every: { type: 'integer', description: 'Repeat every this many minutes from time.', minimum: EVERY_MIN, maximum: EVERY_MAX },
         ...(watchable.length ? { onlyWhenNew: { type: 'object', description: 'For what came in or is new: runs only on something new, at time or every if set. files: args.folder as they name it.', required: ['tool'], properties: { tool: { type: 'string', enum: watchable }, args: { type: 'object' } } } } : {}),
@@ -119,9 +132,12 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
         return JSON.stringify({ scheduled: kept.map(task => described(task, lines, now)), ...(earlier.length ? { earlier } : {}) })
       }
       if (typeof action === 'string' && Object.hasOwn(CHANGED, action)) {
-        const id = typeof args['id'] === 'string' ? args['id'] : '', to = action as keyof typeof CHANGED
-        if (!id || !await (to === 'remove' ? deps.remove(id) : deps.change(id, to))) throw new Error('No scheduled task has that id here; call schedule with action "list" for the ids.')
-        return JSON.stringify({ [CHANGED[to]]: id })
+        const given = typeof args['id'] === 'string' ? args['id'].trim() : '', to = action as keyof typeof CHANGED
+        const kept = (await deps.list()).filter(keptItem), numbered = (n: unknown): string => kept[Number(n) - 1]?.id ?? ''
+        const id = kept.some(task => task.id === given) ? given : /^\d+$/.test(given) ? numbered(given) : given || numbered(args['changes'])
+        const off = to === 'pause' && typeof args['until'] === 'string' && !/^(none)?$/i.test(args['until'].trim()) ? daysOff(args, deps.now?.() ?? new Date()) : undefined
+        if (!id || !await (to === 'remove' ? deps.remove(id) : deps.change(id, to, off))) throw new Error('No scheduled task has that id or timetable number here; call schedule with action "list".')
+        return JSON.stringify({ [CHANGED[to]]: id, ...(off ? { off } : {}) })
       }
       if (action !== 'add') throw new Error(`action is one of add, list, ${Object.keys(CHANGED).join(', ')}.`)
       const what = typeof args['what'] === 'string' ? args['what'].trim() : ''

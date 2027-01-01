@@ -1086,7 +1086,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/lead-turn.ts": {
-      "prose": 306,
+      "prose": 497,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/learning-tools.ts": {

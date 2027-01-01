@@ -367,6 +367,20 @@ describe('a kept request paused, resumed or run now by chat', () => {
     expect(await pauseKept(paths, 'task-none', true, new Date(2026, 2, 7, 7, 0))).toBe(false)
   })
 
+  it('a request paused for given days runs before them, on none of them and again the day after, with nothing owed for the days off; resume takes the days off away', async () => {
+    const { paths, task, said, tick, stored } = await world()
+    expect(await pauseKept(paths, task.id, true, new Date(2026, 2, 2, 21, 0), { from: '2026-03-04', to: '2026-03-05' })).toBe(true)
+    expect([(await stored()).paused, (await stored()).off]).toEqual([undefined, { from: '2026-03-04', to: '2026-03-05' }])
+    expect(await tick(3, 6, 16)).toEqual([task.id])
+    for (const day of [4, 5]) expect(await tick(day, 6, 16)).toEqual([])
+    expect(await tick(6, 6, 16)).toEqual([task.id])
+    expect(said).toHaveLength(2)
+    expect(await pauseKept(paths, task.id, true, new Date(2026, 2, 6, 7, 0), { from: '2026-03-07', to: '2026-03-09' })).toBe(true)
+    expect(await pauseKept(paths, task.id, false, new Date(2026, 2, 6, 8, 0))).toBe(true)
+    expect((await stored()).off).toBeUndefined()
+    expect(await tick(7, 6, 16)).toEqual([task.id])
+  })
+
   it('run now starts the request once in its own room and leaves its next regular time where it was', async () => {
     const { task, said, at, tick, stored, lines, finishing } = await world()
     expect(await tick(3, 6, 16)).toEqual([task.id])
