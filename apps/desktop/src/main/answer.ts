@@ -199,8 +199,9 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const headed = (text: string): boolean => !!room && isGroupRoom(room.id) && !resultRow && text.split('\n').some(line => { const words = line.replace(/^[\s*_]+/, ''); return words.startsWith(room.speaker) && /^[\s*_]*[:：]/.test(words.slice(room.speaker.length)) })
   let memory: string | undefined, teamNames = ''
   const given = (): string => [message, ...history.filter(row => row.role === 'user').map(row => row.text), ...heard, memory ?? '', teamNames].join('\n')
-  const reads = (text: string): boolean => !headed(text) && readsIn(text, language, given())
-  const amiss = (text: string): string => { const stray = readsKorean(text) ? strayIn(text, given()) : undefined; return stray ? `has ${JSON.stringify(stray)} in it, which is not ${language}` : `is not written in ${language}` }
+  let returned = ''
+  const reads = (text: string): boolean => !headed(text) && readsIn(text, language, given(), returned)
+  const amiss = (text: string): string => { const stray = readsKorean(text) ? strayIn(text, given(), returned) : undefined; return stray ? `has ${JSON.stringify(stray)} in it, which is not ${language}` : `is not written in ${language}` }
   const letOut = (text: string): void => { seenAt ??= ms(); onToken?.(text) }
   const flow = (): void => {
     while (!stuck) {
@@ -250,9 +251,10 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const read = args['separate'] === true ? (await changes.at(-1))?.change : undefined
     const joins = args['separate'] !== true || !!read && !!(read.off.length || read.swap.length || read.add.length)
     const fact = tool.run(joins && args['separate'] === true ? { ...args, separate: false } : args, ctx)
+    void fact.then(text => { returned += `\n${text}` }, () => undefined)
     if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; secondJob ||= !joins; if (inGroup && !internal) handedSay ??= sayOf(args['say']); workStarts() }, () => undefined))
     return fact
-  }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
+  }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; if (withOthers(tool) && await partsOut()) return { text: PARTS_OUT }; const rich = await tool.runRich!(args, ctx); returned += `\n${rich.text}`; return rich } } : {}) })
   type Reading = { first: DelegatedTask; last: DelegatedTask; change: JobChange }
   const heardOn: { said: readonly string[]; job: Promise<DelegatedTask | undefined> }[] = [], changes: Promise<Reading | undefined>[] = []
   let secondJob = false, steerNow: AgentTool | undefined

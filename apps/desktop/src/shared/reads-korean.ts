@@ -19,12 +19,13 @@ export function readsKorean(text: string): boolean {
   return /[가-힣]/.test(text) && ![prose, ...prose.split(PIECE_END)].some(mostlyLatin)
 }
 
-export function strayIn(text: string, given = ''): string | undefined {
+export function strayIn(text: string, given = '', returned = ''): string | undefined {
   const prose = text.replace(NOT_PROSE, ' ')
-  const strays = [...[...prose.matchAll(SENTENCE_HEAD), ...prose.matchAll(HEAD_WORD)].map(found => found[1]!), ...prose.match(LONE_WORD) ?? [], ...text.replace(LINKED_OR_QUOTED, ' ').match(OTHER_SCRIPT) ?? []]
-  return ENGLISH_RUN.exec(prose)?.[0] ?? strays.find(word => !given.toLowerCase().includes(word.toLowerCase()))
+  const named = (word: string, where: string): boolean => where.toLowerCase().includes(word.toLowerCase())
+  const strays = [...[...prose.matchAll(SENTENCE_HEAD), ...prose.matchAll(HEAD_WORD)].map(found => found[1]!), ...text.replace(LINKED_OR_QUOTED, ' ').match(OTHER_SCRIPT) ?? []]
+  return ENGLISH_RUN.exec(prose)?.[0] ?? strays.find(word => !named(word, given)) ?? prose.match(LONE_WORD)?.find(word => !named(word, given) && !named(word, returned))
 }
 
-export function readsIn(text: string, language: string, given = ''): boolean {
-  return language === 'Korean' ? readsKorean(text) && !strayIn(text, given) : language !== 'English' || !/(?:[가-힣]+[\s,;:]+){3}[가-힣]/.test(text)
+export function readsIn(text: string, language: string, given = '', returned = ''): boolean {
+  return language === 'Korean' ? readsKorean(text) && !strayIn(text, given, returned) : language !== 'English' || !/(?:[가-힣]+[\s,;:]+){3}[가-힣]/.test(text)
 }

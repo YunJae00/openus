@@ -902,6 +902,14 @@ describe('a reply that does not read in the room\'s language is written again be
     expect(shown.join('')).toBe('화분 자리는 바꿨고 점검표는 내일 드릴게요.')
     expect(done.result!.answer).toBe('화분 자리는 바꿨고 점검표는 내일 드릴게요.')
   })
+  it('a seller\'s name a tool of the turn returned is no stray word: the reply that holds it is shown as written, with no second round', async () => {
+    const prompts: string[] = []
+    const shop: AgentTool = { name: 'search_web', effect: 'read', acts: false, description: 'searches', argsSchema: { type: 'object', properties: {} }, run: async () => 'rows: velomart 41,000원 | 달빛상회 43,500원' }
+    const looked = fake(async job => { prompts.push(job.prompt); await job.tools.find(one => one.name === 'search_web')!.run({}); const text = '자전거 전조등은 velomart 41,000원이 가장 싸요.\n\n다음은 달빛상회 43,500원이에요.'; job.onToken?.(text); return text })
+    const done = await answer(await openWorld(await temp(), looked), '자전거 전조등 제일 싼 데 어디야?', { tools: [shop] })
+    expect(prompts).toHaveLength(1)
+    expect(done.result!.answer).toBe('자전거 전조등은 velomart 41,000원이 가장 싸요.\n\n다음은 달빛상회 43,500원이에요.')
+  })
   it('a toast the person asked for in English is shown once it comes as a quote: the note of the round that held it back says how, and the quoted lines are stored with the Korean around them', async () => {
     const prompts: string[] = [], shown: string[] = []
     const toast = '> To the two of you: may the kettle always be warm and the door always open.'
