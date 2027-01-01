@@ -50,6 +50,11 @@ describe('the merge turn and the team tools: one result text in both merge turns
     expect(continuationPrompt(counted(), 'report').split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
   })
 
+  it('parts each asked for one item are a row per part: a count of one on every part asks for no list of items', () => {
+    const single: DelegatedTask = { ...task, goal: '작업실 가마를 빌리는 쪽과 사는 쪽 중 어디가 덜 드는지', team: { ...task.team!, ask: '가마 대여와 구입 비용', members: [part('m1', '대여 담당', { title: '가마 대여 비용', want: 1, result: '월 12만 원' }), part('m2', '구입 담당', { title: '가마 구입 비용', want: 1, result: '본체 180만 원' })] } }
+    expect(continuationPrompt(single, 'report').split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
+  })
+
   it('every item of a part holds the link of each page it cites, a page an earlier item of that part cited too', () => {
     const page = 'https://kiln.example/list', items = [{ text: '흙손 공방, 수업료 6만 원', sources: [page] }, { text: '물레방, 수업료 7만 원', sources: [page] }]
     const listed = continuationPrompt({ ...task, team: { ...task.team!, members: [part('m1', '하람', { title: '공방', want: 2, handBack: { items, status: 'done' } as TeamMember['handBack'] })] } }, 'report')

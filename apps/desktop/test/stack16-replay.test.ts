@@ -30,7 +30,7 @@ describe('stack-16 replays', () => {
   it('R1: three helper results reach the lead whole, each with its link; the one table the lead writes from them is posted as written, and the host writes none', async () => {
     const got = handed(R1)
     expect(got.map(one => one.result)).toEqual(R1.map(m => m.result))
-    expect(got.map(one => [one.who, one.part])).toEqual(['서울', '부산', '제주'].map((city, i) => [`helper ${i + 1}`, city]))
+    expect(got.map(one => [one.who, one.part])).toEqual(['서울', '부산', '제주'].map(city => [city, undefined]))
     expect(JSON.stringify(got.map(one => one.result)).match(/https:\/\/search\.naver\.com/g)).toHaveLength(3)
     expect(JSON.stringify(got)).not.toContain('|')
     const draft = ['오늘 세 곳 날씨예요.', '', '| 지역 | 날씨 | 출처 |', '|---|---|---|', ...R1.map(m => `| ${m.title} | ${m.result!.split('. ')[0]}. | [네이버 날씨](${m.sources![0]}) |`)].join('\n')

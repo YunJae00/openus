@@ -150,7 +150,7 @@ describe('c17a: two points (맥북 에어 M6 가격이랑 출시일)', () => {
     expect(own.data).toBeUndefined()
     const galaxy = { ...settled('갤럭시북 6 값과 나오는 날', '갤럭시북 6는 159만 원이고 3월 6일 나와요. [삼성](https://samsung.example/1)', ['https://samsung.example/1'], '갤럭시북 6'), id: 'g' }
     const both = card([own, galaxy])
-    const order = ['- helper 1 (맥북 에어 M6) [done]:', said, '- helper 2 (갤럭시북 6) [done]:', '갤럭시북 6는 159만 원이고 3월 6일 나와요. [삼성](https://samsung.example/1)'].map(line => both.indexOf(line))
+    const order = ['- 맥북 에어 M6 [done]:', said, '- 갤럭시북 6 [done]:', '갤럭시북 6는 159만 원이고 3월 6일 나와요. [삼성](https://samsung.example/1)'].map(line => both.indexOf(line))
     expect(order).not.toContain(-1)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(both).not.toContain('못 찾았어요')
@@ -186,7 +186,7 @@ describe('c17a r2 (c19a): a helper\'s words stand, links and all', () => {
     const said = '수원은 주말 꽃가루가 낮음이에요. [블로그](https://blog.example/7)'
     const m = settled(brief, said)
     expect(m.result).toBe(said)
-    expect(card([m])).toContain('- helper 1 (대상) [done]:')
+    expect(card([m])).toContain('- 대상 [done]:')
     expect(inside(card([m]), '조사')).toBe(said)
   })
 })

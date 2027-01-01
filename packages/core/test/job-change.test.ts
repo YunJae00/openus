@@ -63,3 +63,10 @@ test('a swap read for the part of a bot the same turn renamed is the new name an
   expect(jobChangeCalls(read, { ...at(), renamed: ['b9'] })).toEqual([{ job: 'm2', replace: [{ covers: '보리', brief: '보리' }] }])
   expect(jobChangeCalls(readJobChange({ swap: [{ part: '상토', to: '마사토' }] }, job), { ...at(), renamed: ['b2'] })).toEqual([{ job: 'm1', replace: [{ covers: '마사토', brief: '마사토' }] }])
 })
+
+test('a further item the turn itself spread over the parts at work starts no part of its own, and one beside a line about something else still starts', () => {
+  const add = { off: [], swap: [], add: [{ who: '모종삽 가격 봇', covers: '모종삽(hand trowel) 가격' }], condition: '' }
+  const told = (line: string): DelegatedTask => changed(members => members.map(m => ({ ...m, brief: `${m.brief}\n${line}` })), [...job.team!.told!, line])
+  expect(jobChangeCalls(add, at(told('살 것이 넷으로 늘었어요. 모종삽도 같은 기준으로 봐 주세요.')))).toEqual([])
+  expect(jobChangeCalls(add, at(told('오만 원 안쪽으로만 골라 주세요.')))).toEqual([{ add: [{ who: '', covers: '모종삽(hand trowel) 가격' }] }])
+})

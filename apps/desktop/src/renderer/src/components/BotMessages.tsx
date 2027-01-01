@@ -15,7 +15,7 @@ import type { Callable } from '../lib/mentionHelp.js'
 import { JobCard } from './JobCard.js'
 import { ApprovalRow } from './ApprovalRow.js'
 import { cardRows, partEnd, partNote, partOf } from '../lib/sentTurn.js'
-import { pairMarks, type PairMark } from '../lib/pairThread.js'
+import { pairMarks, sentMarks, type PairMark } from '../lib/pairThread.js'
 import type { RoomJobsDto, RoomPartDto } from '../../../shared/ipc-types-1.js'
 import { api } from '../api.js'
 import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/threadLang.js'
@@ -66,7 +66,8 @@ export function RequestLine({ message: m, speaker, receiver, lang, part, note }:
   </div>
 }
 
-function PairMarker({ mark, speaker, turn, lang, arrived, onOpen }: { mark: PairMark; speaker: Speaker; turn: string | undefined; lang: ThreadLang; arrived: boolean; onOpen: ((other: string) => void) | undefined }) {
+function PairMarker({ mark, bots, turn, lang, arrived, onOpen }: { mark: PairMark; bots: readonly BotDto[]; turn?: string | undefined; lang: ThreadLang; arrived: boolean; onOpen: ((other: string) => void) | undefined }) {
+  const known = bots.find(bot => bot.id === mark.other), speaker: Speaker = { id: mark.other, name: known?.name.trim() || mark.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }
   const count = threadT(lang)('pair.count', { n: mark.count })
   return <button type="button" className={`pair-marker${arrived ? ' arrived' : ''}`} data-testid="pair-marker" aria-label={`${count} ${speaker.name}`} {...(turn ? { 'data-turn': turn } : {})} onClick={() => onOpen?.(mark.other)}>
     <span>{count}</span><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={20} /><span>{speaker.name}</span>
@@ -178,18 +179,21 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages: show
   const turnAt = shown.map(m => !m.sent && !m.event && !m.card && !(m.role === 'user' && m.by) && !(m.role === 'assistant' && (m.progress || (!m.text.trim() && !m.attachments?.length && !failed(m)))))
   const runEnd = runEnds(shown, shown.map((m, i) => (turnAt[i]! && !m.streaming) || (!m.sent && !m.event && m.role === 'user' && !!m.by)), dividers, sender)
   const marks = pairMarks(shown, one => !!partOf(one, jobs)?.result)
+  const handed = sentMarks(shown, (job, part) => !!jobs.jobs.find(one => one.id === job)?.parts.find(one => one.id === part)?.result)
   let before: BotMessage | undefined
   return <ChatFiles.Provider value={linkedFiles(shown)}>
     {shown.map((m, i) => {
       if (m.sent) {
         const job = m.sent.job
-        if (shown.find(one => one.sent?.job === job) !== m) return null
-        return <JobCard key={firstKey + i} job={job} turn={m.key} rows={cardRows(jobs.jobs.find(one => one.id === job))} lang={lang} bots={bots} arrived={arrivedAt(open.current, firstKey + i)} />
+        return <Fragment key={firstKey + i}>
+          {shown.find(one => one.sent?.job === job) === m && <JobCard job={job} turn={m.key} rows={cardRows(jobs.jobs.find(one => one.id === job))} lang={lang} bots={bots} arrived={arrivedAt(open.current, firstKey + i)} />}
+          {!!handed[i]?.length && <div className="pair-marks" data-testid="pair-marks">{handed[i].map(mark => <PairMarker key={mark.other} mark={mark} bots={bots} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} onOpen={onPair} />)}</div>}
+        </Fragment>
       }
       if (m.role === 'user' && m.by) {
-        const known = bots.find(bot => bot.id === m.by!.id), mark = marks[i]
+        const mark = marks[i]
         before = m
-        return mark ? <PairMarker key={firstKey + i} mark={mark} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} turn={m.key} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} onOpen={onPair} /> : null
+        return mark ? <PairMarker key={firstKey + i} mark={mark} bots={bots} turn={m.key} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} onOpen={onPair} /> : null
       }
       if (m.heard) return <HeardLine key={firstKey + i} heard={m.heard} turn={m.key} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} />
       if (m.card) return <ApprovalRow key={firstKey + i} mark={m.card} t={threadT(lang)} arrived={arrivedAt(open.current, firstKey + i)} />

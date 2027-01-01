@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, peerLanded, reopenFriendPart, RETRY_CAP, retryPart, teamFiles } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, peerItemId, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { askCard, openJobsOf, backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, SAME_ASK, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partCause, partLabel, partFact, partRetry, partView, requestEnd, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { askCard, openJobsOf, backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, SAME_ASK, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partCause, partLabel, resultLabel, partFact, partRetry, partView, requestEnd, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { memberTask, TAKEN_OFF, takeOff, teamNote } from '../src/team-hire-tools.js'
 import { handoffBrief } from '../src/company-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -143,7 +143,7 @@ describe('a part with no teammate behind it is a numbered helper with its label,
       for (const text of shown) expect(text).not.toMatch(bareWord)
       expect(inner.test(teamNote(task.team))).toBe(members.some(m => !m.title))
       expect(continuationPrompt(task, 'report', '', n => `aide ${n}`)).not.toMatch(inner)
-      expect(shown[0]).toContain(partLabel(task, members[0]!))
+      expect(shown[0]).toContain(resultLabel(task, members[0]!))
     }
   })
 })
@@ -322,7 +322,10 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
     const own = (title: string): TeamMember => found('a', { botId: undefined, role: UNNAMED, self: 'Sol', title }), mate = (title: string): TeamMember => found('b', { role: 'Dam', title }), helper = found('c', { botId: undefined, role: UNNAMED, title: 'east pier' })
     const rows = (members: TeamMember[]): string => continuationPrompt(job(members), 'report').split('\n')[1]!
     expect(rows([own('one walk'), mate('one walk')])).toBe('Rows, each one\'s first cell as written here: Sol; Dam.')
-    expect(rows([own('north pier'), mate('west pier'), helper])).toBe('Rows, each one\'s first cell as written here: Sol (north pier); Dam (west pier); helper 1 (east pier).')
+    expect(rows([own('north pier'), mate('west pier'), helper])).toBe('Rows, each one\'s first cell as written here: Sol (north pier); Dam (west pier); east pier.')
+    const spare = (id: string, title: string): TeamMember => found(id, { botId: undefined, role: UNNAMED, title })
+    expect(rows([spare('c', 'tide table'), spare('d', 'ferry times')]), 'a helper the person never named is told by what it covers').toBe('Rows, each one\'s first cell as written here: tide table; ferry times.')
+    expect(rows([spare('c', 'tide table'), spare('d', 'tide table')]), 'helpers given the same thing keep their numbers').toBe('Rows, each one\'s first cell as written here: helper 1 (tide table); helper 2 (tide table).')
     expect(rows([{ ...mate('Dam and its fish market, prices, how to get there'), botId: 'b1' }, own('north pier')]), 'a name the label already says stands alone, not with the brief behind it').toBe('Rows, each one\'s first cell as written here: Dam; Sol (north pier).')
     expect(rows([mate('west pier')])).toMatch(/^The app wrote this/)
     const live = [job([{ ...own('one walk'), state: 'working' }, { ...mate('one walk'), state: 'working' }])]

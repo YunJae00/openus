@@ -39,15 +39,16 @@ const LABELS: (string | undefined)[][] = [
 ]
 
 describe('a part has one name and one label everywhere', () => {
-  it.each(LABELS.flatMap(labels => (['ko', 'en'] as const).map(lang => [lang, labels] as const)))('in a %s room with labels %j, the result step is given each part under the very words its card row shows', (lang, labels) => {
+  it.each(LABELS.flatMap(labels => (['ko', 'en'] as const).map(lang => [lang, labels] as const)))('in a %s room with labels %j, the result step is given the part of each teammate under the very words its card row shows and the part of a labelled helper under its label alone', (lang, labels) => {
     const task = job(labels), card = drawn(task, lang), parts = jobParts(task)
     expect([...card.keys()].sort()).toEqual(parts.map(m => m.id).sort())
     expect(card.get('m2')).toMatch(lang === 'ko' ? /^도우미 1/ : /^Helper 1/)
     expect(card.get('m3')).toMatch(lang === 'ko' ? /^도우미 2/ : /^Helper 2/)
     const prompt = continuationPrompt(task, 'report', '', helperIn(lang === 'ko' ? 'Korean' : 'English'))
     const heads = prompt.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2, line.lastIndexOf(' [', line.indexOf(']:') < 0 ? line.length : line.indexOf(']:'))))
-    expect(heads).toEqual(parts.map(m => card.get(m.id)))
-    expect(prompt).toContain(`Still running: ${card.get('m3')}.`)
+    const told = (m: TeamMember): string | undefined => m.botId || !m.title ? card.get(m.id) : m.title
+    expect(heads).toEqual(parts.map(told))
+    expect(prompt).toContain(`Still running: ${told(parts.find(m => m.id === 'm3')!)}.`)
   })
 
   it('the board a part starts from names the other parts by the same name and label, with a helper as its number', () => {

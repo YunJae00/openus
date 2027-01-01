@@ -236,7 +236,7 @@ describe('c16a r2: review findings', () => {
       result: `가격: 기본 모델 국내 출고가 119만 9천 원이에요. [삼성닷컴](${SAM})\n출시일: 2026년 9월 5일에 국내 출시됐어요 ([연합뉴스](${YNA})).`, sources: [SAM, YNA] }
     const other: TeamMember = { ...helper, id: 'm2', title: '아이패드', brief: '아이패드 가격', result: '아이패드 기본 모델은 59만 9천 원이에요. [애플](https://www.apple.com/kr/ipad/)', sources: ['https://www.apple.com/kr/ipad/'] }
     const back = card(jobOf([helper, other]))
-    const tab = back.parts.find(one => one.part === '갤럭시 탭 S11')!
+    const tab = back.parts.find(one => one.who === '갤럭시 탭 S11')!
     expect(tab.result).toBe(helper.result)
     expect(tab.sources).toEqual([SAM, YNA])
     const lines = tab.result!.split('\n')

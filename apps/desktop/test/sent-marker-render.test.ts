@@ -13,11 +13,12 @@ const status = (html: string): string => /data-testid="job-state"[^>]*>.*?<span 
 const marker = (state: 'running' | 'done' | 'partial' | 'failed' | 'waiting' = 'running'): BotMessage => ({ role: 'assistant', text: '', at: '2026-12-11T00:00:02.000Z', key: 'sent:j1:scout', sent: { job: 'j1', parts: ['m1'], to: { id: 'scout', name: '숙소조사' }, state } })
 
 describe('job card', () => {
-  it('draws nothing in the asking room for a part that works, finished or did part of it, and for a failed part one row that names who has it, what it covers and that it did not finish, and opens no room', () => {
+  it('draws in the asking room, for a part that works, finished or did part of it, only the marker of the bot it went to, and for a failed part one row that names who has it, what it covers and that it did not finish, and opens no room', () => {
     const asked: BotMessage[] = [{ role: 'user', text: '숙소 조사해줘', at: '2026-12-11T00:00:00.000Z' }, { role: 'assistant', text: '맡길게요.', at: '2026-12-11T00:00:01.000Z' }]
     const room = (state: Parameters<typeof jobs>[0], result?: string, step?: string): string => renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [...asked, marker(state)], busy: false, jobs: jobs(state, result, step) }))
     for (const quiet of [room('running', undefined, 'search_web'), room('done', '하카타 호텔은 역에서 5분이에요.', 'search_web'), room('partial', '하카타 호텔 하나만 찾았어요.')]) {
       expect(quiet).not.toMatch(/job-card|job-row|job-step|job-head|bots-typing|activity-/)
+      expect(quiet.match(/data-testid="pair-marker"/g)).toHaveLength(1)
       expect(quiet.replace(/<[^>]+>/g, ' ')).not.toMatch(/하카타 호텔|검색하는 중|하는 중|끝났어요|일부만 했어요|숙소 후보/)
     }
     const html = room('failed')

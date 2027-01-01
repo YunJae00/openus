@@ -7,11 +7,11 @@ const tool = (name: string): AgentTool & { seen: boolean[] } => {
   return one
 }
 
-it('a routine reads pages as nobody is there to pass a sign-in, and every other tool of its turn is left as it was', async () => {
-  const search = tool('search_web'), open = tool('open_page'), many = tool('read_pages'), shown = tool('read_open_page'), mail = tool('send_mail'), keep = tool('schedule')
-  const menu = routineMenu([search, open, many, shown, mail, keep])
+it('a routine reads pages as nobody is there to pass a sign-in, a page it works step by step included, and every other tool of its turn is left as it was', async () => {
+  const search = tool('search_web'), open = tool('open_page'), many = tool('read_pages'), shown = tool('read_open_page'), worked = tool('use_web'), mail = tool('send_mail'), keep = tool('schedule')
+  const menu = routineMenu([search, open, many, shown, worked, mail, keep])
   for (const one of menu) await one.run({}, { task: 'the tide table for the east pier' })
-  expect([search, open, many, shown].map(one => one.seen)).toEqual([[true], [true], [true], [true]])
+  expect([search, open, many, shown, worked].map(one => one.seen)).toEqual([[true], [true], [true], [true], [true]])
   expect([mail, keep].map(one => one.seen)).toEqual([[false], [false]])
-  expect([menu[4], menu[5]]).toEqual([mail, keep])
+  expect([menu[5], menu[6]]).toEqual([mail, keep])
 })

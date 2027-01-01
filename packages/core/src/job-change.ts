@@ -55,7 +55,9 @@ export function jobChangeCalls({ off, swap, add, condition }: JobChange, { first
   const parts = jobParts(now).filter(m => m.state !== 'released'), here = (id: string): boolean => parts.some(m => m.id === id)
   const changed = (id: string, since: DelegatedTask): boolean => { const was = jobParts(since).find(m => m.id === id), is = parts.find(m => m.id === id); return !!was && !!is && (was.title !== is.title || !is.brief.startsWith(was.brief)) }
   const joined = parts.filter(m => !jobParts(first).some(one => one.id === m.id))
-  const missing = [...add, ...swap.filter(({ part }) => !here(part)).map(({ to }) => ({ who: to, covers: to }))].filter(item => { const at = joined.findIndex(m => about(item, m)); if (at >= 0) joined.splice(at, 1); return at < 0 }).slice(joined.length)
+  const held = (job: DelegatedTask): string => fold([...job.team?.told ?? [], ...jobParts(job).filter(m => jobParts(first).some(one => one.id === m.id)).flatMap(m => [m.title ?? '', m.brief])].join(' ')), was = held(first), is = held(now)
+  const spread = (item: { who: string; covers: string }): boolean => `${item.who} ${item.covers}`.split(/[^\p{L}\p{N}]+/u).map(fold).some(word => word.length > 1 && is.includes(word) && !was.includes(word))
+  const missing = [...add.filter(item => !spread(item)), ...swap.filter(({ part }) => !here(part)).map(({ to }) => ({ who: to, covers: to }))].filter(item => { const at = joined.findIndex(m => about(item, m)); if (at >= 0) joined.splice(at, 1); return at < 0 }).slice(joined.length)
   const open = jobParts(last).filter(m => memberOpen(m) && here(m.id)), told = (now.team?.told?.length ?? 0) > (last.team?.told?.length ?? 0) || !swap.length && !!open.length && open.every(m => changed(m.id, last))
   const bots = parts.every(m => m.botId)
   return [

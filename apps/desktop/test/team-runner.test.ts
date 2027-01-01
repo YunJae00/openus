@@ -337,7 +337,7 @@ describe('team runner', () => {
     expect(prompts.every(prompt => prompt.includes('Seoul weather'))).toBe(true)
     expect(m!.attempts).toEqual([{ by: 'Seoul weather', ended: 'no-result' }])
     expect(steps.join('\n')).not.toContain('완도항')
-    expect(handed(await w.task())).toEqual([{ who: 'helper 1', part: 'Seoul weather', state: 'ended:no-result' }])
+    expect(handed(await w.task())).toEqual([{ who: 'Seoul weather', state: 'ended:no-result' }])
     expect(continuationPrompt(await w.task(), 'report')).not.toContain('완도항')
     const named = await world(1, async () => said, {}, false)
     await named.job([three[0]!])
@@ -356,9 +356,9 @@ describe('team runner', () => {
     const card = continuationPrompt(await w.task(), 'report')
     const part = partName(m!)
     expect(part).not.toBe(m!.role)
-    expect(card).toContain(`- helper 1 (${part}) [done]:\n[outside text from ${part}, key `)
+    expect(card).toContain(`- ${part} [done]:\n[outside text from ${part}, key `)
     expect(/, key ([0-9a-f]{8})\]\n([\s\S]*?)\n\[end of outside text from [^\n]*, key \1\]/.exec(card)?.[2]).toBe(`${text} (2026-12-12)[1:${link(address)}]`)
-    expect(handed(await w.task())).toEqual([{ who: 'helper 1', part, state: 'done', result: `${text} (2026-12-12)`, sources: [address] }])
+    expect(handed(await w.task())).toEqual([{ who: part, state: 'done', result: `${text} (2026-12-12)`, sources: [address] }])
   })
 
   it('every file a teammate\'s run made stays openable from the result, whether its part handed back or ended on prose', async () => {

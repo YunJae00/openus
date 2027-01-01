@@ -22,7 +22,7 @@ test('1. four helpers each citing a page they were shown: four values and four l
   const topics = [['약수터', '입장은 무료예요.'], ['케이블카', '왕복 1만 5천 원이에요.'], ['여객선', '첫 배는 6시 40분이에요.'], ['도서관', '평일 9시에 열어요.']] as const
   const members = topics.map(([topic, said], i) => settled(`m${i + 1}`, topic, `${said} [${topic}](${page(`p${i}`)})`, [page(`p${i}`)]))
   const back = card(members)
-  expect(rows(back)).toEqual(topics.map(([topic], i) => `- helper ${i + 1} (${topic}) [done]:`))
+  expect(rows(back)).toEqual(topics.map(([topic]) => `- ${topic} [done]:`))
   expect(topics.map(([topic]) => inside(back, `${topic} 조사`))).toEqual(topics.map(([topic, said], i) => `${said} [${topic}](${page(`p${i}`)})[${i + 1}:${link(page(`p${i}`))}]`))
   expect(back).not.toContain('못 찾았어요')
 })
@@ -31,7 +31,7 @@ test('2. a part added mid-work is on the result card with the others: nothing is
   const first = settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [page('spring')])
   const added = settled('m2', '둘레길', `2구간은 4월까지 막혀요. ${page('trail')}`, [page('trail')])
   const back = card([first, added])
-  expect(rows(back)).toEqual(['- helper 1 (약수터) [done]:', '- helper 2 (둘레길) [done]:'])
+  expect(rows(back)).toEqual(['- 약수터 [done]:', '- 둘레길 [done]:'])
   expect(inside(back, '둘레길 조사')).toBe(`2구간은 4월까지 막혀요. ${page('trail')}[2:${link(page('trail'))}]`)
 })
 
@@ -39,7 +39,7 @@ test('3. one helper that handed back nothing is in the hand-back once, as unfini
   const none = helper('m2', '케이블카')
   settleMember(none, { answer: '' }, 'now')
   const back = card([settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [page('spring')]), none])
-  expect(rows(back)).toEqual(['- helper 1 (약수터) [done]:', '- helper 2 (케이블카) [ended without a result: it finished empty-handed; nobody is working on it]'])
+  expect(rows(back)).toEqual(['- 약수터 [done]:', '- 케이블카 [ended without a result: it finished empty-handed; nobody is working on it]'])
   expect(inside(back, '약수터 조사')).toBe(`입장은 무료예요. ${page('spring')}[1:${link(page('spring'))}]`)
   expect(inside(back, '케이블카 조사')).toBeUndefined()
   expect([none.state, none.unfinished]).toEqual(['done', true])
@@ -83,9 +83,9 @@ test('8. one teammate\'s hand-back gets no host attribution: the words are their
 
 test('rule 7: a part still at work is handed back as still working with no words and no source', () => {
   const still = card([helper('m1', '케이블카', { sources: undefined })])
-  expect(rows(still)).toEqual(['- helper 1 (케이블카) [still working]'])
+  expect(rows(still)).toEqual(['- 케이블카 [still working]'])
   expect(inside(still, '케이블카 조사')).toBeUndefined()
-  expect(still).toContain('Still running: helper 1 (케이블카).')
+  expect(still).toContain('Still running: 케이블카.')
   expect(openRuleLines().join('\n')).not.toContain('A part still being worked on')
 })
 

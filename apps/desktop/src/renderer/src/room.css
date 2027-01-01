@@ -64,6 +64,8 @@ button.room-chip:hover { background: var(--fill-control); }
 .pair-marker { display: flex; align-items: center; gap: var(--space-1); margin: var(--space-3) auto; padding: 2px var(--space-2); border-radius: var(--radius-bubble); color: var(--text-3); font: var(--t-caption); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
 .pair-marker:hover, .pair-marker:focus-visible { background: var(--fill-control); color: var(--text-2); }
 .pair-marker.arrived { animation: enter-up var(--motion-slow) var(--ease); }
+.pair-marks { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--space-2); margin: var(--space-2) 0; }
+.pair-marks .pair-marker { margin: 0; }
 .pair-faces { display: flex; flex: none; }
 .pair-faces .avatar + .avatar { margin-left: -8px; }
 .pair-rows { --avatar-gutter: 36px; padding-left: calc(var(--space-4) + var(--avatar-gutter)); }

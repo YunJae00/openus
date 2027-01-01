@@ -96,7 +96,8 @@ export const partLabel = (task: Parts, m: TeamMember, helper?: HelperName): stri
 export const OWN_WORK = 'your own work'
 export const ownResult = (handedFile: boolean): string => `The part named ${OWN_WORK} is what you made yourself; that name is a label of this note and is never written or put as a heading: give it as yours, the text it wrote whole (a draft, a list, a plan) and never only a remark that it is written, ${handedFile ? 'and the file it handed over is already attached under your message as a card, so the file is named once and no link or path is written for it' : 'and it handed over no file, so a file it worked on is named and no link or path is written for it'}; it is no row of a table and nobody is credited for it.`
 export const wholeResult = (task: DelegatedTask): string | undefined => { const [own, ...others] = jobParts(task); return own?.own && !others.length && !own.unfinished && partFact(own).as === 'found' ? delivered(own) || undefined : undefined }
-export const resultLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => m.own ? OWN_WORK : partLabel(task, m, helper)
+const byCovers = (task: Parts, m: TeamMember): boolean => { const tag = partTag(task, m); return !tag.name && !!tag.covers && cardParts(task).filter(one => fold(one.title ?? '') === fold(tag.covers)).length === 1 }
+export const resultLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => m.own ? OWN_WORK : byCovers(task, m) ? m.title! : partLabel(task, m, helper)
 const workedFrom = (task: DelegatedTask, m: TeamMember): TeamMember | undefined => jobParts(task).find(one => one.givenBy?.task === task.id && one.givenBy.part === m.id && !!delivered(one))
 export const handedOn = (task: DelegatedTask, m: TeamMember): TeamMember | undefined => jobParts(task).filter(one => !one.own && !workedFrom(task, one)).length === 1 ? workedFrom(task, m) : undefined
 export const tabledParts = (task: DelegatedTask): TeamMember[] => jobParts(task).filter(m => !m.own && !handedOn(task, m))
@@ -176,10 +177,10 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 const NOTHING_WAY = 'it found nothing'
 export const RESULT_TABLE = 'Then for two or more parts, one table, a row per part: its name from Rows, one column for each thing the ask card asks of every part, source link; nothing after it. A cell holds what they made itself, each price, pick and day of a plan, never a remark that they made it.'
 export const ITEM_TABLE = 'Then one table, a row per item they handed back, each item in a row of its own: first the name from Rows of who found it, then one column for each thing the ask card asks of an item, source link; nothing after it. A cell holds the item itself, never a remark that they found it.'
-export const resultTable = (task: DelegatedTask): string => tabledParts(task).every(m => m.want) ? ITEM_TABLE : RESULT_TABLE
+export const resultTable = (task: DelegatedTask): string => tabledParts(task).every(m => m.want) && tabledParts(task).some(m => m.want! > 1) ? ITEM_TABLE : RESULT_TABLE
 export function resultRows(task: DelegatedTask, helper?: HelperName): string {
-  const tags = tabledParts(task).map(m => partTag(task, m)), told = ({ name, covers }: PartTag): boolean => !!name && name.trim().split(/\s+/).every(word => fold(covers).includes(fold(word))), alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
-  return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map(tag => tagText(tag.name && (alike || told(tag)) ? { ...tag, covers: '' } : tag, helper)).join('; ')}.` : ''
+  const parts = tabledParts(task), tags = parts.map(m => partTag(task, m)), told = ({ name, covers }: PartTag): boolean => !!name && name.trim().split(/\s+/).every(word => fold(covers).includes(fold(word))), alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
+  return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map((tag, at) => tag.name ? tagText(alike || told(tag) ? { ...tag, covers: '' } : tag, helper) : resultLabel(task, parts[at]!, helper)).join('; ')}.` : ''
 }
 export function endedAlike(task: DelegatedTask): string {
   const parts = jobParts(task), facts = parts.map(partFact)

@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomJobs: async () => ({ jobs: [] }), botTranscript: async () => [] } }))
 import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
 import { PairThread } from '../src/renderer/src/components/PairThread.js'
-import { pairMarks, pairRows, pairsOf } from '../src/renderer/src/lib/pairThread.js'
+import { pairMarks, pairRows, pairsOf, sentMarks } from '../src/renderer/src/lib/pairThread.js'
 import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 import type { BotDto, RoomJobsDto } from '../src/shared/types.js'
 
@@ -51,4 +51,22 @@ it('the thread of two bots is read only: both names in its head, each message un
   expect(words(html)).not.toContain('cracked cups')
   expect(/data-testid="pair-readonly">.*?<\/svg>([^<]*)</.exec(html)?.[1]).toBe('Read only')
   expect(html).not.toMatch(/<(input|textarea|select)\b|contenteditable/)
+})
+
+const handed = (job: string, part: string, to?: { id: string; name: string }): BotMessage => ({ role: 'assistant', text: '', key: `sent:${job}:${part}`, sent: { job, parts: [part], state: 'running', ...(to ? { to } : { helpers: 1 }) } })
+const slip = { id: 'b-slip', name: 'Slip' }
+
+it('the asking room marks each bot it handed work to once per run of hand-overs, counting each request and each answer back, and a helper with no room of its own gets no marker', () => {
+  const rows = [mine, handed('j6', 'p1', slip), handed('j6', 'p2', glaze), handed('j6', 'p3'), handed('j6', 'p4', slip), mine, handed('j7', 'p1', slip)]
+  expect(sentMarks(rows, (job, part) => job === 'j6' && part === 'p4')).toEqual([undefined, [{ other: 'b-slip', name: 'Slip', count: 3 }, { other: 'b-glaze', name: 'Glaze', count: 1 }], undefined, undefined, undefined, undefined, [{ other: 'b-slip', name: 'Slip', count: 1 }]])
+})
+
+it('the asking room shows one marker per bot where the work was handed out, with nothing of the brief or the answer, and a job of helpers alone shows none', () => {
+  const work: RoomJobsDto = { jobs: [{ id: 'j6', parts: [{ id: 'p1', brief: 'Sieve the ash glaze', receiver: slip, state: 'done', result: 'Sieved twice through the fine mesh.' }, { id: 'p2', brief: 'Sweep the drying rack', receiver: glaze, state: 'running' }] }] }
+  const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'b-wheel', messages: [mine, handed('j6', 'p1', slip), handed('j6', 'p2', glaze)], bots, busy: false, jobs: work }))
+  expect(html.match(/data-testid="pair-marks"/g)).toHaveLength(1)
+  expect(html).toContain('aria-label="Messages (2): Slip"')
+  expect(html).toContain('aria-label="Messages (1): Glaze"')
+  expect(words(html)).not.toMatch(/ash glaze|drying rack|fine mesh/)
+  expect(renderToStaticMarkup(createElement(BotMessages, { scope: 'b-wheel', messages: [mine, handed('j8', 'p1')], bots, busy: false, jobs: { jobs: [] } }))).not.toContain('pair-mark')
 })

@@ -71,7 +71,7 @@ export interface MenuInputs extends ToolKitInputs {
 
 const PLAN_BLOCKED = /^(team$|use_app$|delete_file$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_|use_web$)/
 
-export const routineMenu = (tools: AgentTool[]): AgentTool[] => tools.map(tool => WEB_READS.has(tool.name) ? skipWalls(tool) : tool)
+export const routineMenu = (tools: AgentTool[]): AgentTool[] => tools.map(tool => WEB_READS.has(tool.name) || tool.name === 'use_web' ? skipWalls(tool) : tool)
 
 export function roleMenu(tools: AgentTool[], role: 'lead' | 'teammate', lookup = false): AgentTool[] {
   const chat = tools.filter(tool => tool.acts === false && !tool.buildOnly)
