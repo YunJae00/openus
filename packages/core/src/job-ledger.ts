@@ -231,22 +231,23 @@ export function setAside(task: DelegatedTask, line: string, now = new Date()): b
 
 export const askCard = (team: Pick<TaskTeam, 'ask' | 'told'> | undefined): string => [team?.ask ?? '', ...(team?.told ?? []).filter(line => !team?.ask?.includes(line))].filter(Boolean).join('\n')
 const BOARD_ITEMS = 4
+const SAME_ITEMS = 12
 const firstWords = (text: string): string => { const line = text.replace(/\s+/g, ' ').trim(), cut = Array.from(line); return cut.length > 60 ? `${cut.slice(0, 60).join('')}…` : line }
-function found(m: TeamMember): string {
+function found(m: TeamMember, shown = BOARD_ITEMS): string {
   const items = m.handBack?.items ?? [], said = items.length ? items.map(item => item.text) : delivered(m) ? [delivered(m)] : []
   const sources = [...new Set(items.flatMap(item => item.sources.map(source => sourceLink(source, item.titles))))].slice(0, BOARD_ITEMS)
-  return [...said.slice(0, BOARD_ITEMS).map(firstWords), ...(sources.length ? [`sources: ${sources.join(', ')}`] : [])].join(' | ')
+  return [...said.slice(0, shown).map(firstWords), ...(sources.length ? [`sources: ${sources.join(', ')}`] : [])].join(' | ')
 }
-const boardLine = (task: Parts, m: TeamMember, state: boolean, back = true): string => { const has = back ? found(m) : ''; return `${tagText({ ...partTag(task, m), ...(m.own ? { name: 'the lead' } : {}) })}${state ? ` [${fateTag(m)}]` : ''}${has ? `: ${has}` : ''}` }
+const boardLine = (task: Parts, m: TeamMember, state: boolean, back = true, shown = BOARD_ITEMS): string => { const has = back ? found(m, shown) : ''; return `${tagText({ ...partTag(task, m), ...(m.own ? { name: 'the lead' } : {}) })}${state ? ` [${fateTag(m)}]` : ''}${has ? `: ${has}` : ''}` }
 export function jobBoard(task: DelegatedTask, exceptPart?: string): string {
   const parts = jobParts(task).filter(m => m.id !== exceptPart), card = askCard(task.team), ask = card && fold(card) !== fold(task.goal) ? card : ''
   if (!parts.length && !ask) return ''
   const mine = task.team?.members.find(m => m.id === exceptPart), giver = mine?.givenBy?.part, same = (m: TeamMember): boolean => !!mine?.title && fold(mine.title) === fold(m.title ?? '') && !!m.handBack?.items.length
-  return ['The job board, from live state:', ...(ask ? [`Ask card: ${ask}`] : []), ...(parts.length ? ['The other parts, each theirs to cover:', ...parts.map(m => `- ${boardLine(task, m, true, m.id !== giver)}${same(m) ? ` ${SAME_ASK}` : ''}`)] : [])].join('\n')
+  return ['The job board, from live state:', ...(ask ? [`Ask card: ${ask}`] : []), ...(parts.length ? ['The other parts, each theirs to cover:', ...parts.map(m => `- ${boardLine(task, m, true, m.id !== giver, same(m) ? SAME_ITEMS : BOARD_ITEMS)}${same(m) ? ` ${SAME_ASK}` : ''}`)] : [])].join('\n')
 }
 const NOT_YET = 'it has no pick or result yet'
 export const SAME_ASK = 'It was asked for the same as you. If your pick is the one it has, hand back a different one.'
-export const landedLine = (task: Parts, m: TeamMember, to: TeamMember): string => `Landed on the job board: ${boardLine(task, m, false)}${m.title && fold(m.title) === fold(to.title ?? '') ? `\n${SAME_ASK}` : ''}`
+export const landedLine = (task: Parts, m: TeamMember, to: TeamMember): string => { const same = !!m.title && fold(m.title) === fold(to.title ?? ''); return `Landed on the job board: ${boardLine(task, m, false, true, same ? SAME_ITEMS : BOARD_ITEMS)}${same ? `\n${SAME_ASK}` : ''}` }
 
 export const jobRoom = (task: Pick<DelegatedTask, 'room' | 'botId'>): string => task.room ?? task.botId
 

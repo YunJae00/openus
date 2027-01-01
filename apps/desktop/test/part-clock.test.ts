@@ -140,6 +140,22 @@ it('a part whose only page read threw has looked: its hand-back with nothing fou
   part.end()
 })
 
+it('a part whose list came back because a mate asked for the same had just landed, and which then ends its turn on words, is sent on once like any returned hand-back, and ends with what was kept when it stops again', async () => {
+  const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async args => `page "Bakeries" at ${String(args['url'])}\nRye House and Oat Corner bake before seven.` }
+  const brief = '아침 일찍 여는 빵집 두 곳', news: string[] = []
+  const part = peerWork({ at: 'j1/p2', from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, language: 'Korean', board: '', hop: 1 }, [page], [], 1, () => news.splice(0))
+  part.begin()
+  const call = (name: string, args: Record<string, unknown>) => part.tools.find(tool => tool.name === name)!.run(args, { task: brief })
+  await call('open_page', { url: 'https://bread.example/early' })
+  news.push('Landed on the job board: 다온 (아침 빵집): 라이 하우스: 여섯 시 반에 열어요.\nIt was asked for the same as you. If your pick is the one it has, hand back a different one.')
+  const list = { items: [{ text: '라이 하우스는 여섯 시 반에 열어요.', sources: ['https://bread.example/early'] }, { text: '오트 코너는 일곱 시 전에 열어요.', sources: ['https://bread.example/early'] }], status: 'done' }
+  expect(JSON.parse(await call('hand_back', list))).toMatchObject({ accepted: false, reason: 'This landed before yours. Send yours again if it is a different one.' })
+  expect(part.limits.owed(), 'sent on once').toBe(RETURNED_ONCE)
+  expect(part.limits.owed(), 'the part ends with what was kept').toBeUndefined()
+  expect(part.back()?.items.map(item => item.text)).toEqual(list.items.map(item => item.text))
+  part.end()
+})
+
 it('a part whose partial hand-back came back and which then ends its turn with nothing looked up since is sent on once, told its hand-back is not taken yet, and ends with what was kept when it stops again; one that looks again and hands back is taken as done', async () => {
   const page: AgentTool = { name: 'open_page', effect: 'read', acts: false, description: '', argsSchema: {}, run: async args => `page "Ferry" at ${String(args['url'])}\nFerry to the island: 07:40 and 13:10, 4,200 won one way.` }
   const brief = '섬 가는 배 시간과 요금, 하루 일정 짜기'

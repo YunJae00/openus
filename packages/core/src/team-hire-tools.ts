@@ -92,7 +92,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (short && !told() && (fresh || part?.dry)) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, missing }) }
       if (back.status === 'partial' && !told() && !returned) { returned = true; receive(kept(back), false); part?.returned?.(); return JSON.stringify(PARTIAL_ONCE) }
       const landed = !back.items.length || heldLate ? [] : part?.landed() ?? []
-      if (landed.some(line => line.endsWith(SAME_ASK))) { heldLate = told(); receive(kept(back), false); return JSON.stringify({ accepted: false, landed, reason: 'This landed before yours. Send yours again if it is a different one.' }) }
+      if (landed.some(line => line.endsWith(SAME_ASK))) { heldLate = told(); receive(kept(back), false); part?.returned?.(); return JSON.stringify({ accepted: false, landed, reason: 'This landed before yours. Send yours again if it is a different one.' }) }
       receive(kept({ ...back, status: word() }), true)
       return JSON.stringify({ accepted: true, status: missing ? 'partial' : word(), missing })
     },

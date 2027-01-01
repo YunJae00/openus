@@ -583,6 +583,16 @@ describe('the job board a part works from', () => {
     expect(landedLine(board, { ...harbor, title: '' }, { ...fares, title: '' })).not.toContain(SAME_ASK)
   })
 
+  it('a mate asked for the same list reads every item the landed part handed back, on its line and on its board; any other part reads the first four', () => {
+    const shops = ['Alder Books', 'Birch Records', 'Cedar Prints', 'Dune Toys', 'Elm Bikes', 'Fern Tea'].map(name => ({ text: `${name}: open on Sundays`, sources: [] }))
+    const first = part('a', 'done', { title: 'six shops open on Sunday', handBack: { items: shops, status: 'done' } }), mate = part('b', 'working', { title: 'six shops open on Sunday' }), other = part('c', 'working', { title: 'parking near the market' })
+    const listed = job([first, mate, other])
+    expect(landedLine(listed, first, mate).split('\n')[0]).toBe(`Landed on the job board: mate a (six shops open on Sunday): ${shops.map(item => item.text).join(' | ')}`)
+    expect(landedLine(listed, first, other)).toBe(`Landed on the job board: mate a (six shops open on Sunday): ${shops.slice(0, 4).map(item => item.text).join(' | ')}`)
+    expect(jobBoard(listed, 'b')).toContain('Fern Tea')
+    expect(jobBoard(listed, 'c')).not.toContain('Elm Bikes')
+  })
+
   it('a page title with a bar in it stays one link inside one cell of the result table', () => {
     const page = 'https://garden.example/moss', other = 'https://moss.example/care'
     const line = continuationPrompt(job([found('a', { handBack: { status: 'done', items: [{ text: '이끼는 그늘에서 자라요', sources: [page, other], titles: { [page]: '이끼 키우기 | 물 주기 [초보]', [other]: '이끼|돌보기' } }] } })]), 'report')

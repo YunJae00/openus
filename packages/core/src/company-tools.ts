@@ -359,8 +359,13 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const again = { started: [...retried].flatMap(([part, out]) => out.ok ? [{ who: part.who, part: partWords(part), again: true }] : []), refused: [...retried].flatMap(([part, out]) => out.ok ? [] : [{ who: part.who, reason: out.reason }]) }
       if (!fresh.length && !then) return JSON.stringify({ started: again.started, ...(again.refused.length ? { refused: again.refused } : {}) })
       const theirOpen = (part: Part): TeamMember | undefined => job?.parts.find(m => jobPart(m) && memberOpen(m) && isPart(m, part))
-      const rebriefs = fresh.filter(part => { const m = theirOpen(part); return !!m && !m.friend && (m.state === 'hired' || !!job?.steerable(m.id)) && !!part.covers && fold(m.title ?? '') === fold(part.covers) && fold(m.brief) !== fold(part.brief) })
-      const plan = await assignPlan(paths, host, changed, onCard(String(args['ask'] ?? '').trim().slice(0, 1500), say && `They were told: ${say.slice(0, 300)}`), fresh, then, job, rebriefs.length ? m => rebriefs.some(part => theirOpen(part)!.id === m.id) : undefined, rebriefs)
+      const takes = (part: Part): TeamMember | undefined => { const m = theirOpen(part); return m && !m.friend && (m.state === 'hired' || !!job?.steerable(m.id)) && !!part.covers ? m : undefined }
+      const labelled = (part: Part): boolean => !!job?.parts.some(m => jobPart(m) && memberOpen(m) && fold(m.title ?? '') === fold(part.covers))
+      const more = fresh.filter(part => !!part.who && !part.note && !!takes(part)?.title && !labelled(part))
+      const widened = new Map([...new Set(more.map(part => part.who))].map(who => { const rows = fresh.filter(part => part.who === who && !part.note), m = takes(rows[0]!)!, base = rows.find(part => fold(part.covers) === fold(m.title!) && fold(part.brief) !== fold(m.brief)) ?? { ...rows[0]!, covers: m.title!, brief: m.brief, ...(m.want ? { want: m.want } : {}), ...(m.period ? { period: m.period } : {}) }; return [who, oneWork([base, ...rows.filter(part => more.includes(part))])] as const }))
+      const rowsNow = [...fresh.filter(part => part.note || !widened.has(part.who)), ...widened.values()]
+      const rebriefs = rowsNow.filter(part => { const m = takes(part); return !!m && (widened.get(part.who) === part || fold(m.title ?? '') === fold(part.covers) && fold(m.brief) !== fold(part.brief)) })
+      const plan = await assignPlan(paths, host, changed, onCard(String(args['ask'] ?? '').trim().slice(0, 1500), say && `They were told: ${say.slice(0, 300)}`), rowsNow, then, job, rebriefs.length ? m => rebriefs.some(part => theirOpen(part)!.id === m.id) : undefined, rebriefs)
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       if (!retried.size) return out
       const rest = JSON.parse(out) as { started?: unknown[]; refused?: unknown[] }

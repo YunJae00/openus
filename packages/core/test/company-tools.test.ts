@@ -2082,18 +2082,36 @@ test('a part with the label of an open part in other spacing and case does not s
   expect(facts(await shared.assign({ ask: '여수도', parts: [{ covers: '여수', brief: '걷기 좋은 골목과 가는 법' }] })).started).toEqual([{ part: '여수' }])
 })
 
-test('a bot with an open part in the job gets no second one, a helper\'s part is owned by the lead, and a finished bot can take a new part', async () => {
+test('another row for a bot with an open part in the job widens that part where it is, a part that is closing is left alone and the row refused, a helper\'s part is owned by the lead, and a finished bot can take a new part', async () => {
   const o = await office()
   await o.assign({ ask: '삼척 동굴', parts: [{ who: '지민', covers: '환선굴 입장', brief: '환선굴 입장 시간 찾아줘' }, { covers: '대금굴 예약', brief: '대금굴 예약 방법 찾아줘' }] })
   for (const m of o.task.team!.members) m.state = 'working'
   o.steerable(true)
   expect(facts(await o.assign({ ask: '삼척 동굴', parts: [{ who: '지민', covers: '주차', brief: '동굴 주차장 찾아줘' }, { who: '서연', covers: '대금굴 예약', brief: '대금굴 표 예매' }, { who: '서연', covers: '모노레일', brief: '모노레일 시간 찾아줘' }] }))).toMatchObject({
     started: [{ who: '서연', part: '모노레일' }],
-    refused: [{ who: '지민', part: '주차', reason: 'has-part', owner: '지민' }, { who: '서연', part: '대금굴 예약', reason: 'same-part', owner: '엔그램' }],
+    refused: [{ who: '서연', part: '대금굴 예약', reason: 'same-part', owner: '엔그램' }],
+    changedInPlace: ['지민'],
   })
+  expect(o.task.team!.members.filter(m => m.role === '지민').map(m => [m.id, m.title, m.brief, m.state])).toEqual([['m1', '환선굴 입장, 주차', '환선굴 입장 시간 찾아줘\n동굴 주차장 찾아줘', 'working']])
+  expect(o.rebriefed).toEqual([['m1:환선굴 입장 시간 찾아줘\n동굴 주차장 찾아줘']])
   expect(await o.named('태오')).toBeUndefined()
+  o.finishing('m1')
+  expect(facts(await o.assign({ ask: '삼척 동굴', parts: [{ who: '지민', covers: '매점', brief: '동굴 앞 매점 찾아줘' }] })).refused).toEqual([{ who: '지민', part: '매점', reason: 'has-part', owner: '지민' }])
   o.finish(['m1'])
   expect(facts(await o.assign({ ask: '삼척 동굴', parts: [{ who: '지민', covers: '주차', brief: '동굴 주차장 찾아줘' }] })).started).toEqual([{ who: '지민', part: '주차' }])
+})
+
+test('a split handed out again with one more item for a bot already at work starts nothing twice: the rows that repeat open parts are refused alone, the new item joins that bot\'s part with its count, and the ask card holds the new ask', async () => {
+  const o = await office(), row = (who: string, city: string) => ({ who, covers: `${city} 자전거 대여료`, brief: `${city}의 공공 자전거 대여료를 찾아 주세요`, want: 1 })
+  await o.assign({ ask: '두 도시(대전, 광주) 공공 자전거 대여료', parts: [row('지민', '대전'), row('서연', '광주')] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  const out = facts(await o.assign({ ask: '세 도시(대전, 광주, 울산) 공공 자전거 대여료', parts: [row('지민', '대전'), row('서연', '광주'), row('서연', '울산')] }))
+  expect(out).toMatchObject({ started: [], refused: [{ who: '지민', part: '대전 자전거 대여료', reason: 'same-part', owner: '지민' }], changedInPlace: ['서연'] })
+  expect(o.task.team!.members.map(m => [m.role, m.title, m.want, m.state])).toEqual([['지민', '대전 자전거 대여료', 1, 'working'], ['서연', '광주 자전거 대여료, 울산 자전거 대여료', 2, 'working']])
+  expect(o.task.team!.members[1]!.brief).toBe('광주 자전거 대여료\n광주의 공공 자전거 대여료를 찾아 주세요\n울산 자전거 대여료\n울산의 공공 자전거 대여료를 찾아 주세요')
+  expect(o.task.team!.ask).toContain('울산')
+  expect(o.rebriefed).toHaveLength(1)
 })
 
 test('the same words asked of two named teammates are two parts, each its own; the same label for both is two parts too, and so is the row of the lead itself or of one helper beside them, wherever it stands; a second helper with those words under its own label is one too, and a row for a label already open is still the same part', async () => {
