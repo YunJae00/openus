@@ -186,8 +186,6 @@
   "tool.press": "Press a link, tab or button on the open page, by its words or its number in the control list. Anything that would submit, save, send or buy asks the person first. Returns the page after the press.\n{\"type\":\"object\",\"properties\":{\"target\":{\"type\":\"string\"},\"find\":{\"type\":\"string\"}},\"required\":[\"target\"]}",
   "tool.press_key": "Press one key on the open page: Escape, Tab, PageDown, an arrow key, or Enter where it does not post. Returns the page after the key.\n{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"},\"find\":{\"type\":\"string\"}},\"required\":[\"key\"]}",
   "tool.press_point": "Press a point on the open page, given as fractions across and down the page picture. Anything that would submit or commit is refused. Returns the page after the press.\n{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},\"find\":{\"type\":\"string\"}},\"required\":[\"x\",\"y\"]}",
-  "tool.propose_edit": "Propose replacing an existing note with a new body.\n{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"id\",\"body\"]}",
-  "tool.propose_note": "Save a written note or summary the person asked for. It shows an approval card and saves only what they approve.\n{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"title\",\"body\"]}",
   "tool.read_attachment": {
     "unreachable": "apps/desktop/src/main/chat-attachments.ts:readChatAttachments"
   },

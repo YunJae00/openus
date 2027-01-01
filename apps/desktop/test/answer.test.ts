@@ -874,6 +874,23 @@ describe('a reply that does not read in the room\'s language is written again be
     expect(shown.join('')).toBe('모종판 세 개에 이름표를 붙였어요.')
     expect(world.history.at(-1)).toMatchObject({ role: 'assistant', text: '모종판 세 개에 이름표를 붙였어요.' })
   })
+  it('a plan said in another language with nothing called yet is no reply to write again: the round says nothing is started and to start it with the tools, and a reply held after a call says no such thing', async () => {
+    const prompts: string[] = [], ran: string[] = []
+    const shelf: AgentTool = { name: 'file_move', effect: 'act', acts: false, description: 'moves', argsSchema: { type: 'object', properties: {} }, run: async () => { ran.push('moved'); return 'moved 4 files' } }
+    const planning = fake(async job => { prompts.push(job.prompt); if (prompts.length === 1) { const text = 'I will sort the glaze recipes into a folder per kiln first.'; job.onToken?.(text); return text } await job.tools.find(one => one.name === 'file_move')!.run({}); const text = '유약 레시피를 가마별 폴더로 옮겼어요.'; job.onToken?.(text); return text })
+    const world = await openWorld(await temp(), planning)
+    const done = await answer(world, '유약 레시피 파일들 가마별로 나눠 담아줘', { tools: [shelf] })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('No tool has been called for their message yet, so nothing is started, made or looked up for it: when it asks for work, do or start that now with the tools before you write')
+    expect(ran).toEqual(['moved'])
+    expect(done.result!.answer).toBe('유약 레시피를 가마별 폴더로 옮겼어요.')
+    const after: string[] = []
+    const called = fake(async job => { after.push(job.prompt); if (after.length === 1) { await job.tools.find(one => one.name === 'file_move')!.run({}); const text = 'The glaze recipes are in one folder per kiln now.'; job.onToken?.(text); return text } const text = '유약 레시피를 가마별 폴더에 담았어요.'; job.onToken?.(text); return text })
+    await answer(await openWorld(await temp(), called), '유약 레시피 파일들 가마별로 나눠 담아줘', { tools: [shelf] })
+    expect(after).toHaveLength(2)
+    expect(after[1]).toContain('not written in Korean')
+    expect(after[1]).not.toContain('No tool has been called')
+  })
   it('a Korean reply with one stray English word is told that word, never that the whole reply is in another language', async () => {
     const prompts: string[] = [], shown: string[] = []
     const world = await openWorld(await temp(), speaking(['화분 자리는 바꿨고 checklist 는 내일 드릴게요.', '화분 자리는 바꿨고 점검표는 내일 드릴게요.'], prompts))

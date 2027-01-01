@@ -97,7 +97,7 @@ test('the text-step fallback menu keeps no roster tool always on, so its extra t
     .map(name => ({ name, effect: 'read' as const, description: name, argsSchema: { type: 'object' }, run: async () => '' }))
   expect(ALWAYS_ON_MENU).not.toContain('team')
   expect(ALWAYS_ON_MENU).not.toContain('new_bot')
-  expect(pickTools(tools, []).map(t => t.name)).toEqual(['search_memory', 'propose_note', 'search_web', 'open_skill', 'find_procedure'])
+  expect(pickTools(tools, []).map(t => t.name)).toEqual(['search_memory', 'search_web', 'open_skill', 'find_procedure', 'read_note'])
 })
 
 test('how a teammate speaks is its own argument: changing it keeps their work, and changing their work keeps their voice', async () => {

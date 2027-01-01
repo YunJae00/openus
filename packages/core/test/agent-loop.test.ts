@@ -578,18 +578,15 @@ describe('detectLoop', () => {
   })
 })
 
-describe('botTools — every write ends in a card', () => {
-  it('propose_note files a review card and writes NOTHING into notes/', async () => {
+describe('botTools — nothing is left on a card no room draws', () => {
+  it('a bot asked to write a page down has no tool that files a note for approval: no card is made and nothing goes into notes/', async () => {
     const paths = await initVault(await tmpVaultRoot('tools-propose'), { git: false })
     const tools = botTools({ paths, retrieve: async () => [] })
-    const propose = tools.find((t) => t.name === 'propose_note')!
     const before = await readdir(paths.notes)
-    const observation = await propose.run({ title: 'Weekly report path', body: 'Portal → Reports → Weekly.' }, CTX)
-    expect(observation).toContain('waiting for the person')
+    expect(tools.filter(one => /approv|review/i.test(one.description) && /note/i.test(one.description)).map(one => one.name)).toEqual([])
+    expect(tools.map(one => one.name).filter(name => name.startsWith('propose_'))).toEqual([])
     expect(await readdir(paths.notes)).toEqual(before)
-    const cards = await listCards(paths)
-    expect(cards).toHaveLength(1)
-    expect(cards[0]!.proposed).toContain('Weekly report path')
+    expect(await listCards(paths)).toEqual([])
   })
 
   it('find_procedure matches by name, and shows the shelf with exact calls when it cannot', async () => {
@@ -747,19 +744,15 @@ describe('botTools — the web, given as freedoms rather than destinations', () 
   })
 })
 
-describe('propose_edit and propose_file — writing is always a proposal', () => {
-  it('propose_edit raises a supersede card against the real note, and refuses a phantom', async () => {
+describe('a kept note is read, never rewritten from a chat', () => {
+  it('the menu reads a note by its id and holds no tool that replaces one', async () => {
     const paths = await initVault(await tmpVaultRoot('tools-edit'), { git: false })
-    const note = await createNote(paths, { body: '# Deploy\n\nFridays.' })
+    const note = await createNote(paths, { body: '# Kiln\n\nFirings on Thursdays.' })
     const tools = botTools({ paths, retrieve: async () => [] })
-    const edit = tools.find((t) => t.name === 'propose_edit')!
-    expect(await edit.run({ id: note.front.id, body: '# Deploy\n\nTuesdays now.' }, CTX)).toContain('review')
-    const cards = await listCards(paths)
-    expect(cards).toHaveLength(1)
-    expect(cards[0]!.cardType).toBe('supersede')
-    expect(cards[0]!.targets).toEqual([note.front.id])
+    expect(await tools.find(one => one.name === 'read_note')!.run({ id: note.front.id }, CTX)).toContain('Thursdays')
+    expect(tools.filter(one => one.effect === 'act').map(one => one.name)).not.toContain('propose_edit')
+    expect(await listCards(paths)).toEqual([])
     expect((await readdir(paths.notes)).length).toBe(1)
-    expect(await edit.run({ id: 'n-does-not-exist', body: 'x' }, CTX)).toContain('nothing to edit')
   })
 
 })

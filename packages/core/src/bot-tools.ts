@@ -1,5 +1,4 @@
 import { navigationTools } from './bot-navigation-tools.js'
-import { createCard } from './cards.js'
 import { readNote } from './notes.js'
 import { noteTitle, type Note } from './schema.js'
 import type { VaultPaths } from './vault.js'
@@ -12,7 +11,6 @@ import { answersTheQuestion, SEMANTIC_NOISE, SEMANTIC_SURE } from './search-temp
 import { cleanOptions, formatAsk, WHO_MAX } from './ask.js'
 import { isUntitledBotName } from './untitled-bot.js'
 import { loadBots } from './bots.js'
-import { carriesSecret } from './secrets.js'
 import { str } from './page-report.js'
 import { type HarnessMetric } from './harness-metrics.js'
 import { fold } from './desk-skills.js'
@@ -64,7 +62,6 @@ export interface BotToolDeps {
 
 const RESULTS_CAP = 8
 const BODY_EXCERPT = 300
-const PROPOSE_BODY_CAP = 8_000
 
 function record(args: Record<string, unknown>, key: string): Record<string, string> {
   const value = args[key]
@@ -210,7 +207,7 @@ ${note.body.slice(0, 2_000)}`
           return [
             `nothing written down matches "${task.slice(0, 60)}" - go and do the job on the site itself, asking the person at anything that would submit. What is written down, in case one of these IS the job:`,
             ...routines.slice(0, RESULTS_CAP).map((r) => `- "${r.name}" — ${callFor(r)}`),
-            'Make that call only when a saved name IS this very job. A neighbouring one — another report, another site, another form — is not it, and running it would do the wrong chore: do that job yourself on the site instead. If the person asked you to write, summarise or keep something rather than to work a website, this is not the tool — use propose_note.',
+            'Make that call only when a saved name IS this very job. A neighbouring one — another report, another site, another form — is not it, and running it would do the wrong chore: do that job yourself on the site instead. If the person asked you to write, summarise or keep something rather than to work a website, this is not the tool.',
           ].join('\n')
         const steps = best.r.steps.map((s, i) => `${i + 1}. ${routineStepLabel(s)}`).join('; ')
         return `found "${best.r.name}" (id: ${best.r.id}): ${steps}. ${callFor(best.r)}`
@@ -229,58 +226,6 @@ ${note.body.slice(0, 2_000)}`
         if (body === null) return `no skill named "${name.slice(0, 60)}" — open one from the skills list, by its exact name`
         const stale = deps.skillNotes && staleSkills(await readSkillsLedger(deps.paths), deps.skillNotes()).some(slug => `engram-${slug}` === name)
         return [`"${name}" (a saved how-to):`, ...(stale ? ['This skill may be outdated. Verify its source notes and current state before relying on it.'] : []), body].join('\n')
-      },
-    },
-    {
-      name: 'propose_note', effect: 'act', acts: false,
-      description:
-        'Save a written note or summary the person asked for. It shows an approval card and saves only what they approve.',
-      argsSchema: {
-        type: 'object',
-        properties: { title: { type: 'string' }, body: { type: 'string' } },
-        required: ['title', 'body'],
-      },
-      async run(args, context) {
-        const title = str(args, 'title')
-        const body = str(args, 'body')
-        if (!title || !body) return 'propose_note needs a title and a body'
-        if (carriesSecret(`${title} ${body}`, context.task))
-          return 'that carries a password, so it is not going in a note — tell the person you do not write passwords down, and that they should sign in themselves on the page shown in the thread'
-        const card = await createCard(deps.paths, {
-          cardType: 'new-note',
-          targets: [],
-          rationale: `bot: ${title}`.slice(0, 160),
-          proposed: `# ${title}\n\n${body}`.slice(0, PROPOSE_BODY_CAP),
-          job: 'J1',
-        })
-        return `proposed — waiting for the person's approval in review (card ${card.id})`
-      },
-    },
-    {
-      name: 'propose_edit', effect: 'act', acts: false,
-      description: 'Propose replacing an existing note with a new body.',
-      argsSchema: {
-        type: 'object',
-        properties: { id: { type: 'string' }, body: { type: 'string' } },
-        required: ['id', 'body'],
-      },
-      async run(args) {
-        const id = str(args, 'id')
-        const body = str(args, 'body')
-        if (!id || !body) return 'propose_edit needs a note id and the new body'
-        try {
-          await readNote(deps.paths, id)
-        } catch {
-          return `no note with id "${id.slice(0, 40)}" — nothing to edit`
-        }
-        const card = await createCard(deps.paths, {
-          cardType: 'supersede',
-          targets: [id],
-          rationale: 'bot: proposed edit'.slice(0, 160),
-          proposed: body.slice(0, PROPOSE_BODY_CAP),
-          job: 'J1',
-        })
-        return `edit proposed — the person approves it in review (card ${card.id})`
       },
     },
   ]

@@ -80,6 +80,7 @@ export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failur
 
 const OPENING_CHARS = 120
 const REWRITES = 2
+const UNSTARTED = '. No tool has been called for their message yet, so nothing is started, made or looked up for it: when it asks for work, do or start that now with the tools before you write'
 const ASKED_FOR = 'Text their message asked for in another language is not to be put into the room\'s language: write that same text again, each of its lines after "> ", and it is shown as a quote, under one short sentence of yours in the room\'s language. Anything else'
 const SEEN_CHARS = 120
 const PAST_LINE = /\n\s*\S/
@@ -285,9 +286,10 @@ export async function answer(world: World, message: string, options: AnswerOptio
       rewrites++
       rewrote = true
       goesOn = out
+      flog('reply-rewritten', `${amiss(text)}: ${text.slice(0, 400)}`)
       if (headed(text)) return JSON.stringify({ unfinished: { reason: `your reply is headed with your own name, as in a script, so the person ${goesOn ? 'saw only what came before that' : 'never saw it'}. The room shows your name over your message and the other members send theirs. ${goesOn ? 'Go on from there' : `Write the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} itself`} in ${language}, for yourself alone and with no name before your words, and no word about this note` } })
       if (goesOn) return JSON.stringify({ unfinished: { reason: `the person saw your reply only up to ${JSON.stringify(streamed.slice(0, sent).trim().slice(-SEEN_CHARS))}: what came after it ${amiss(streamed.slice(sent))}, the language of this room. ${ASKED_FOR} goes on from there in ${language}. Write only what comes after what they saw, with no word about this note` } })
-      return JSON.stringify({ unfinished: { reason: `your reply ${amiss(text)}, the language of this room, so the person never saw it. ${ASKED_FOR} of the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} is written in ${language}. Write that reply itself, with no word about this note or an earlier reply; it is the only reply they see` } })
+      return JSON.stringify({ unfinished: { reason: `your reply ${amiss(text)}, the language of this room, so the person never saw it. ${ASKED_FOR} of the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} is written in ${language}. Write that reply itself, with no word about this note or an earlier reply; it is the only reply they see${calledSince ? '' : UNSTARTED}` } })
     }
     if (teammate) return loop.owed?.()
     const fact = handOver.owed()

@@ -42,7 +42,7 @@ const ABILITIES: [RegExp | ((name: string) => boolean), string][] = [
   [/^(work_calculate)$/, 'calculate exactly'],
   [/^(team|collect_results|assign)$/, 'hand work to teammates'],
   [/^(schedule)$/, 'set up recurring work'],
-  [/^(keep_in_mind|propose_note)$/, 'remember what they tell you'],
+  [/^(keep_in_mind)$/, 'remember what they tell you'],
   [/^(search_memory|search_chats|read_note)$/, 'look through earlier notes and chats'],
 ]
 

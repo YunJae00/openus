@@ -10,8 +10,6 @@ const STEP_LABEL: Record<string, StringKey> = {
   search_web: 'bots.stepSearchWeb',
   open_page: 'bots.stepOpenPage',
   read_open_page: 'bots.stepReadPage',
-  propose_note: 'bots.stepWriteDown',
-  propose_edit: 'bots.stepWriteDown',
   propose_file: 'bots.stepWriteDown',
   ask_person: 'bots.stepAsk',
   run_procedure: 'bots.stepRun',

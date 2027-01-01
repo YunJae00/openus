@@ -189,7 +189,7 @@ async function measure(engine: EngineId): Promise<void> {
   shape['helper'] = { system: helper[0]!.system, flags: flagsOf(helper[0]!.tools.map(one => one.name), { lookup: true }), menu: helper[0]!.tools.map(one => one.name), persona: HELPER_PERSONA }
   const extra = [teamTool({} as VaultPaths, () => undefined), ...botTools({ paths: {} as VaultPaths, retrieve: async () => [] }), systemVolumeTool(), permissionStateTool(() => ({ request: async () => undefined }) as never), teammateSettingsTool({} as VaultPaths, 'bot-1', () => undefined), renderTool({ folder: async () => '', source: async () => '', save: async () => ({ markdownLink: '', path: '', sha256: '', taskPath: '' }), assertActive: () => undefined }), ...fileWorkTools({ directory: '/w', approveRead: async () => false }), workbookTool('/w'), ...evidenceTools({ read: async () => ({}) as never, capture: async () => undefined, upload: async () => undefined })]
   const always = ALWAYS_ON_MENU.map(name => extra.find(one => one.name === name)!)
-  const routed = ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'open_page'].map(tool)
+  const routed = ['search_memory', 'read_note', 'find_procedure', 'keep_in_mind'].map(tool)
   const menu = pickTools([...routed, ...always], [])
   const five = stepPrompt('x', menu.slice(0, 5), []).split('\n')
   out['fallback-extra-tools'] = stepPrompt('x', menu, []).split('\n').filter(line => !five.includes(line)).join('\n')
@@ -225,7 +225,7 @@ const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
 const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string>; final: Record<string, string> }
 const descriptions = described.sizes
 const MENUS = {
-  lead: ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'room', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'delete_file', 'app_read', 'app_text', 'list_apps', 'list_windows', 'read_desktop', 'look_desktop', 'permission_state', 'use_app', 'collect_results'],
+  lead: ['search_memory', 'read_note', 'find_procedure', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'room', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'delete_file', 'app_read', 'app_text', 'list_apps', 'list_windows', 'read_desktop', 'look_desktop', 'permission_state', 'use_app', 'collect_results'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
   helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
 }

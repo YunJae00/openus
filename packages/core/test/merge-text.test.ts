@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HANDED_BACK, promptFor } from '../src/prompt.js'
-import { RESULT_TABLE } from '../src/job-ledger.js'
+import { ITEM_TABLE, RESULT_TABLE } from '../src/job-ledger.js'
 import { ANSWER_NOW } from '../src/agent-session.js'
 import { appTurn, continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { assignTool, steerTool } from '../src/company-tools.js'
@@ -39,6 +39,15 @@ describe('the merge turn and the team tools: one result text in both merge turns
     }
     expect('Say in one short sentence that you are back on it').toMatch(dictated)
     expect('Reply with "On it" first').toMatch(quoted)
+  })
+
+  it('a job whose every part was asked for a count of items gets a row per item, and a job with an uncounted part a row per part', () => {
+    const counted = (want?: number): DelegatedTask => ({ ...task, goal: '동네 도예 공방 여덟 곳 찾아줘. 봇 둘이 나눠서', team: { ...task.team!, ask: '도예 공방 여덟 곳, 이름과 수업료', members: [part('m1', '가마 공방 1', { title: '강북 공방 네 곳', want: 4, result: '흙손 공방, 수업료 6만 원' }), part('m2', '가마 공방 2', { title: '강남 공방 네 곳', ...(want ? { want } : {}), result: '물레방, 수업료 7만 원' })] } })
+    const first = continuationPrompt(counted(4), 'report').split('\n')[0]!
+    expect(first).toBe(`${HANDED_BACK} ${ITEM_TABLE}`)
+    expect(first).toContain('a row per item they handed back, each item in a row of its own: first the name from Rows of who found it')
+    expect(first).not.toContain('a row per part')
+    expect(continuationPrompt(counted(), 'report').split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
   })
 
   it('the merge turn opens with the one constant, and its result card says each part\'s state plainly', () => {

@@ -902,7 +902,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/answer.ts": {
-      "prose": 1195,
+      "prose": 1368,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/app-reset.ts": {
@@ -1014,7 +1014,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-tools.ts": {
-      "prose": 1513,
+      "prose": 1318,
       "owner": "step3-pgen-c"
     },
     "packages/core/src/collection-progress.ts": {
@@ -1070,7 +1070,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-ledger.ts": {
-      "prose": 557,
+      "prose": 835,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-record.ts": {
