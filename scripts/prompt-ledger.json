@@ -902,7 +902,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/answer.ts": {
-      "prose": 1368,
+      "prose": 1712,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/app-reset.ts": {
@@ -1070,7 +1070,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-ledger.ts": {
-      "prose": 835,
+      "prose": 932,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-record.ts": {

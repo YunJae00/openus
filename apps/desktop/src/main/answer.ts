@@ -12,7 +12,7 @@ import type { Ask } from './page-actions.js'
 import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
 import { chatMenu, fullMenu, reachable } from './tool-kit.js'
-import { readsIn, readsKorean, strayIn } from '../shared/reads-korean.js'
+import { latinOpening, readsIn, readsKorean, strayIn } from '../shared/reads-korean.js'
 import { spokenIn } from './task-closing.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import type { MakeJob, teamRunner } from './team-runner.js'
@@ -199,9 +199,10 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const headed = (text: string): boolean => !!room && isGroupRoom(room.id) && !resultRow && text.split('\n').some(line => { const words = line.replace(/^[\s*_]+/, ''); return words.startsWith(room.speaker) && /^[\s*_]*[:：]/.test(words.slice(room.speaker.length)) })
   let memory: string | undefined, teamNames = ''
   const given = (): string => [message, ...history.filter(row => row.role === 'user').map(row => row.text), ...heard, memory ?? '', teamNames].join('\n')
-  let returned = ''
+  let returned = history.filter(row => row.role === 'assistant').map(row => row.text).join('\n')
   const reads = (text: string): boolean => !headed(text) && readsIn(text, language, given(), returned)
   const amiss = (text: string): string => { const stray = readsKorean(text) ? strayIn(text, given(), returned) : undefined; return stray ? `has ${JSON.stringify(stray)} in it, which is not ${language}` : `is not written in ${language}` }
+  const foreignOpening = (text: string): string | undefined => { const opener = language === 'Korean' ? latinOpening(text) : '', under = text.slice(opener.length); return opener.trim() && under.trim() && reads(under) ? opener.trim() : undefined }
   const letOut = (text: string): void => { seenAt ??= ms(); onToken?.(text) }
   const flow = (): void => {
     while (!stuck) {
@@ -245,7 +246,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const withOthers = (tool: AgentTool): boolean => !teammate && WEB_READS.has(tool.name)
   const kept = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, ctx) => {
     calledSince = true
-    if (SAYS.has(tool.name)) sayFirst(args['say'])
+    if (SAYS.has(tool.name)) { sayFirst(args['say']); workStarts() }
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
     const read = args['separate'] === true ? (await changes.at(-1))?.change : undefined
@@ -291,6 +292,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
       flog('reply-rewritten', `${amiss(text)}: ${text.slice(0, 400)}`)
       if (headed(text)) return JSON.stringify({ unfinished: { reason: `your reply is headed with your own name, as in a script, so the person ${goesOn ? 'saw only what came before that' : 'never saw it'}. The room shows your name over your message and the other members send theirs. ${goesOn ? 'Go on from there' : `Write the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} itself`} in ${language}, for yourself alone and with no name before your words, and no word about this note` } })
       if (goesOn) return JSON.stringify({ unfinished: { reason: `the person saw your reply only up to ${JSON.stringify(streamed.slice(0, sent).trim().slice(-SEEN_CHARS))}: what came after it ${amiss(streamed.slice(sent))}, the language of this room. ${ASKED_FOR} goes on from there in ${language}. Write only what comes after what they saw, with no word about this note` } })
+      const opener = foreignOpening(text)
+      if (opener) return JSON.stringify({ unfinished: { reason: `your reply opens with text that is not in ${language}, the language of this room: ${JSON.stringify(opener.slice(0, 200))}. So the person saw none of the reply. ${ASKED_FOR} you wrote after that opening is in ${language} and stands: write it again as it was, all of it and word for word, and leave the opening out. Nothing else is written, and no word about this note or an earlier reply; it is the only reply they see` } })
       return JSON.stringify({ unfinished: { reason: `your reply ${amiss(text)}, the language of this room, so the person never saw it. ${ASKED_FOR} of the reply to their message ${JSON.stringify(contextExcerpt(message, 600))} is written in ${language}. Write that reply itself, with no word about this note or an earlier reply; it is the only reply they see${calledSince ? '' : UNSTARTED}` } })
     }
     if (teammate) return loop.owed?.()
@@ -309,7 +312,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (text && !said && !ours && !out) unread = true
     if (cut && !opened && text && trace.first) trace.first.text = text.split('\n')[0]!
     if (out || text && ours && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out && before }
-    const settles = !out && tool !== undefined && SETTLES_AT_ONCE.has(tool)
+    const settles = !out && tool !== undefined && (SETTLES_AT_ONCE.has(tool) || SAYS.has(tool) && !unheard)
     if (opening && settles) opening.quiet = true
     if (opening && !settles && (out || tool !== undefined || !text)) openWith()
     if (out && tool === KEEPS_FACT) { answered = true; if (trace.first) trace.first.text = text }

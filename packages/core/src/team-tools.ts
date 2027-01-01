@@ -8,6 +8,7 @@ import type { VaultPaths } from './vault.js'
 import { changeRooms, newRoom, readRooms, roomEvent, type GroupRoom } from './group-rooms.js'
 import { BUILD } from './prompt.js'
 
+const FIRST_TASK_CHARS = 300
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null) : []
 const names = (value: unknown): string[] => Array.isArray(value) ? value.map(one => said(one, 60)).filter(Boolean) : []
@@ -96,14 +97,14 @@ export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[]
       description: tool.description.replace(` ${NOT_WORK}`, ''),
       argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, firstTask: { ...text, description: 'A task their message gives this bot to do right now. Making the bot is no task: then empty.' } } } } } },
       async run(args, context) {
-        const asked = rows(args['add']), working = asked.filter(row => said(row['firstTask'], BOT_LABEL_CHARS))
+        const asked = rows(args['add']), working = asked.filter(row => said(row['firstTask'], FIRST_TASK_CHARS))
         if (!working.length) {
           const out = await tool.run(args, context), team = parsed(out)['team']
           return Array.isArray(team) && !team.length ? JSON.stringify({ ...parsed(out), nobody: NOBODY }) : out
         }
         const others = Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'add')), rest = asked.filter(row => !working.includes(row))
         const changed = rest.length || Object.keys(others).length ? parsed(await tool.run({ ...others, ...(rest.length ? { add: rest } : {}) }, context)) : {}
-        const fact = parsed(await assign.run({ ask: ask(), parts: working.map(row => ({ who: cleanName(row['name']), covers: said(row['firstTask'], BOT_LABEL_CHARS) })) }, context))
+        const fact = parsed(await assign.run({ ask: ask(), parts: working.map(row => ({ who: cleanName(row['name']), covers: said(row['firstTask'], FIRST_TASK_CHARS) })) }, context))
         return JSON.stringify({ ...changed, ...fact, ...(Array.isArray(changed['added']) && Array.isArray(fact['added']) ? { added: [...changed['added'] as unknown[], ...fact['added'] as unknown[]] } : {}) })
       },
     }

@@ -2283,3 +2283,15 @@ test('two replacements that each name their own part by its label reach those tw
     expect(o.task.team!.members.map(m => [m.state, m.brief])).toEqual([['working', '굴업도 주말 배편'], ['working', '청산도 배편'], ['working', '욕지도 주말 배편']])
   }
 })
+
+test('an item added to an open job with no words for the ask card is written on the card by its label, so the one result is given four where the card said three', async () => {
+  const o = await office()
+  await o.assign({ ask: '부산, 대구, 광주 세 곳 미술관 입장료', parts: [{ who: '지민', covers: '부산 미술관 입장료' }, { who: '서연', covers: '대구 미술관 입장료' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  expect(facts(await o.steer({ add: [{ covers: '울산 미술관 입장료' }] })).started).toHaveLength(1)
+  expect(o.task.team!.ask).toBe(`부산, 대구, 광주 세 곳 미술관 입장료\n${companyTools.NOW_ALSO} 울산 미술관 입장료`)
+  expect(continuationPrompt(o.task, 'report')).toContain(`${companyTools.NOW_ALSO} 울산 미술관 입장료`)
+  await o.steer({ ask: '제주도 넣어서', add: [{ covers: '제주 미술관 입장료' }] })
+  expect(o.task.team!.ask!.split('\n').at(-1)).toBe('제주도 넣어서')
+})

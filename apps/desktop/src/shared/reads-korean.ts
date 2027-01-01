@@ -1,5 +1,6 @@
 const NOT_PROSE = /`[^`]*`|\[[^\]]*\]\([^)]*\)|https?:\/\/\S+|"[^"]*"|“[^”]*”|「[^」]*」|『[^』]*』|^[ \t]*(?:[-*|#>]|\d+[.)]).*$/gm
 const PIECE_END = /\n\s*\n|(?<=[.!?])\s+/
+const PIECE_ENDS = /\n\s*\n|(?<=[.!?:])\s+/g
 const LATIN_ALONE = 4
 const LATIN_AMONG_KOREAN = 5
 const ENGLISH_RUN = /(?<![A-Za-z'’])[a-z]+(?: +[a-z]+){2}(?![A-Za-z'’가-힣])/
@@ -17,6 +18,15 @@ function mostlyLatin(piece: string): boolean {
 export function readsKorean(text: string): boolean {
   const prose = text.replace(NOT_PROSE, ' ')
   return /[가-힣]/.test(text) && ![prose, ...prose.split(PIECE_END)].some(mostlyLatin)
+}
+
+export function latinOpening(text: string): string {
+  let at = 0
+  for (const end of text.matchAll(PIECE_ENDS)) {
+    if (/[가-힣]/.test(text.slice(at, end.index))) break
+    at = end.index + end[0].length
+  }
+  return text.slice(0, at)
 }
 
 export function strayIn(text: string, given = '', returned = ''): string | undefined {

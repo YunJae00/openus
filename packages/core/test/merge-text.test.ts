@@ -45,7 +45,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
     const counted = (want?: number): DelegatedTask => ({ ...task, goal: '동네 도예 공방 여덟 곳 찾아줘. 봇 둘이 나눠서', team: { ...task.team!, ask: '도예 공방 여덟 곳, 이름과 수업료', members: [part('m1', '가마 공방 1', { title: '강북 공방 네 곳', want: 4, result: '흙손 공방, 수업료 6만 원' }), part('m2', '가마 공방 2', { title: '강남 공방 네 곳', ...(want ? { want } : {}), result: '물레방, 수업료 7만 원' })] } })
     const first = continuationPrompt(counted(4), 'report').split('\n')[0]!
     expect(first).toBe(`${HANDED_BACK} ${ITEM_TABLE}`)
-    expect(first).toContain('a row per item they handed back, each item in a row of its own: first the name from Rows of who found it')
+    expect(first).toContain('a row per item they handed back, each item in a row of its own: its first cell says who found it, as written in Rows, and nothing else; then what the item itself is called, in a column of its own')
     expect(first).not.toContain('a row per part')
     expect(continuationPrompt(counted(), 'report').split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
   })

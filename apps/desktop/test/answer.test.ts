@@ -891,6 +891,24 @@ describe('a reply that does not read in the room\'s language is written again be
     expect(after[1]).toContain('not written in Korean')
     expect(after[1]).not.toContain('No tool has been called')
   })
+  it('a reply that opens with a remark in another language over an answer in the room\'s language is told which opening it is and to write the rest again word for word; a reply with no such answer under it gets the plain note', async () => {
+    const prompts: string[] = [], shown: string[] = []
+    const rest = '첫 배는 아침 7시 10분에 떠요.\n\n막배는 저녁 6시 40분이에요.'
+    const world = await openWorld(await temp(), speaking([`Here is the ferry timetable I found. It has both boats.\n\n${rest}`, rest], prompts))
+    const done = await answer(world, '섬 가는 배 시간 알려줘', { tools: [], onToken: text => shown.push(text) })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('opens with text that is not in Korean')
+    expect(prompts[1]).toContain(JSON.stringify(JSON.stringify('Here is the ferry timetable I found. It has both boats.')).slice(1, -1))
+    expect(prompts[1]).toContain('write it again as it was, all of it and word for word, and leave the opening out')
+    expect(prompts[1]).toContain('Text their message asked for in another language is not to be put into the room\'s language')
+    expect(prompts[1]).not.toContain('No tool has been called')
+    expect(shown.join('')).toBe(rest)
+    expect(done.result!.answer).toBe(rest)
+    const plain: string[] = []
+    await answer(await openWorld(await temp(), speaking(['Here is the ferry timetable I found.\n\nThe first boat leaves at ten past seven.', rest], plain)), '섬 가는 배 시간 알려줘', { tools: [] })
+    expect(plain[1]).toContain('is not written in Korean')
+    expect(plain[1]).not.toContain('opens with text')
+  })
   it('a Korean reply with one stray English word is told that word, never that the whole reply is in another language', async () => {
     const prompts: string[] = [], shown: string[] = []
     const world = await openWorld(await temp(), speaking(['화분 자리는 바꿨고 checklist 는 내일 드릴게요.', '화분 자리는 바꿨고 점검표는 내일 드릴게요.'], prompts))
@@ -901,6 +919,18 @@ describe('a reply that does not read in the room\'s language is written again be
     expect(prompts[1]).not.toContain('not written in Korean')
     expect(shown.join('')).toBe('화분 자리는 바꿨고 점검표는 내일 드릴게요.')
     expect(done.result!.answer).toBe('화분 자리는 바꿨고 점검표는 내일 드릴게요.')
+  })
+  it('a name in small letters that a reply in the room already holds is no stray word in a later turn about it, while a small-letter word the room never held is still held', async () => {
+    const prompts: string[] = []
+    const world = await openWorld(await temp(), fake(async job => { prompts.push(job.prompt); const text = 'nimbusinn 쪽이 조식이 없어서 그만큼 싸요.\n\n달빛여관은 조식 포함이에요.'; job.onToken?.(text); return text }))
+    world.history.push({ role: 'user', text: '역 근처 숙소 두 곳만 찾아줘' }, { role: 'assistant', text: 'nimbusinn 52,000원, 달빛여관 61,000원이에요.' })
+    const done = await answer(world, '첫 번째는 왜 더 싸?', { tools: [] })
+    expect(prompts).toHaveLength(1)
+    expect(done.result!.answer).toBe('nimbusinn 쪽이 조식이 없어서 그만큼 싸요.\n\n달빛여관은 조식 포함이에요.')
+    const other: string[] = []
+    const fresh = await openWorld(await temp(), fake(async job => { other.push(job.prompt); const text = other.length > 1 ? '첫 번째는 조식이 없어서 그만큼 싸요.' : 'nimbusinn 쪽이 조식이 없어서 그만큼 싸요.\n\n달빛여관은 조식 포함이에요.'; job.onToken?.(text); return text }))
+    await answer(fresh, '첫 번째는 왜 더 싸?', { tools: [] })
+    expect(other).toHaveLength(2)
   })
   it('a seller\'s name a tool of the turn returned is no stray word: the reply that holds it is shown as written, with no second round', async () => {
     const prompts: string[] = []
@@ -1275,9 +1305,16 @@ describe('what a room has been shown stays: live text is always the start of the
     }
   })
 
-  it('a say adds no bubble to a step that already has its first one, and a say in another script than the room\'s is not shown', async () => {
-    expect(await room([[short, { tool: 'assign', args: { say, ...parts }, streams: true }, final]])).toEqual([short])
-    expect(await room([[long, { tool: 'assign', args: { say, ...parts } }, final]])).toEqual([long])
+  it('a sentence held before a hand-over call gives way to the call\'s own say, and stands when the call has none or one in another script; a say adds no bubble to text that was already shown', async () => {
+    const asks = '흙을 어디서 살지 먼저 알려 주실래요?'
+    expect(await room([[short, { tool: 'assign', args: { say, ...parts }, streams: true }, final]])).toEqual([say])
+    expect(await room([[asks, { tool: 'assign', args: { say, ...parts } }, final]])).toEqual([say])
+    expect(await room([[asks, { tool: 'steer', args: { say } }, final]])).toEqual([say])
+    expect(await room([[short, { tool: 'assign', args: parts }, final]])).toEqual([short])
+    expect(await room([[short, { tool: 'assign', args: { say: 'I will hand the soil over to her right now.', ...parts }, streams: true }, final]])).toEqual([short])
+    expect(await room([[short, { tool: 'search_web' }, { tool: 'assign', args: { say, ...parts }, streams: true }, final]])).toEqual([short])
+    expect(await room([[long, { tool: 'assign', args: { say, ...parts } }, final]])).toEqual([say])
+    expect(await room([[parted, { tool: 'assign', args: { say, ...parts } }, final]])).toEqual([parted.split('\n\n')[0]])
     expect(await room([[{ tool: 'assign', args: { say: 'I will hand the soil over to her right now.', ...parts }, streams: true }, final]])).toEqual([final])
   })
 

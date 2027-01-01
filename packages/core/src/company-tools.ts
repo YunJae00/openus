@@ -512,6 +512,8 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
         background: true as const, ...(job?.askedAt ? { askedAt: job.askedAt } : {}), ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),
       }, at, true).id
     })
+    const joined = job && !card ? wanted.filter(one => !one.givenBy).map(one => partWords(one)) : []
+    if (joined.length) team.ask = onCard(team.ask, `${NOW_ALSO} ${joined.join('; ')}`)
     logTask(task, job ? `Changed while working: added ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ') || 'nobody'}, took off ${taken.map(m => m.role).join(', ') || 'nothing'}${moved.length ? `, rebriefed ${moved.map(m => partName(m)).join(', ')}` : ''}` : `Assigned ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ')}`)
     return ids
   }
@@ -599,6 +601,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   return { off, on, then, from, staff, added, notes: noted, full, ...kept, twice: [...twice, ...kept.twice.values()] }
 }
 
+export const NOW_ALSO = 'The job now also covers:'
 const onCard = (ask = '', add: string): string => !add || ask.includes(add) ? ask : ask ? `${ask}\n${add}` : add
 
 export function tellParts(task: DelegatedTask, line: string): TeamMember[] {

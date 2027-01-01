@@ -251,6 +251,10 @@ test('beside the hand-off tool, a teammate added with the part it starts on is h
   expect(out.added.map(one => one.name)).toEqual(['부표', '갯바위', '등대'])
   expect((await loadBots(paths)).map(bot => bot.name)).toEqual(['부표'])
   handed.length = 0
+  const LONG = '다음 달 동쪽 포구의 물때와 배 뜨는 시각, 바람, 파도 높이, 쉬는 날을 찾아 표로 정리하기'
+  await team!.run({ add: [{ name: '썰물', role: '물때 담당', firstTask: LONG }] }, { task: '' })
+  expect(handed.at(-1)!.parts, 'a first task longer than a label reaches assign whole, which cuts its label at a word and keeps the rest as the brief').toEqual([{ who: '썰물', covers: LONG }])
+  handed.length = 0
   await team!.run({ add: [{ name: '닻', role: '장비 담당' }, { name: '돛', role: '일지 담당', firstTask: ' ' }] }, { task: '' })
   expect(JSON.parse(await team!.run({}, { task: '' }) as string)).not.toHaveProperty('nobody')
   expect(handed).toEqual([])
