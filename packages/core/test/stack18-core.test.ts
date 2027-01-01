@@ -5,7 +5,7 @@ import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 import { inside, unwrapped } from './outside-text.js'
 import { handoffBrief, partOutcome } from '../src/company-tools.js'
-import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, HANDED_ON, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { settleMember } from '../src/team-hire-tools.js'
@@ -24,13 +24,15 @@ const FACT = '섬으로 가는 첫 배는 아침 6시 40분에 떠나요.'
 const giver = part('m1', '솔', '섬 가는 첫 배 시간 알아봐', { background: true, result: `${FACT} ${PAGE}`, then: { botId: 'bot-m2', who: '별', brief: '그걸로 안내판 글귀 하나 지어' } })
 const receiver = (rest: Partial<TeamMember>): TeamMember => part('m2', '별', handoffBrief('그걸로 안내판 글귀 하나 지어', '솔', `${FACT} ${PAGE}`, '섬 가는 첫 배 시간 알아봐'), { background: true, givenBy: { task: 't', part: 'm1' }, ...rest })
 
-test('H5 cause: while the receiver still writes, the giver\'s find and the receiver still at work are handed back together, and once the receiver is done both come back in one hand-back', () => {
+test('H5 cause: while the receiver still writes, the giver\'s find and the receiver still at work are handed back together, and once the receiver is done both come back in one hand-back, the giver\'s as handed on and no table row', () => {
   const first = card([giver, receiver({ state: 'working' })])
   expect(rows(first)).toEqual(['- 솔 [done]:', '- 별 [still working]'])
   expect(inside(first, '솔')).toBe(`${FACT} ${PAGE}`)
   expect(inside(first, '별')).toBeUndefined()
   const next = card([giver, receiver({ state: 'done', result: '첫 배는 6시 40분, 여유 있게 나오세요.' })])
-  expect(rows(next)).toEqual(['- 솔 [done]:', '- 별 [done]:'])
+  expect(rows(next)).toEqual([`- 솔 [done], handed on to 별${HANDED_ON}:`, '- 별 [done]:'])
+  expect(inside(next, '솔')).toBe(`${FACT} ${PAGE}`)
+  expect(next).not.toContain('Rows, each one')
   expect(inside(next, '별')).toBe('첫 배는 6시 40분, 여유 있게 나오세요.')
 })
 

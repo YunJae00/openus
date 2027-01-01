@@ -10,7 +10,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { askCard, closeJob, endedAlike, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, ownResult, OWN_WORK, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultLabel, resultOwed, resultFacts, resultRows, resultTable, tabledParts, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
+import { askCard, closeJob, endedAlike, handedOn, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, ownResult, OWN_WORK, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultLabel, resultOwed, resultFacts, resultRows, resultTable, tabledParts, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -353,12 +353,14 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
   const at = HANDED.exec(brief)
   return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
 }
+export const HANDED_ON = ', who worked from it: that result is the result of both, so credit this part in a few words and do not tell it again'
 function partLine(task: DelegatedTask, m: TeamMember, cite: (sources: readonly string[], titles?: Titles) => string, helper?: HelperName): string {
   const ended = endedTag(m), name = resultLabel(task, m, helper)
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
   const back = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources, item.titles)}`).join('\n') : m.result ? `${m.own && m.cards?.length ? m.result.replace(/\[([^\]\n]*)\]\(engram-artifact:[^)\s]+\)/g, '$1') : m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const said = ended && m.failing ? [back, `What failed: ${m.failing}`].filter(Boolean).join('\n') : back
-  return `- ${name} [${state}]${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${said ? `:\n${outside(said, m.own ? OWN_WORK : partName(m))}` : ''}`
+  const next = handedOn(task, m)
+  return `- ${name} [${state}]${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${next ? `, handed on to ${resultLabel(task, next, helper)}${HANDED_ON}` : ''}${said ? `:\n${outside(said, m.own ? OWN_WORK : partName(m))}` : ''}`
 }
 function resultCard(task: DelegatedTask, helper?: HelperName): string[] {
   const seen: string[] = []
