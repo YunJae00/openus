@@ -139,7 +139,7 @@ describe('Claude command sandbox', () => {
   })
   afterEach(async () => { vi.unstubAllGlobals(); await rm(root, { recursive: true, force: true }) })
 
-  it('is on for Claude on macOS without any switch, and off elsewhere', () => {
+  it('is on for Claude on macOS and on Windows without any switch, and off elsewhere', () => {
     const platform = (value: string) => vi.stubGlobal('process', Object.create(process, { platform: { value } }))
     platform('darwin')
     expect([commandSandbox('claude'), commandSandbox('codex'), commandSandbox('mock')]).toEqual(['sandboxed-ask', 'sandboxed', 'open'])
@@ -147,6 +147,11 @@ describe('Claude command sandbox', () => {
     expect(commandSandbox('claude')).toBe('open')
     vi.stubEnv('ENGRAM_CLAUDE_SANDBOX', '')
     platform('win32')
+    expect([commandSandbox('claude'), commandSandbox('codex'), commandSandbox('mock')]).toEqual(['sandboxed-ask', 'sandboxed', 'open'])
+    vi.stubEnv('ENGRAM_CLAUDE_SANDBOX', '0')
+    expect(commandSandbox('claude')).toBe('open')
+    vi.stubEnv('ENGRAM_CLAUDE_SANDBOX', '')
+    platform('linux')
     expect([commandSandbox('claude'), commandSandbox('codex')]).toEqual(['open', 'sandboxed'])
     expect(source('ipc.ts')).not.toMatch(/sandboxed: \w+\.id === 'codex'/)
   })

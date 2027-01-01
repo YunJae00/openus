@@ -11,6 +11,8 @@ import { replacedLinks, withCards } from '../shared/file-cards.js'
 import { artifactDirectory, ensureTaskFolder, grantedFolders, grantsFile, latestResultOutputs, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, textOutputName, twinsFile } from './file-work.js'
 import { flog } from './flog.js'
 import { noteScript } from './turn-scripts.js'
+import { boxedCommand } from './command-box.js'
+import { codexBinary } from './codex-binary.js'
 
 const READS = new Set(['Read', 'Glob', 'Grep', 'LS', 'NotebookRead'])
 const WRITES = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
@@ -23,10 +25,11 @@ const within = (root: string, path: string): boolean => {
 const deny = (message: string): NativeDecision => ({ behavior: 'deny', message })
 const PLAN_ONLY = 'Plan mode: commands and file changes are off. Read what you need, then reply with the plan.'
 const allow: NativeDecision = { behavior: 'allow' }
+const UNBOXED = 'Commands cannot be confined on this computer, so none runs. Go on without a command.'
 const DECLINED = 'The person declined a command in this turn, so no command runs until they write again. Do not try another command. Finish with what you have, or ask the person one short plain-language question with ask_person.'
 
 export const commandSandbox = (engineId: string): NonNullable<NativeTools['commands']> =>
-  engineId === 'codex' ? 'sandboxed' : engineId === 'claude' && process.platform === 'darwin' && process.env['ENGRAM_CLAUDE_SANDBOX'] !== '0' ? 'sandboxed-ask' : 'open'
+  engineId === 'codex' ? 'sandboxed' : engineId === 'claude' && (process.platform === 'darwin' || process.platform === 'win32') && process.env['ENGRAM_CLAUDE_SANDBOX'] !== '0' ? 'sandboxed-ask' : 'open'
 
 export interface NativePolicy {
   cwd: string
@@ -39,6 +42,7 @@ export interface NativePolicy {
   granted?: string[]
   commands: { allowed: boolean }
   sandboxed?: boolean
+  box?(name: string, command: string): string | undefined
   mode?: PermissionMode
   ask?: Ask
   declined?: boolean
@@ -118,7 +122,10 @@ export async function nativeDecision(policy: NativePolicy, name: string, input: 
     const sandboxed = policy.sandboxed === true && !escaping
     const unbounded = (policy.mode === 'auto' && !sandboxed) || escaping
     const each = policy.mode === 'each' || unbounded
-    if ((policy.mode === 'auto' && sandboxed) || (!each && policy.commands.allowed)) return allow
+    const boxed = policy.box && !escaping ? policy.box(name, command) : command
+    if (!boxed) return deny(UNBOXED)
+    const run: NativeDecision = boxed === command ? allow : { behavior: 'allow', updatedInput: { ...input, command: boxed } }
+    if ((policy.mode === 'auto' && sandboxed) || (!each && policy.commands.allowed)) return run
     const ask = policy.ask
     if (!ask) return deny('Commands are not available in this chat.')
     if (unbounded && command.length > 16_000) return deny('This command is too long to review. Use a smaller command.')
@@ -134,7 +141,7 @@ export async function nativeDecision(policy: NativePolicy, name: string, input: 
     const verdict = await asked
     if (verdict === 'cancel') policy.declined = true
     if (signal?.aborted || verdict === undefined) return deny('The call was canceled.')
-    if (verdict === 'approve' || verdict === 'always') { if (!each) policy.commands.allowed = true; return allow }
+    if (verdict === 'approve' || verdict === 'always') { if (!each) policy.commands.allowed = true; return run }
     if (verdict === 'later') return deny('Running commands waits for the person\'s approval. Continue with other work, or report what remains.')
     return deny(`${each ? 'The person did not allow this command.' : 'The person did not allow commands for this bot.'} ${DECLINED}`)
   }
@@ -380,7 +387,16 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
   const consentKey = `${await realpath(cwd)}:${sandboxed ? 'sandboxed' : 'full'}`
   let commands = consent.get(consentKey)
   if (!commands) consent.set(consentKey, commands = { allowed: false })
-  const policy: NativePolicy = { cwd, roots, workspace: options.paths.workspace, privateDir: options.paths.privateDir, cacheDir: options.paths.cache, attachedPaths: options.attachedPaths ?? [], ...(granted.length ? { granted } : {}), ...(options.named ? { named: options.named } : {}), commands, sandboxed, ...(options.mode ? { mode: options.mode } : {}), ...(options.ask ? { ask: options.ask } : {}), ...(options.member ? { member: true } : {}) }
+  const binary = options.commands === 'sandboxed-ask' && process.platform === 'win32' ? codexBinary() : undefined
+  const sent = new Map<string, string>()
+  const boxHome = join(options.paths.privateDir, 'command-box')
+  if (binary) await mkdir(boxHome, { recursive: true })
+  const box = binary === undefined ? undefined : (name: string, command: string): string | undefined => {
+    const boxed = binary ? boxedCommand(name, command, { binary, home: boxHome, cwd, roots: granted, network: granted.length > 0 }) : undefined
+    if (boxed) sent.set(boxed, command)
+    return boxed
+  }
+  const policy: NativePolicy = { cwd, roots, workspace: options.paths.workspace, privateDir: options.paths.privateDir, cacheDir: options.paths.cache, attachedPaths: options.attachedPaths ?? [], ...(granted.length ? { granted } : {}), ...(options.named ? { named: options.named } : {}), commands, sandboxed, ...(box ? { box } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(options.ask ? { ask: options.ask } : {}), ...(options.member ? { member: true } : {}) }
   const ready = () => (policy.mode === 'auto' && policy.sandboxed === true) || ((policy.mode ?? 'once') === 'once' && policy.commands.allowed)
   return {
     cwd,
@@ -389,7 +405,7 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
     ...(granted.length ? { writeRoots: granted } : {}),
     ...(opened.length ? { opened } : {}),
     commands: options.commands ?? 'open',
-    ...(sandboxed ? { sandbox: {
+    ...(sandboxed && !box ? { sandbox: {
       enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true,
       network: { allowedDomains: granted.length ? ['*'] : [], strictAllowlist: true },
       filesystem: { denyRead: [options.paths.privateDir], denyWrite: reach.filter(root => root !== cwd && !within(root, cwd)), ...(granted.length ? { allowWrite: granted } : {}) },
@@ -397,7 +413,10 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
     ...(options.mode ? { mode: options.mode } : {}),
     ready,
     decide: (name, input, signal) => nativeDecision(policy, name, input, signal),
-    onCall(name, input) {
+    onCall(name, given) {
+      const command = typeof given['command'] === 'string' ? sent.get(given['command']) : undefined
+      const input = command === undefined ? given : { ...given, command }
+      if (command !== undefined) sent.delete(given['command'] as string)
       const route = WRITES.has(name) && typeof input['file_path'] === 'string' ? input['file_path'].split(', ').map(path => workspaceRoute(policy, path, sandboxed && ready())).find(Boolean) : undefined
       const line = nativeSummary(name, input)
       if (!FREE.has(name)) options.onStep(`${name}: ${line}`)

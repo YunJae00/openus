@@ -93,7 +93,7 @@ describe('the codex runtime in a packaged layout', () => {
     vi.resetModules()
     vi.doMock('node:module', async (original) => {
       const actual = await original<typeof import('node:module')>()
-      return { ...actual, createRequire: (from: string | URL) => actual.createRequire(String(from).includes('engine-cloud') ? join(app, 'app.asar', 'out', 'main', 'index.js') : from) }
+      return { ...actual, createRequire: (from: string | URL) => actual.createRequire(String(from).includes('codex-binary') ? join(app, 'app.asar', 'out', 'main', 'index.js') : from) }
     })
     vi.doMock('electron', () => ({ app: { getPath: () => app }, net: {} }))
     const { codexBinary } = await import('../src/main/engine-cloud.js')
