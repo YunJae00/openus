@@ -574,6 +574,22 @@ test('a count divided between bots is a bot for each row, though the rows are al
   expect(o.task.team!.members.map(m => m.want)).toEqual([4, 4])
 })
 
+test('rows that share a label as long as a name keep their numbers, so each is a bot of its own', async () => {
+  const o = await office()
+  const covers = '부산 서면 근처 야간 진료 동물병원 세 곳'
+  const out = facts(await o.assign({ ask: '야간 진료 동물병원 여섯 곳', newBots: '2 bots', parts: [{ covers, brief: '서면 근처에서 세 곳', want: 3 }, { covers, brief: '앞 봇과 겹치지 않게 세 곳', want: 3 }] }))
+  expect(out).not.toHaveProperty('refused')
+  expect(out.started).toEqual([{ who: '부산 서면 근처 야간 진료 동물병원 1', part: covers }, { who: '부산 서면 근처 야간 진료 동물병원 2', part: covers }])
+})
+
+test('a label too long for a row is cut at a word and before a bracket it leaves open, and the part is still told all of it', async () => {
+  const o = await office()
+  const long = '통영 횟집 (네 식구 자리, 이월 첫 주 저녁 기준, 주차 가능하고 값과 위치를 함께)'
+  const out = facts(await o.assign({ ask: '통영 나들이', newBots: 'none', parts: [{ covers: long }, { covers: '통영 케이블카 근처 숙소 가운데 조식이 나오고 아이 침대를 빌려주는 곳과 그 값', brief: '이월 첫 주' }] }))
+  expect(out.started.map(one => one.part)).toEqual(['통영 횟집', '통영 케이블카 근처 숙소 가운데 조식이 나오고 아이 침대를 빌려주는'])
+  expect(o.task.team!.members.map(m => m.brief)).toEqual([long, '통영 케이블카 근처 숙소 가운데 조식이 나오고 아이 침대를 빌려주는 곳과 그 값\n이월 첫 주'])
+})
+
 test('bots asked for under one label with a brief each are a bot each with its own part, and the same label and brief twice is still one part', async () => {
   const o = await office()
   const out = facts(await o.assign({ ask: '동네 빵집 납품처', newBots: '둘', parts: [{ covers: '납품처 후보', brief: '강북 쪽 카페 다섯 곳' }, { covers: '납품처 후보', brief: '강남 쪽 카페 다섯 곳' }] }))

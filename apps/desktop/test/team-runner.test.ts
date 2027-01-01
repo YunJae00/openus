@@ -772,7 +772,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
       seen[id] = { lead: lead.map(tool => tool.name), menus: w.seen.map(turn => [turn.role, turn.tools.map(tool => tool.name), turn.prompt.split('\n')[0]]), out, log: (await w.log()).map(one => one.outcome) }
     }
     expect(seen['codex']).toEqual(seen['claude'])
-    expect(seen['claude']).toEqual({ lead: ['assign', 'steer'], menus: [['서연', ['ask_teammate', 'hand_back'], calendarLine()]], out: SENT, log: ['delivered'] })
+    expect(seen['claude']).toEqual({ lead: ['assign', 'steer'], menus: [['서연', ['ask_teammate', 'hand_back'], calendarLine(undefined, false)]], out: SENT, log: ['delivered'] })
   })
 
   it('every bot leading its own room has assign, and a member never does', async () => {

@@ -121,7 +121,7 @@ describe('stack-12: a find is of the time asked, and a count is of single items'
   it('the teammate\'s task opens with the same 14-day calendar line as the lead\'s, and what it then brings is handed back as written: no host pass drops a dated line', () => {
     const brief = '이번 주 도서관 앱 새 기능 조사'
     const task = memberTask(member('m1', '하람', brief, '도서관 앱'), '도서관 앱 소식 봐줘', undefined, NOW)
-    expect(task.split('\n')[0]).toBe(calendarLine(NOW))
+    expect(task.split('\n')[0]).toBe(calendarLine(NOW, false))
     expect(calendarLine(NOW)).toContain('2026-11-18 Wed, 11-19 Thu')
     expect(task).not.toContain('search and answer for that period')
     const old = '11월 2일에 좌석 예약 화면이 바뀌었어요. https://lib.example/1', fresh = '11월 17일에 반납 알림이 추가됐어요. https://lib.example/3'

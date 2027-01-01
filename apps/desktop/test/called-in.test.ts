@@ -47,6 +47,20 @@ describe('a bot the person names with @ in a 1:1 room is handed the work by the 
     expect(world.history.map(row => [row.role, row.by?.name ?? ''])).toEqual([['user', ''], ['assistant', '']])
   })
 
+  it('a message that opens with a teammate\'s stored name is told as said to that teammate, and a name further in or no name is not', async () => {
+    const jobs: ToolSessionJob[] = []
+    const engine = fake(async job => { jobs.push(job); return '맡길게요.' })
+    const { world } = await florist(engine)
+    const OPENS = 'Their message opens with the name of your teammate'
+    await answer(world, '한결아 내일 새벽 배송 동선 다시 짜줘', { tools: MENU })
+    await answer(world, '내일 새벽 배송 동선은 한결이 짰어?', { tools: MENU })
+    await answer(world, '@보람 이번 달 정산 맞춰줘', { tools: MENU })
+    expect(told(jobs[0]!)).toContain(`${OPENS} 한결. Where it speaks to 한결, the work it asks for is 한결's, handed over with assign.`)
+    expect(told(jobs[1]!)).not.toContain(OPENS)
+    expect(told(jobs[2]!)).not.toContain(OPENS)
+    expect(told(jobs[2]!)).toContain(`${NAMED} 보람.`)
+  })
+
   it('a friend\'s bot named with @ is a fact with its owner for the room\'s bot to ask, only when asking a friend\'s bot is on its menu, and is never one of my bots', async () => {
     const jobs: ToolSessionJob[] = []
     const engine = fake(async job => { jobs.push(job); return '물어볼게요.' })

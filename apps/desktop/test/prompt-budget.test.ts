@@ -57,7 +57,7 @@ const tool = (name: string): AgentTool => ({ name, acts: false, description: `do
 const web = ['search_web', 'open_page', 'read_pages', 'search_memory', 'search_chats', 'keep_in_mind', 'schedule', 'offer_study'].map(tool)
 const native: NativeTools = { cwd: '/vault/workspace/tasks/bot-1', readRoots: [], workspace: '/vault/workspace', mode: 'once', decide: async () => ({ behavior: 'allow' }) }
 const toolText = (tools: readonly { name: string; description: string; argsSchema: object }[]) => tools.map(one => `${one.name}${one.description}${JSON.stringify(one.argsSchema)}`).join('')
-const ruleText = (job: ToolSessionJob, task: string) => `${job.system}${job.prompt.replace(calendarLine(), '').replace(`Task: ${task}`, '')}`
+const ruleText = (job: ToolSessionJob, task: string) => `${job.system}${job.prompt.replace(calendarLine(), '').replace(calendarLine(undefined, false), '').replace(`Task: ${task}`, '')}`
 const flagsOf = (names: readonly string[], options: { lookup?: boolean; native?: NativeTools } = {}): SessionFlags => sessionFlags(names.map(name => ({ name })), options)
 
 async function lead(engine: EngineId, task: string, tools: AgentTool[], options: Parameters<typeof runBot>[2]): Promise<ToolSessionJob> {

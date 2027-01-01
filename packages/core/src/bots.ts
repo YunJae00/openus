@@ -286,7 +286,7 @@ export function dismissBotSuggestion(paths: VaultPaths, name: string): Promise<v
 export { UNTITLED_BOT_NAME }
 const TITLE_CHARS = 40
 
-const clipped = (text: string, max: number): string => {
+export const clipped = (text: string, max: number): string => {
   const chars = Array.from(text)
   if (chars.length <= max) return text
   const cut = chars.slice(0, max).join('')

@@ -346,6 +346,7 @@ const FIRST_CALL = [
   '. You never write to the person.',
   ' and hand it back. You never write to the person.',
   ' calendar, today first: ',
+  '. This week began on Mon ',
   '. Next month is ',
   '. A yearless day is ahead; never say how a date was worked o',
   'Your previous result:', 'The whole ask:', 'How you work: ', 'How you put things: ', 'What you remember:', 'You may ask: ',

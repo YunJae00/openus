@@ -106,7 +106,7 @@ export * from './group-shape.js'
 export { contextExcerpt } from './context-excerpt.js'
 export { checkedSearch } from './teammate-search.js'
 export { backgroundOpen, WAITING_ON_TEAM_LOG, hireCap, hireRefusal, jobPart, jobSpent, handedText, sourceLink, memberOpen, partName, partOpen, peerItemId, personStarted, rootLeft, rootOf, rootSpent, TEAM_MAX_DEPTH, UNNAMED, type HandBack } from './delegated-tasks.js'
-export { mentionRoster, mentions } from './mentions.js'
+export { addressed, mentionRoster, mentions } from './mentions.js'
 export {
   factScore,
   forgetFactText,

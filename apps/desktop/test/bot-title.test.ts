@@ -33,7 +33,7 @@ describe('the words a title is made from', () => {
   const peer = { at: 'j1/p1', from: { id: 'b0', name: '오픈어스' }, part, goal: '2월 강릉 여행 계획 짜 줘', language: 'Korean', board: '', hop: 1 } satisfies PeerTurn
 
   it('a request another bot handed over is titled from its stored brief, never from the text assembled for the model', () => {
-    expect(assembled.startsWith(calendarLine())).toBe(true)
+    expect(assembled.startsWith(calendarLine(undefined, false))).toBe(true)
     expect(titleFromMessage(assembled)).toContain('calendar')
     const words = titleWords({ message: assembled }, { peer })
     expect(words).toBe(brief)

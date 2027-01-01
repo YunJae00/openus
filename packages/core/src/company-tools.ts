@@ -1,6 +1,6 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { applyKinds, loadBotMemory, memoryBlock, memoryIds, mergeMemory, normalizeFact, PERSON_MEMORY, type BotMemoryFile } from './bot-memory.js'
-import { createBot, loadArchivedBots, loadBots, markMadeFor, nameFromLabel, PART_NAME_CHARS, restoreBot, type Bot } from './bots.js'
+import { clipped, createBot, loadArchivedBots, loadBots, markMadeFor, nameFromLabel, PART_NAME_CHARS, restoreBot, type Bot } from './bots.js'
 import type { DelegatedTask, HandBack } from './delegated-tasks.js'
 import { enqueue, openForRoot, openItems, type EnqueueResult, type PeerThread } from './bot-inbox.js'
 import { changeLinks } from './staff-link-policy.js'
@@ -306,7 +306,12 @@ const isPart = (m: TeamMember, part: Part): boolean => part.at ? m.id === part.a
 const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part.covers }
 const NO_BOTS = 'none'
 const helperless = (who: string): string => [UNNAMED, NO_BOTS].includes(fold(who)) ? '' : who
-const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
+const labelOf = (value: unknown): string => {
+  const cut = clipped(said(value, 300), COVERS_CHARS), open = Math.max(cut.lastIndexOf('('), cut.lastIndexOf('['))
+  return open > 0 && !/[)\]]/.test(cut.slice(open)) ? cut.slice(0, open).trim() : cut
+}
+const wholeBrief = (row: Record<string, unknown>): string => { const whole = said(row['covers'], 300), brief = String(row['brief'] ?? '').trim(); return (whole === labelOf(whole) || brief.includes(whole) ? brief : [whole, brief].filter(Boolean).join('\n')).slice(0, 1500) }
+const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: wholeBrief(row), covers: labelOf(row['covers']), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
 function namedIn(text: string, team: readonly Bot[]): string[] {
   const held = team.map(bot => bot.name.trim()).filter(name => name && fold(text).includes(fold(name)))
   return held.filter(name => !held.some(other => other !== name && fold(other).includes(fold(name))))
@@ -315,7 +320,7 @@ const changes = { type: 'array', items: { type: 'object' } } as const
 const partsSchema = { type: 'array', maxItems: TEAM_MAX_HIRES, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate, or a bot they want: a new name, after its work. Else empty.' }, covers: { type: 'string', description: 'A few words.' }, brief: { type: 'string', description: 'Only what the ask lacks.' }, want: { type: 'integer', minimum: 1, description: 'Count asked.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'Make or change a file, or act on a page.' } } } } as const
 
 function sameForOthers(asked: readonly Record<string, unknown>[], crew: readonly string[], me: string, each: string, purpose: (name: string) => string): string {
-  const others = crew.filter(name => name !== me), given = asked.map(row => { const who = helperless(said(row['who'], 60)), covers = said(row['covers'], COVERS_CHARS), own = fold(purpose(who)).split(/[^\p{L}\p{N}]+/u); return { who, covers: (who ? covers.split(who).join('') : covers).split(/([^\p{L}\p{N}]+)/u).filter(word => !own.includes(fold(word)) || !word.trim()).join('') } })
+  const others = crew.filter(name => name !== me), given = asked.map(row => { const who = helperless(said(row['who'], 60)), covers = labelOf(row['covers']), own = fold(purpose(who)).split(/[^\p{L}\p{N}]+/u); return { who, covers: (who ? covers.split(who).join('') : covers).split(/([^\p{L}\p{N}]+)/u).filter(word => !own.includes(fold(word)) || !word.trim()).join('') } })
   const bare = (covers: string): string => fold(covers).replace(/[^\p{L}\p{N}]+/gu, ''), [first] = given
   if (!first || others.length < 2 || given.length !== others.length || !others.every(name => given.some(row => fold(row.who) === fold(name))) || !bare(first.covers) || given.some(row => bare(row.covers) !== bare(first.covers))) return ''
   return each || first.covers.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
@@ -343,7 +348,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const share = (part: Part): string => part.want ? `${read.indexOf(part)}` : fold(part.brief)
       const sharing = (part: Part): string[] => [...new Set([...nameless.keys()].filter(one => fold(one.covers) === fold(part.covers)).map(share))]
       const newName = (part: Part): string => sharing(part).length > 1 ? `${nameless.get(part)} ${sharing(part).indexOf(share(part)) + 1}` : nameless.get(part)!
-      const parts = read.map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || whom || newName(part) } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
+      const parts = read.map(part => ({ ...part, ...(bots ? { named: true as const, who: part.who || whom || newName(part), ...(!part.who && !whom && sharing(part).length > 1 ? { renamed: true as const } : {}) } : {}), ...(say ? { told: say.slice(0, 300) } : {}) }))
       const given = each ? undefined : object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
       if ((!parts.length && !then) || parts.length > TEAM_MAX_HIRES) return nothing('parts-count', { min: 1, max: TEAM_MAX_HIRES })

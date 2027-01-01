@@ -748,7 +748,7 @@ it('c6: a reading part gets no search run for it by the host; a part that makes 
 it('c6: a part\'s task starts with the 14-day calendar and keeps the relative period in its own words for the model to resolve', () => {
   const tuesday = new Date(2026, 10, 17, 8, 25)
   const task = memberTask({ id: 'm1', parentId: null, depth: 1, role: '행사', brief: '다음 달 서울 IT 행사 일정', state: 'hired', sessionKey: 's', hiredAt: '' }, '지민한테 맡겨: 다음 달 서울 IT 행사 일정 정리', undefined, tuesday)
-  expect(task.split('\n')[0]).toBe(calendarLine(tuesday))
+  expect(task.split('\n')[0]).toBe(calendarLine(tuesday, false))
   expect(calendarLine(tuesday)).toContain('2026-11-17 Tue')
   expect(task).toContain('Your part:\n다음 달 서울 IT 행사 일정')
 })

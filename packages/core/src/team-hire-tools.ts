@@ -210,11 +210,12 @@ function periods(now: Date): Period[] {
   ]
 }
 export const periodSpans = (text: string, now = new Date()): { name: string; from: Date; to: Date }[] => periods(now).filter(([words]) => words.test(text)).map(([, name, , , from, to]) => ({ name, from, to }))
-export function calendarLine(now = new Date()): string {
+export function calendarLine(now = new Date(), week = true): string {
   const days = Array.from({ length: 14 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i))
   const short = (at: Date, i: number): string => `${at.toLocaleDateString('sv-SE').slice(i ? 5 : 0)} ${at.toLocaleDateString('en-US', { weekday: 'short' })}`
   const next = new Date(now.getFullYear(), now.getMonth() + 1, 1).toLocaleDateString('sv-SE').slice(0, 7)
-  return `${Intl.DateTimeFormat().resolvedOptions().timeZone} calendar, today first: ${days.map(short).join(', ')}. Next month is ${next}. A yearless day is ahead; never say how a date was worked out.`
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7).toLocaleDateString('sv-SE')
+  return `${Intl.DateTimeFormat().resolvedOptions().timeZone} calendar, today first: ${days.map(short).join(', ')}.${week ? ` This week began on Mon ${monday}.` : ''} Next month is ${next}. A yearless day is ahead; never say how a date was worked out.`
 }
 export const handedPart = (brief: string): string => { const handed = handedFrom(brief); return handed ? `${brief.slice(0, brief.length - handed.result.length)}${outside(handed.result, handed.from)}` : brief }
 export const partAsk = (part: Pick<TeamMember, 'brief' | 'title'>): string => part.title && part.title !== jobTitle(part.brief) && !part.brief.includes(part.title) ? `${part.title}\n${part.brief}` : part.brief
@@ -222,7 +223,7 @@ const ASK_CHARS = 1_200
 export const SENT_AGAIN = 'This part is sent to you again: an earlier try of it ended without a result. What stopped it then may be gone, so do the work again now with your tools; nothing from that try stands.'
 export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}, board = ''): string {
   return [
-    calendarLine(now), '',
+    calendarLine(now, false), '',
     'Your part:', handedPart(partAsk(member)),
     ...(member.attempts?.length ? ['', SENT_AGAIN] : []),
     ...(member.want ? ['', `Count: ${member.want}.`] : []),

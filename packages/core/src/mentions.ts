@@ -20,3 +20,8 @@ export function mentions(text: string, roster: readonly Pick<Bot, 'id' | 'name'>
   }
   return found
 }
+
+export function addressed(text: string, roster: readonly Pick<Bot, 'id' | 'name'>[]): string | undefined {
+  const said = text.normalize('NFC').toLowerCase().trimStart()
+  return roster.map(bot => ({ id: bot.id, key: botNameKey(bot.name) })).filter(one => one.key && said.startsWith(one.key)).sort((a, b) => b.key.length - a.key.length)[0]?.id
+}
