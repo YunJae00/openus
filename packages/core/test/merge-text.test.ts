@@ -96,6 +96,12 @@ describe('the merge turn and the team tools: one result text in both merge turns
     ])
   })
 
+  it('the time of a routine says it comes with days or a date, and the days say how every day is given: a call for a daily routine that left the days out was refused', () => {
+    const fields = (scheduleTool(SCHEDULE).argsSchema as { properties: Record<string, { description: string }> }).properties
+    expect(fields['time']!.description).toBe('HH:MM, 24-hour, always with days or date.')
+    expect(fields['days']!.description).toBe('0 Sunday to 6 Saturday; all seven for every day.')
+  })
+
   it('a message with team words and one without build the same turn around the task: no host reader chooses a team text', () => {
     const turn = (task: string) => promptFor({ task, flags: { desktop: false } }).prompt.replace(`Task: ${task}`, '')
     expect(turn('도윤이랑 하람한테 나눠서 동네 도서관 휴관일 알아봐 줘')).toBe(turn('동네 도서관 휴관일 알아봐 줘'))
