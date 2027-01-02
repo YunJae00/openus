@@ -178,8 +178,7 @@ test('a member makes a file in the group while another member answers: its live 
   await writeFile(path, '텐트, 버너, 코펠')
   turns.가람.push(
     [{ say: '준비물 표 만들게요.' }, { tool: 'build', args: { what: '캠핑 준비물 표' } }],
-    [{ tool: 'file_create_copy', args: { name: '준비물.csv', content: '물건,담당\n텐트,나린\n' } }, { wait: 10_000 }, { tool: 'file_read', args: { path } }, { say: '표 만들었어요.' }],
-    [{ say: '캠핑 준비물 표 만들었어요.' }],
+    [{ tool: 'file_create_copy', args: { name: '준비물.csv', content: '물건,담당\n텐트,나린\n' } }, { wait: 10_000 }, { tool: 'file_read', args: { path } }, { say: '캠핑 준비물 표 만들었어요.' }],
   )
   const [maker, other] = [world.bots['가람']!, world.bots['나린']!]
   const id = await seedGroup(world.paths, [maker, other])

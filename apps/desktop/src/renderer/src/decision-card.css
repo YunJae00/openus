@@ -17,8 +17,10 @@
 .decision-card-body { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding-left: var(--space-11); font-size: var(--fs-small); }
 .approval-command { padding: var(--space-2) var(--space-3); border-radius: var(--radius-menu); background: var(--fill-card); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: var(--file-width); overflow: auto; font-size: var(--fs-small); }
 .decision-card-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--text-2); font-size: var(--fs-micro); text-decoration: underline; cursor: pointer; }
-.decision-card-more::details-content { opacity: 0; transition: opacity var(--motion) var(--ease); }
-.decision-card-more[open]::details-content { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .decision-card-more[open] > :not(summary) { transition: opacity var(--motion) var(--ease); }
+  @starting-style { .decision-card-more[open] > :not(summary) { opacity: 0; } }
+}
 .decision-card-more summary { cursor: pointer; list-style: none; }
 .decision-card-more summary::-webkit-details-marker { display: none; }
 .decision-card-more[open] summary { margin-bottom: var(--space-1); }

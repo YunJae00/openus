@@ -193,11 +193,11 @@ test('conversation footer controls align inside narrow composers without a model
     if (width === 1280) {
       for (const id of ['bots-title-pill', 'bot-info-pane', 'bots-memory']) await expect(room.getByTestId(id)).toHaveCount(0)
     }
-    const geometry = await composer.evaluate(node => {
+    const measure = () => composer.evaluate(node => {
       const footer = node.querySelector('.chat-write-footer')!.getBoundingClientRect()
       const tools = node.querySelector('.chat-write-tools')!
-      const buttons = [...node.querySelectorAll('.chat-write-footer button')].map(button => button.getBoundingClientRect())
-      const icons = [...node.querySelectorAll('.chat-write-footer button > svg')].map(icon => icon.getBoundingClientRect())
+      const buttons = [...node.querySelectorAll('.chat-write-footer button')].filter(button => button.checkVisibility()).map(button => button.getBoundingClientRect())
+      const icons = [...node.querySelectorAll('.chat-write-footer button > svg')].filter(icon => icon.checkVisibility()).map(icon => icon.getBoundingClientRect())
       const children = [...tools.children].filter(child => child.tagName !== 'INPUT').map(child => child.getBoundingClientRect())
       const centers = icons.map(box => box.top + box.height / 2)
       return {
@@ -213,19 +213,25 @@ test('conversation footer controls align inside narrow composers without a model
         toolsOverflow: tools.scrollWidth - tools.clientWidth,
       }
     })
-    const diagnostic = JSON.stringify({ width, ...geometry })
-    expect(geometry.height, diagnostic).toBeLessThanOrEqual(48)
-    expect(geometry.input.left, diagnostic).toBeGreaterThanOrEqual(geometry.toolsRight)
-    expect(geometry.input.right, diagnostic).toBeLessThanOrEqual(geometry.afterInput)
-    expect(geometry.input.width, diagnostic).toBeGreaterThanOrEqual(200)
-    expect(geometry.buttons, diagnostic).toEqual(geometry.buttons.map(() => 32))
-    expect(geometry.iconButtons, diagnostic).toEqual(geometry.iconButtons.map(() => 32))
-    expect(geometry.icons.every(([w, h]) => w === h && w! >= 16 && w! <= 20), diagnostic).toBe(true)
-    expect(geometry.centerSpread, diagnostic).toBeLessThanOrEqual(0.5)
-    expect(geometry.gaps.slice(0, -1), diagnostic).toEqual(geometry.gaps.slice(0, -1).map(() => 4))
-    if (geometry.gaps.length) expect(geometry.gaps.at(-1), diagnostic).toBeGreaterThanOrEqual(4)
-    expect(geometry.contained, diagnostic).toBe(true)
-    expect(geometry.toolsOverflow, diagnostic).toBeLessThanOrEqual(1)
+    for (const draft of ['', 'Hello']) {
+      await input.fill(draft)
+      const geometry = await measure()
+      expect(geometry.buttons.length).toBeGreaterThanOrEqual(2)
+      const diagnostic = JSON.stringify({ width, ...geometry })
+      expect(geometry.height, diagnostic).toBeLessThanOrEqual(48)
+      expect(geometry.input.left, diagnostic).toBeGreaterThanOrEqual(geometry.toolsRight)
+      expect(geometry.input.right, diagnostic).toBeLessThanOrEqual(geometry.afterInput)
+      expect(geometry.input.width, diagnostic).toBeGreaterThanOrEqual(200)
+      expect(geometry.buttons, diagnostic).toEqual(geometry.buttons.map(() => 32))
+      expect(geometry.iconButtons, diagnostic).toEqual(geometry.iconButtons.map(() => 32))
+      expect(geometry.icons.every(([w, h]) => w === h && w! >= 16 && w! <= 20), diagnostic).toBe(true)
+      expect(geometry.centerSpread, diagnostic).toBeLessThanOrEqual(0.5)
+      expect(geometry.gaps.slice(0, -1), diagnostic).toEqual(geometry.gaps.slice(0, -1).map(() => 4))
+      if (geometry.gaps.length) expect(geometry.gaps.at(-1), diagnostic).toBeGreaterThanOrEqual(4)
+      expect(geometry.contained, diagnostic).toBe(true)
+      expect(geometry.toolsOverflow, diagnostic).toBeLessThanOrEqual(1)
+    }
+    await input.fill('')
     if (width === 620) {
       await windowPng(app, room)
       await room.waitForTimeout(400)
