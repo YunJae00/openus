@@ -181,6 +181,31 @@ it('a chain runs person, A, B, C and stops there: C cannot ask anyone, nobody ca
   expect((await readLinks(desk.paths)).log.filter(one => one.outcome === 'blocked').map(one => one.reason)).toEqual(['loop', 'hop', 'loop'])
 })
 
+it('a bot that asks a mate of the same job for its result waits until the mate has handed back, works from that, and nothing new lands in the mate\'s room', async () => {
+  let open = (): void => undefined, got: Record<string, unknown> | undefined
+  const order: string[] = []
+  const desk = await peerDesk(['미르', '하람', '도경'], async step => {
+    if (step.extra?.report) return said('하람이 알아보고 도경이 견적을 썼어요.')
+    if (step.bot === '미르') { await step.use('assign', { ask: '장터 견적', parts: [part('하람', '천막 하루 빌리는 값'), part('도경', '하람이 알아본 값으로 견적서 쓰기')] }); return said('하람, 도경한테 맡겼어요.') }
+    if (step.bot === '하람') { await new Promise<void>(go => { open = go }); order.push('하람 landed'); return handedBack('천막은 하루 4만 원', 'https://tent.example/day') }
+    got = await step.use('ask_teammate', { who: '하람', question: '천막 값 알아본 거 넘겨줘' })
+    order.push('도경 heard')
+    const [theirs] = got['theirs'] as { items?: { text: string }[] }[]
+    return handedBack(`견적서: ${theirs?.items?.[0]?.text ?? '값 없음'}, 이틀이면 8만 원`)
+  })
+  await desk.chat('미르', '하람이 천막 값 알아보고 도경이 견적서 써 줘')
+  await vi.waitFor(() => expect(desk.turns.filter(turn => turn.peer).map(turn => turn.bot).sort()).toEqual(['도경', '하람']))
+  await new Promise(go => setTimeout(go, 700))
+  expect(got).toBeUndefined()
+  open()
+  await desk.idle()
+  expect(order).toEqual(['하람 landed', '도경 heard'])
+  expect(got).toMatchObject({ delivered: false, reason: 'on-the-job', theirs: [{ state: 'done', items: [{ text: '천막은 하루 4만 원', sources: ['https://tent.example/day'] }] }] })
+  expect((await desk.jobs('미르'))[0]!.team!.members.map(m => [m.role, m.result])).toEqual([['하람', '천막은 하루 4만 원'], ['도경', '견적서: 천막은 하루 4만 원, 이틀이면 8만 원']])
+  expect(await desk.room('하람')).toEqual(['미르>천막 하루 빌리는 값'])
+  expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
+})
+
 it('the seventh ask of one pair within the hour is refused, six briefs are in the receiver\'s room and no seventh marker is made', async () => {
   const outs: Record<string, unknown>[] = []
   const desk = await peerDesk(['미르', '하람', '도경'], async step => {
