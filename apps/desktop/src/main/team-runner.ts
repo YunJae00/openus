@@ -19,7 +19,7 @@ const ASK_CARD_MS = 12_000
 const DUE_WAIT_MS = 8_000
 const DUE_LOOK_MS = 250
 const MATE_LOOK_MS = 500
-const MATE_NOTE = 'They hold a part of this same job, so nothing new was asked of them: theirs is what that part has handed back. Work from it.'
+const MATE_NOTE = 'They hold a part of this same job and have handed it back: theirs is their answer, all they have. Work from it.'
 const FAILING_CHARS = 160
 export const emptyRetryNote = (words: readonly string[], others: readonly string[]): string => [
   'Your part came back with nothing. What the person said for this work, a line each:', ...words.map(line => `- ${line.slice(0, 400)}`),
@@ -626,7 +626,7 @@ export function teamRunner(deps: {
         if (owner) return JSON.stringify({ delivered: false, reason: ROOM_JOB_OPEN, owner })
         if (!task) return refuse('no running work')
         const theirs = task.from && target && !task.from.path.includes(target.id) ? await mateBack(task.from.root, target.id, self, signal) : undefined
-        if (theirs) return refuse('on-the-job', { theirs, note: MATE_NOTE })
+        if (theirs) { await changeLinks(paths, links => { links.log.push(line('blocked', 'on-the-job')) }); return JSON.stringify({ answered: true, reason: 'on-the-job', theirs, note: MATE_NOTE }) }
         const stored = await readLinks(paths), decided = linkDecision(stored.rules, mates, stored.log, { id: self, hop: task.from?.hop ?? 0, path: [...(task.from?.path ?? []), self] }, to)
         if (!decided.ok || !target) return refuse(decided.ok ? 'target-gone' : decided.reason)
         if (decided.rule.approve) {

@@ -200,7 +200,7 @@ it('a bot that asks a mate of the same job for its result waits until the mate h
   open()
   await desk.idle()
   expect(order).toEqual(['하람 landed', '도경 heard'])
-  expect(got).toMatchObject({ delivered: false, reason: 'on-the-job', theirs: [{ state: 'done', items: [{ text: '천막은 하루 4만 원', sources: ['https://tent.example/day'] }] }] })
+  expect(got).toMatchObject({ answered: true, reason: 'on-the-job', theirs: [{ state: 'done', items: [{ text: '천막은 하루 4만 원', sources: ['https://tent.example/day'] }] }] })
   expect((await desk.jobs('미르'))[0]!.team!.members.map(m => [m.role, m.result])).toEqual([['하람', '천막은 하루 4만 원'], ['도경', '견적서: 천막은 하루 4만 원, 이틀이면 8만 원']])
   expect(await desk.room('하람')).toEqual(['미르>천막 하루 빌리는 값'])
   expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)

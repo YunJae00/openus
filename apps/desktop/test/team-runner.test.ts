@@ -716,7 +716,8 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const pool = { items: [{ text: '구립 수영장 주 3회 강습은 월 6만 원', sources: ['https://pool.example/fee'], date: '2026-11-20' }], status: 'done' as const }
     await updateTask(w.paths, root.id, t => { Object.assign(t.team!.members[0]!, { state: 'done', handBack: pool, result: pool.items[0]!.text }) })
     await asked
-    expect(out).toMatchObject({ delivered: false, reason: 'on-the-job', theirs: [{ part: '서연 (구립 수영장 강습 요금)', state: 'done', items: [{ text: '구립 수영장 주 3회 강습은 월 6만 원', sources: ['https://pool.example/fee'], date: '2026-11-20' }] }] })
+    expect(out).toMatchObject({ answered: true, reason: 'on-the-job', theirs: [{ part: '서연 (구립 수영장 강습 요금)', state: 'done', items: [{ text: '구립 수영장 주 3회 강습은 월 6만 원', sources: ['https://pool.example/fee'], date: '2026-11-20' }] }] })
+    expect(out).not.toHaveProperty('delivered')
     expect(JSON.stringify({ ...out, theirs: undefined })).not.toMatch(/[가-힣]/)
     expect(await w.asked()).toHaveLength(0)
     expect(w.seen).toHaveLength(0)

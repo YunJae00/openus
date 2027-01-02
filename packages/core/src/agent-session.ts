@@ -469,6 +469,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         response.turned.delete(turnLater)
         if (call.finishes && early && signal.aborted) return reply(await early)
         if (gateClosed || signal.aborted) return drop()
+        if (call.finishes) return reply(withFinished(await (early ?? runCall(call, args))))
         if (!waiting && (gateStopped || estimate() >= line.stop)) await turnWaiting()
         let ran: Outcome | undefined
         if (!waiting) {
@@ -735,7 +736,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   } finally {
     heard.abort()
     if (closed === undefined) closeGate()
-    if (options.session && (gateStopped || refusals)) spent.add(options.session)
+    if (options.session && (gateStopped || refusals || maxCallInput + RESULT_BYTES > line.stop)) spent.add(options.session)
     options.onMetric?.({ kind: 'host', operation: 'session-inputs', counts: { firstCallCount, maxCallInput, extra } })
     options.onSteerable?.(null)
     clearInterval(watchdog)

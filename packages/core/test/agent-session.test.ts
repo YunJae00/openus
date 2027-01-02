@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { ANSWER_NOW, HAND_OVER_NOW, runBot, runToolSession, SESSION_MAX_CALLS, withSteer } from '../src/agent-session.js'
+import { ANSWER_NOW, HAND_OVER_NOW, LINES, runBot, runToolSession, SESSION_MAX_CALLS, withSteer } from '../src/agent-session.js'
 import { SPEAK_RULE, whoLine } from '../src/prompt.js'
 import { formatAsk } from '../src/ask.js'
 import { pageTools } from '../src/bot-page-tools.js'
@@ -94,6 +94,40 @@ it('gives browser work a fallback call ceiling without progress judgement', asyn
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: available }, 'Read all entries and verify the total')
   expect(result.steps).toHaveLength(300)
   expect(result.stopped).toBe('calls')
+})
+
+it('takes the call that ends the turn from a session that came back already over its size line, while a read is refused', async () => {
+  const taken: unknown[] = []
+  const engine = sessionBrain(async job => {
+    job.onResponseStart?.()
+    job.onCallInput?.(LINES.reading.stop + 6_000)
+    const read = job.tools.find(tool => tool.name === 'open_page')!, back = job.tools.find(tool => tool.name === 'turn_in')!
+    const first = await read.run({ url: 'https://picnic.example/mats' }), second = await read.run({ url: 'https://picnic.example/mats' })
+    const handed = await back.run({ note: 'a one-page picnic plan' })
+    expect([first, second, handed].join('')).not.toContain('Mats are')
+    expect(handed).toContain('taken')
+    expect(handed).toContain('No more calls.')
+    return { answer: '' }
+  })
+  const tools: AgentTool[] = [
+    { name: 'open_page', effect: 'read', description: 'open', argsSchema: {}, run: async () => 'Mats are 3,000 won a day' },
+    { name: 'turn_in', effect: 'read', finishes: true, description: 'turn in', argsSchema: {}, run: async args => { taken.push(args['note']); return 'taken' } },
+  ]
+  await runToolSession({ engine, workdir: WORKDIR, tools }, 'Write a one-page picnic plan from what the mate found', { lookup: true })
+  expect(taken).toEqual(['a one-page picnic plan'])
+})
+
+it('starts a session anew on its next turn once it has no room left for one more result, and keeps a small one', async () => {
+  const fresh: (boolean | undefined)[] = []
+  const sizes = [LINES.reading.stop - 12_000, 9_000, 9_000]
+  const engine = sessionBrain(async job => {
+    fresh.push(job.fresh)
+    job.onResponseStart?.()
+    job.onCallInput?.(sizes[fresh.length - 1]!)
+    return { answer: 'ok' }
+  })
+  for (const ask of ['Find tent rentals', 'Now write the quote', 'Shorten it']) await runToolSession({ engine, workdir: WORKDIR, tools: [] }, ask, { lookup: true, session: 'bot-roomy' })
+  expect(fresh).toEqual([undefined, true, undefined])
 })
 
 it('opens a fresh session with the person\'s earlier request whole and its own replies cut', async () => {
