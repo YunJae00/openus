@@ -61,6 +61,22 @@ describe('a bot the person names with @ in a 1:1 room is handed the work by the 
     expect(told(jobs[2]!)).toContain(`${NAMED} 보람.`)
   })
 
+  it('the room\'s bot that goes to read the web itself for a message opening with a teammate\'s name gets that first read back once, unread, with whose work it is; its next read runs, and a message with no such opening is read at once', async () => {
+    const reads: string[] = [], back: string[] = []
+    const web: AgentTool = { ...tool('search_web'), run: async args => { reads.push(String(args['query'])); return 'rows' } }
+    const menu = MENU.map(one => one.name === 'search_web' ? web : one)
+    const engine = fake(async job => { const search = job.tools.find(one => one.name === 'search_web')!; for (const query of ['첫 검색', '둘째 검색']) back.push(await search.run({ query }, { task: '' })); return '찾아봤어요.' })
+    const { world } = await florist(engine)
+    await answer(world, '다온아 이번 주 장미 도매가 좀 알아봐', { tools: menu })
+    expect(back[0]).toContain('"reason":"opens-with-a-teammate","teammate":"다온"')
+    expect(back[1]).toContain('rows')
+    expect(back[1]).not.toContain('opens-with-a-teammate')
+    expect(reads).toEqual(['둘째 검색'])
+    await answer(world, '이번 주 장미 도매가 좀 알아봐', { tools: menu })
+    expect(back.slice(2).filter(text => text.includes('rows') && !text.includes('refused'))).toHaveLength(2)
+    expect(reads).toEqual(['둘째 검색', '첫 검색', '둘째 검색'])
+  })
+
   it('a friend\'s bot named with @ is a fact with its owner for the room\'s bot to ask, only when asking a friend\'s bot is on its menu, and is never one of my bots', async () => {
     const jobs: ToolSessionJob[] = []
     const engine = fake(async job => { jobs.push(job); return '물어볼게요.' })
