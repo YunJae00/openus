@@ -33,6 +33,7 @@ export const OWN_CEILING_MS = 3_600_000
 const BRIEF_CHANGED = { accepted: false as const, reason: 'Your brief changed while you worked, so this hand-back is not taken yet. The brief as it stands now is in this result: look up or write what of it this hand-back does not cover, then hand back the whole part.' }
 const PARTIAL_ONCE = { accepted: false as const, keepLooking: true, reason: 'Handed back as partial, so it comes back this once; your next hand-back is taken as it is, and what it still lacks it says in an item. What the ask leaves open is yours to choose and say, and what it asks you to make from what you read (a plan, a pick, a summary) is yours to write. A figure a page or a search row you read gives is found, also when it is not for an exact day: give it and say what it is for. Look up what is still missing, then hand back. With all it asks for in your items, your own choices included, the status is done.' }
 const NOT_LOOKED = { accepted: false as const, reason: 'Nothing has been looked up for this part yet, so nothing here has a source. Look it up with your tools first, then hand back what they return. Only a text the brief has you write yourself needs no look: hand that back again as it is.' }
+const ONE_EACH = { reason: 'An item is one of the things counted, with all you found for it.' }
 export const NOBODY_THERE = 'Nobody answers a question on a part. What the ask leaves open (when, how many, how much, which one) is yours to choose: choose it, say in your items what you chose, and do the whole part with it. A choice of yours is not a missing part.'
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
 
@@ -51,7 +52,7 @@ export const wordsBack = (words: string, sources: Iterable<string>, titles?: Rea
 export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void; found?(): number; returned?(): void; dry?(): void; changed?(): string | undefined; taken?(): string[] }): AgentTool {
   const unseen = (): boolean => !told() && part?.looked() === false
   const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
-  let heldLate = false, heldAt = -1, returned = false, toldOwn = false, twice = false
+  let heldLate = false, heldAt = -1, returned = false, toldOwn = false, twice = false, over = false
   return {
     name: 'hand_back', effect: 'read',
     facts: true,
@@ -92,7 +93,8 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const short = back.status === 'nothing' || missing > 0
       if (short && !told()) part?.dry?.()
       if (back.status === 'nothing' && unseen() && !fresh) return JSON.stringify(NOT_LOOKED)
-      if (short && !told() && (fresh || part?.dry)) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, missing }) }
+      if (short && !told() && (fresh || part?.dry)) { if (back.items.length || !unseen()) receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, missing, ...(member.want ? ONE_EACH : {}) }) }
+      if ((member.want ?? 0) > 1 && back.items.length > member.want! && !told() && !over) { over = true; receive(kept(back), false); part?.returned?.(); return JSON.stringify({ accepted: false, reason: `The count is ${member.want} and this holds ${back.items.length} items. ${ONE_EACH.reason} Hand back the ${member.want} that fit the ask best.` }) }
       if (back.status === 'partial' && !told() && !returned) { returned = true; receive(kept(back), false); part?.returned?.(); return JSON.stringify(PARTIAL_ONCE) }
       const brief = back.items.length && !told() ? part?.changed?.() : undefined
       if (brief) { receive(kept(back), false); part?.returned?.(); return JSON.stringify({ ...BRIEF_CHANGED, brief }) }

@@ -212,6 +212,23 @@ describe('team hire tools', () => {
     expect(one.sources).toEqual(item.sources)
     expect(one.review).toEqual({ ok: true, note: AUTO_REVIEW })
   })
+  it('sends a counted hand-back with more items than the count back once, and takes any number from a part asked for one', async () => {
+    const state = { task: { id: 't1', goal: 'Two kettles for the staff room', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
+    state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
+    const two = memberLifecycle.create(state.task, null, { role: 'Kettles', brief: 'Find two kettles', want: 2 }, '2026-11-30T00:00:00.000Z')
+    const kept: boolean[] = []
+    const notes = ['Kettle A costs 31 euros', 'Kettle B costs 44 euros', 'Both shops close at six', 'Shipping is free over 50 euros'].map(text => ({ text, sources: ['https://kettles.example/list'] }))
+    const tool = handBackTool(two, (_back, ready) => kept.push(ready))
+    const first = JSON.parse(await tool.run({ items: notes, status: 'done' }, { task: '' }))
+    expect(first).toMatchObject({ accepted: false })
+    expect(first.reason).toContain('The count is 2 and this holds 4 items.')
+    expect(JSON.parse(await tool.run({ items: notes, status: 'done' }, { task: '' }))).toMatchObject({ accepted: true, status: 'done' })
+    expect(kept).toEqual([false, true])
+    const one = memberLifecycle.create(state.task, null, { role: 'Kettle', brief: 'Find one kettle', want: 1 }, '2026-11-30T00:00:00.000Z')
+    expect(JSON.parse(await handBackTool(one, () => undefined).run({ items: notes, status: 'done' }, { task: '' }))).toMatchObject({ accepted: true })
+    const short = JSON.parse(await handBackTool(memberLifecycle.create(state.task, null, { role: 'Mugs', brief: 'Find three mugs', want: 3 }, '2026-11-30T00:00:00.000Z'), () => undefined).run({ items: notes.slice(0, 1), status: 'done' }, { task: '' }))
+    expect(short).toEqual({ accepted: false, keepLooking: true, missing: 2, reason: 'An item is one of the things counted, with all you found for it.' })
+  })
   it('counts two citations of one museum opening slot as one item', async () => {
     const state = { task: { id: 't1', goal: 'Compare museum opening slots', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }

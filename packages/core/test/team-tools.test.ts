@@ -312,7 +312,7 @@ test('a search for a list is a part only where work can be handed over: with no 
   const [counted] = listsHandedOver([search, assign], () => free, () => '동네 자전거 수리점 다섯 곳만')
   expect((counted!.argsSchema as { required: string[] }).required).toEqual(['query', 'listOf'])
   expect(JSON.parse(await counted!.run({ query: '자전거 수리점 다섯 곳', listOf: 5 }, { task: '' }) as string)).toEqual({ started: [{ who: 'helper' }] })
-  expect(handed).toEqual([{ ask: '동네 자전거 수리점 다섯 곳만', newBots: 'none', parts: [{ covers: '자전거 수리점 다섯 곳', want: 5 }] }])
+  expect(handed, 'the count is the message\'s, so the part covers the message and not the words of one search').toEqual([{ ask: '동네 자전거 수리점 다섯 곳만', newBots: 'none', parts: [{ covers: '동네 자전거 수리점 다섯 곳만', want: 5 }] }])
   expect(await counted!.run({ query: '자전거 바퀴 규격', listOf: 1 }, { task: '' })).toBe('rows')
   expect(await counted!.run({ query: '자전거 바퀴 규격' }, { task: '' })).toBe('rows')
   starts = false

@@ -123,7 +123,7 @@ export function listsHandedOver(tools: AgentTool[], free: () => boolean, ask: ()
     const schema = tool.argsSchema as { properties?: Record<string, unknown>; required?: readonly string[] }
     const plain = (args: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'listOf'))
     const handed = async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]): Promise<string | undefined> => {
-      const count = Number(args['listOf']), covers = said(args['query'], 400)
+      const count = Number(args['listOf']), covers = said(ask(), 400)
       if (free() || !Number.isInteger(count) || count < 2 || !covers) return undefined
       const fact = await assign.run({ ask: ask(), newBots: 'none', parts: [{ covers, want: count }] }, context)
       return whatStarted(fact).started ? fact : undefined

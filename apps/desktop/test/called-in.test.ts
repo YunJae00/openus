@@ -98,7 +98,7 @@ describe('a bot the person names with @ in a 1:1 room is handed the work by the 
     expect(back[1]).toContain('"started":[{')
     expect(back[1]).not.toContain('rows')
     expect(back[2]).toContain('"reason":"parts-out"')
-    expect(handed).toEqual([{ ask: '온실 난방기 네 가지만 골라줘', newBots: 'none', parts: [{ covers: '온실 난방기 네 가지', want: 4 }] }])
+    expect(handed).toEqual([{ ask: '온실 난방기 네 가지만 골라줘', newBots: 'none', parts: [{ covers: '온실 난방기 네 가지만 골라줘', want: 4 }] }])
     expect(reads).toEqual(['{"query":"오늘 튤립 경매가"}'])
     room = false
     back.length = 0
