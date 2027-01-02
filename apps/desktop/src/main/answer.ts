@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { addressed, afterTask, contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, listsHandedOver, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, rewriteKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { addressed, afterTask, contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, listsHandedOver, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, needsTool, workAskPrompt, WORK_ASK_SCHEMA, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, rewriteKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -80,6 +80,7 @@ export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failur
 
 const OPENING_CHARS = 120
 const REWRITES = 2
+const READING_MS = 6_000
 const UNSTARTED = '. No tool has been called for their message yet, so nothing is started, made or looked up for it: when it asks for work, do or start that now with the tools before you write'
 const ASKED_FOR = 'Text their message asked for in another language is not to be put into the room\'s language: write that same text again, each of its lines after "> ", and it is shown as a quote, under one short sentence of yours in the room\'s language. Anything else'
 const SEEN_CHARS = 120
@@ -156,7 +157,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
     },
     files: { readable: [], workFolder, consent: machine ? { ask: machine.ask } : {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted(), trash: async path => { await mkdir(join(paths.cache, 'trash'), { recursive: true }); await renameWithRetry(path, join(paths.cache, 'trash', `${Date.now()}-${basename(path)}`)) } } },
     ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), assertActive: () => signal?.throwIfAborted() } } : {}),
-    host: { activity: async () => null, notifications: async () => [], approvals: standingStore(approvalsStore(paths.cache), paths, own?.opened), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
+    host: { activity: async () => null, notifications: async () => [], approvals: standingStore(approvalsStore(paths.cache), paths, channel, own?.opened), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
     ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal), make: job => makePart(world, job.resumed?.prompt ?? message, job, menuFor(world, job.lane, message, job.signal, own), own, job.resumed ? [] : heard) }, changed: () => {} } } : {}),
     pages: { engine: world.engine, step: () => {}, language: spokenIn(world.history, message) },
     ...(machine ? { apps: { desk: machine.desk, office: machine.office, ask: machine.ask, engine: world.engine, step: () => {}, language: spokenIn(world.history, message) }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message, card: what => machine.ask(what) } } : {}),
@@ -289,7 +290,13 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : (await reachable(paths, tools ?? worldTools(world, message, signal, native, heard))).filter(tool => !scheduled || tool.name !== 'schedule')
   const handOver = handOverFirst(!teammate)
   let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
-  const owed = (): string | undefined => {
+  let judged = false
+  const asksForTool = async (): Promise<boolean> => {
+    const before = world.history.filter(row => row.role === 'assistant' && !row.progress).at(-1)?.text
+    try { return needsTool(extractJson(await withModelCallContext(currentModelCallContext() ?? { channel, purpose: 'task' }, () => inCallerSlot(() => collectResult(engine, { prompt: workAskPrompt(message, before), tier: MODEL_TIER.lead, jsonSchema: WORK_ASK_SCHEMA, workdir: engineCwd(paths), signal: AbortSignal.any([AbortSignal.timeout(READING_MS), ...(signal ? [signal] : [])]) }))))) }
+    catch (error) { if (!signal?.aborted) flog('work-ask', error); return false }
+  }
+  const owed = async (): Promise<string | undefined> => {
     const text = streamed.slice(sent).trim()
     rewriting = !handOver.owes() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && !groupSay() && rewrites < REWRITES && !!text && !reads(text)
     if (rewriting) {
@@ -305,7 +312,14 @@ export async function answer(world: World, message: string, options: AnswerOptio
     }
     if (teammate) return loop.owed?.()
     const fact = handOver.owed()
-    if (fact || leftOver || unheard || !pledged || calledSince || delegations) return fact
+    if (fact || leftOver || unheard || calledSince || delegations) return fact
+    if (!pledged) {
+      if (judged || heard.length || scheduled || pass || !everyTool.length) return undefined
+      judged = true
+      if ((await Promise.all(changes)).some(Boolean) || !await asksForTool() || calledSince || signal?.aborted) return undefined
+      leftOver = true
+      return JSON.stringify({ unfinished: { message: contextExcerpt(message, 600), reason: 'their message asks for something that takes a tool, and you called none for it, so nothing is looked up, made, set up or handed over for it. When your reply says you will do it, do or start it now with the tools. When your reply asks them what only they can tell, says plainly why it cannot be done, or already gives what they asked for, write nothing; your reply stands' } })
+    }
     leftOver = true
     return JSON.stringify({ unfinished: { message: contextExcerpt(message, 600), reason: 'you told them what you would do for this message, then answered words that came in, and called nothing for this message since, so nothing is started or made for it. When it asks for work, do or start it now with the tools. When what you wrote already answers it in full, write nothing; your answer stands' } })
   }

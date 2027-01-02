@@ -169,7 +169,8 @@ describe('Claude command sandbox', () => {
     expect((await nativeDecision(policy({ mode: 'auto', sandboxed: true }), 'Bash', { command: 'rm -rf /', dangerouslyDisableSandbox: true })).behavior).toBe('deny')
   })
 
-  it('confines the session: no network, private folder unreadable, writes only in the task folder', async () => {
+  it('confines the session on macOS: no network, private folder unreadable, writes only in the task folder', async () => {
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
     const paths = vaultPaths(root)
     const options = { paths, channel: 'bot-1', home: [join('C:/home', 'documents')], cwd: join(paths.cache, 'work', 'bot-1'), mode: 'auto' as const, onStep: () => undefined, audit: () => undefined }
     await mkdir(options.cwd, { recursive: true })

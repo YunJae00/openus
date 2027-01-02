@@ -8,7 +8,7 @@ import { homedir } from 'node:os'
 import { writeJsonFile, artifactHref, fileWorkTools, type ApprovalRule, type FileCard, type NativeDecision, type NativeTools, type PermissionMode, type TurnStep, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { replacedLinks, withCards } from '../shared/file-cards.js'
-import { artifactDirectory, ensureTaskFolder, grantedFolders, grantsFile, latestResultOutputs, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, textOutputName, twinsFile } from './file-work.js'
+import { artifactDirectory, ensureTaskFolder, folderGrants, grantedFolders, grantOwner, grantsFile, latestResultOutputs, freeName, namedBy, OUTPUT_BYTES, OUTPUT_EXTENSIONS, saveOutput, taskFile, taskRoot, textOutputName, twinsFile } from './file-work.js'
 import { flog } from './flog.js'
 import { noteScript } from './turn-scripts.js'
 import { boxedCommand } from './command-box.js'
@@ -278,26 +278,26 @@ export async function deliverOutputs(paths: VaultPaths, cwd: string, result: { a
 const consent = new Map<string, { allowed: boolean }>()
 
 let grantWrites: Promise<unknown> = Promise.resolve()
-function grantFolder(paths: VaultPaths, folder: string): Promise<void> {
+function grantFolder(paths: VaultPaths, channel: string, folder: string): Promise<void> {
   const pending = grantWrites.then(async () => {
-    const kept = await grantedFolders(paths)
+    const book = await folderGrants(paths), owner = grantOwner(channel), kept = book[owner] ?? []
     await mkdir(paths.privateDir, { recursive: true })
-    if (!kept.includes(folder)) await writeJsonFile(grantsFile(paths), [...kept, folder])
+    if (!kept.includes(folder)) await writeJsonFile(grantsFile(paths), { ...book, [owner]: [...kept, folder] })
   })
   grantWrites = pending.catch(() => undefined)
   return pending
 }
-function closeFolder(paths: VaultPaths, folder: string): Promise<boolean> {
+function closeFolder(paths: VaultPaths, channel: string, folder: string): Promise<boolean> {
   const pending = grantWrites.then(async () => {
-    const kept = await grantedFolders(paths)
+    const book = await folderGrants(paths), owner = grantOwner(channel), kept = book[owner] ?? []
     if (!kept.includes(folder)) return false
-    await writeJsonFile(grantsFile(paths), kept.filter(one => one !== folder))
+    await writeJsonFile(grantsFile(paths), { ...book, [owner]: kept.filter(one => one !== folder) })
     return true
   })
   grantWrites = pending.catch(() => undefined)
   return pending
 }
-export const standingStore = (approvals: { list(): Promise<ApprovalRule[]>; forget(fingerprint: string): Promise<void> }, paths: VaultPaths, opened: readonly string[] = []) => ({ list: () => approvals.list(), forget: (fingerprint: string) => approvals.forget(fingerprint), folders: () => grantedFolders(paths), opened, closeFolder: (folder: string) => closeFolder(paths, folder) })
+export const standingStore = (approvals: { list(): Promise<ApprovalRule[]>; forget(fingerprint: string): Promise<void> }, paths: VaultPaths, channel: string, opened: readonly string[] = []) => ({ list: () => approvals.list(), forget: (fingerprint: string) => approvals.forget(fingerprint), folders: () => grantedFolders(paths, channel), opened, closeFolder: (folder: string) => closeFolder(paths, channel, folder) })
 async function namedFolders(said: string | undefined, closed: string[], open: string[], home = homedir()): Promise<string[]> {
   const found: string[] = []
   for (const [written] of (said ?? '').matchAll(/(?:~|[A-Za-z]:)?[\\/][^\s"'`<>|*?]+/g)) {
@@ -375,12 +375,12 @@ export async function botNativeTools(options: { paths: VaultPaths; channel: stri
   }
   const reach = [cwd, ...(cwd === lead ? [] : [lead]), artifactDirectory(options.paths), ...options.home]
   const wanted = options.ask ? await namedFolders(options.said, [options.paths.privateDir, options.paths.cache], [...reach, options.paths.workspace]) : []
-  let granted = await grantedFolders(options.paths)
+  let granted = await grantedFolders(options.paths, options.channel)
   const opened: string[] = []
   for (const folder of wanted.filter(folder => !granted.some(root => within(root, folder)))) {
     const verdict = await options.ask!({ words: `${FOLDER_CARD}\n${folder}`, url: pathToFileURL(folder).href })
     if (verdict !== 'approve' && verdict !== 'always') continue
-    await grantFolder(options.paths, folder)
+    await grantFolder(options.paths, options.channel, folder)
     granted = [...granted, folder]
     opened.push(folder)
   }

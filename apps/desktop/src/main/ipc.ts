@@ -1387,7 +1387,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       host: {
         activity: days => activitySummary(ctx, days),
         notifications: (app, days) => fromApp(ctx, app, days),
-        approvals: standingStore(approvals, paths, native?.opened),
+        approvals: standingStore(approvals, paths, channel, native?.opened),
         preferences: settingsChat,
         confirm: async words => await team.askFor(channel, async () => 'approve')?.({ words, url: 'engram://preferences/' }) === 'approve',
         changed: () => broadcast({ type: 'bots:changed' }),

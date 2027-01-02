@@ -222,14 +222,14 @@ describe('a bot the person names with @ in a 1:1 room is handed the work by the 
     expect(told(jobs[1]!)).not.toContain(`${NAMED} 다온`)
   })
 
-  it('the step a mention starts is an ordinary lead step: no cap of its own cuts it short, and its step limit is the room\'s', async () => {
+  it('the step a mention starts is an ordinary lead step: no cap of its own cuts it short beside the six seconds of the reading of the message, and its step limit is the room\'s', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout')
     const limits: (number | undefined)[] = []
     const engine = fake(async job => { limits.push(job.maxCalls); await wait(30); return '오늘 배송은 아홉 건이에요.' })
     const { world } = await florist(engine)
     await answer(world, '배송 기록 봐줘', { tools: MENU.slice(0, 3) })
     const one = await answer(world, '@한결 오늘 배송 몇 건이야?', { tools: MENU.slice(0, 3) })
-    expect(timeout).not.toHaveBeenCalled()
+    expect(timeout.mock.calls.filter(([ms]) => ms !== 6_000)).toEqual([])
     expect(limits[1]).toBe(limits[0])
     expect(one.trace.error).toBeUndefined()
     expect(one.trace.final.text).toBe('오늘 배송은 아홉 건이에요.')

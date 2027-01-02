@@ -484,6 +484,52 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
     expect(shown.join('|')).toContain('달걀 한 판은 서른 개예요.')
     expect(done.delegated).toBe(true)
   })
+  it('a reply that called no tool, to a message a reading of that message alone says takes one, gets one more round with that fact, and what the round looks up is the answer under the first line', async () => {
+    const prompts: string[] = [], reads: string[] = [], shown: string[] = []
+    const ferry: AgentTool = { name: 'read_note', description: 'reads the ferry times', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => '첫 배 06:40' }
+    const engine = { ...fake(async job => {
+      prompts.push(job.prompt)
+      if (prompts.length === 1) { job.onToken?.('욕지도 가는 첫 배 시간을 찾아볼게요.'); return '욕지도 가는 첫 배 시간을 찾아볼게요.' }
+      job.onReset?.('read_note')
+      await job.tools.find(one => one.name === 'read_note')!.run({})
+      job.onToken?.('첫 배는 6시 40분이에요.')
+      return '첫 배는 6시 40분이에요.'
+    }), run: async function* (call: { prompt: string }) { reads.push(call.prompt); yield { type: 'result', text: '{"wants":"ferry time","needs":"tool"}' } } } as unknown as Engine
+    const ask = '내일 욕지도 들어가는 첫 배 몇 시야?'
+    const done = await answer(await openWorld(await temp(), engine), ask, { tools: [ferry], onFirst: async text => { shown.push(text) }, onToken: text => { shown.push(text) } })
+    expect(reads).toHaveLength(1)
+    expect(reads[0]).toContain(ask)
+    expect(reads[0]).not.toContain('찾아볼게요')
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('you called none for it')
+    expect(prompts[1]).toContain(ask)
+    expect(done.trace.first?.text).toBe('욕지도 가는 첫 배 시간을 찾아볼게요.')
+    expect(done.trace.final.text).toBe('첫 배는 6시 40분이에요.')
+    expect(shown.join('|')).toContain('첫 배는 6시 40분이에요.')
+  })
+  it('a reply with no call is the whole turn when the reading says words answer the message or fails, what the owed round writes without a call is never shown, and a turn that called a tool is not read at all', async () => {
+    const ferry: AgentTool = { name: 'read_note', description: 'reads the ferry times', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => '첫 배 06:40' }
+    const run = async (reading: string, lead: (job: ToolSessionJob, round: number) => Promise<string>) => {
+      const prompts: string[] = [], reads: string[] = [], shown: string[] = []
+      const engine = { ...fake(async job => { prompts.push(job.prompt); return lead(job, prompts.length) }), run: async function* (call: { prompt: string }) { reads.push(call.prompt); yield { type: 'result', text: reading } } } as unknown as Engine
+      const done = await answer(await openWorld(await temp(), engine), '배 타면 멀미 심한 편이야', { tools: [ferry], onFirst: async text => { shown.push(text) }, onToken: text => { shown.push(text) } })
+      return { prompts, reads, shown: shown.join('|'), done }
+    }
+    const spoken = async (job: ToolSessionJob, round: number) => { const text = round === 1 ? '멀미약은 타기 30분 전에 드세요.' : '다시 말씀드리면 멀미약을 챙기세요.'; job.onToken?.(text); return text }
+    for (const reading of ['{"wants":"a remark","needs":"words"}', 'not json']) {
+      const plain = await run(reading, spoken)
+      expect(plain.reads).toHaveLength(1)
+      expect(plain.prompts).toHaveLength(1)
+      expect(plain.done.trace.final.text).toBe('멀미약은 타기 30분 전에 드세요.')
+    }
+    const again = await run('{"wants":"a remark","needs":"tool"}', spoken)
+    expect(again.prompts).toHaveLength(2)
+    expect(again.shown).not.toContain('다시 말씀드리면')
+    expect(again.done.trace.final.text).toBe('멀미약은 타기 30분 전에 드세요.')
+    const called = await run('{"wants":"a remark","needs":"tool"}', async job => { job.onReset?.('read_note'); await job.tools.find(one => one.name === 'read_note')!.run({}); job.onToken?.('첫 배는 6시 40분이에요.'); return '첫 배는 6시 40분이에요.' })
+    expect(called.reads).toHaveLength(0)
+    expect(called.prompts).toHaveLength(1)
+  })
   it('a lead that answered words that came in and had called a tool since, or had said nothing of the work before them, is owed no such round', async () => {
     for (const pledge of [true, false]) {
       const prompts: string[] = [], typed: string[] = []

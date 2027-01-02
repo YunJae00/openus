@@ -722,8 +722,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       await followUp(UNSAID_NOTE)
       await takeLate()
     }
-    const owes = (): string | undefined => closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked ? options.owed?.() : undefined
-    for (let owed = owes(), round = 0; owed && round < OWED_ROUNDS; owed = owes(), round++) {
+    const owes = async (): Promise<string | undefined> => closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked ? options.owed?.() : undefined
+    for (let owed = await owes(), round = 0; owed && round < OWED_ROUNDS; owed = await owes(), round++) {
       const answered = session, said: boolean = spoke
       held = [...held ?? [], () => options.onReset?.()]
       owing = owed

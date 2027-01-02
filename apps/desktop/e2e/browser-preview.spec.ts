@@ -128,7 +128,7 @@ test('automatic work docks the page beside the chat and switches between the pre
   await expect(page.getByTestId('preview-card')).toBeVisible()
 })
 
-test('small windows show the page behind a chip and expand only on request', async () => {
+test('a small window that still keeps the chat its width docks the panel, shows the page behind a chip and expands only on request', async () => {
   await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
   await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: false })
   await windowSize(app, page, 970, 730)
@@ -136,7 +136,7 @@ test('small windows show the page behind a chip and expand only on request', asy
   const preview = panel.locator('.preview-card')
   await expect(chip.or(panel)).toBeVisible()
   if (await chip.isVisible()) await chip.click()
-  await expect(panel).toHaveAttribute('data-mode', 'sheet')
+  await expect(panel).toHaveAttribute('data-mode', 'docked')
   await page.getByTestId('work-panel-close').click()
   await expect(panel).toHaveCount(0)
   await expect(page.getByTestId('web-pane')).toHaveCount(0)
@@ -144,8 +144,9 @@ test('small windows show the page behind a chip and expand only on request', asy
   await expect(preview).toBeVisible()
   await expect(panel).toHaveCSS('animation-name', 'enter-side')
   await expect(page.getByTestId('live-address')).toHaveCount(0)
-  const main = await page.locator('.bots-main').boundingBox(), chat = await page.locator('.bots-chat').boundingBox()
-  expect(Math.abs(main!.width - chat!.width)).toBeLessThan(2)
+  const main = await page.locator('.bots-main').boundingBox(), chat = await page.locator('.bots-chat').boundingBox(), side = await panel.boundingBox()
+  expect(chat!.width).toBeGreaterThanOrEqual(380)
+  expect(Math.abs(main!.width - chat!.width - side!.width)).toBeLessThan(2)
   await page.getByTestId('work-panel-bigger').click()
   await expect(page.getByTestId('web-pane')).toHaveAttribute('data-mode', 'full')
   await expect(page.locator('.web-pane-tools button')).toHaveText(['Back to the chat'])

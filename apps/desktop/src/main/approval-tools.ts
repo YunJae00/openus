@@ -1,9 +1,9 @@
 import { homedir } from 'node:os'
-import { basename, sep } from 'node:path'
+import { basename } from 'node:path'
 import { BUILD_TOOL, type AgentTool, type ApprovalRule } from 'core'
 
 const NAME = 'standing_approvals'
-const fromHome = (folder: string, home: string): string => folder.startsWith(home + sep) ? `~${folder.slice(home.length)}` : folder
+const fromHome = (folder: string, home: string): string => folder.startsWith(home) && /^[\\/]/.test(folder.slice(home.length)) ? `~${folder.slice(home.length)}` : folder
 
 export const openedFolders = (folders: readonly string[], home = homedir()): string => `These folders are open to you now: ${folders.map(folder => fromHome(folder, home)).join(', ')}. Each is open whatever was closed before: their card opened it. ${BUILD_TOOL.name} reads, changes and runs commands in them; ${NAME} closes one when they want it closed.`
 

@@ -17,7 +17,7 @@ beforeEach(async () => {
   documents = join(root, 'documents'); cache = join(documents, 'vault', '.engram'); cwd = join(cache, 'work', 'bot-1'); privateDir = join(documents, 'vault', 'private')
   await Promise.all([cwd, privateDir, join(cache, 'artifacts'), join(cache, 'chat-attachments'), join(root, 'outside')].map(path => mkdir(path, { recursive: true })))
 })
-afterEach(async () => { await rm(root, { recursive: true, force: true }) })
+afterEach(async () => { vi.unstubAllGlobals(); await rm(root, { recursive: true, force: true }) })
 
 describe('native tool policy', () => {
   it('reads where the person already lets the bot look, and nowhere else', async () => {
@@ -438,7 +438,8 @@ describe('outputs left in the task folder', () => {
 })
 
 describe('where a bot works', () => {
-  it('asks once for a folder the person named outside its reach, then reads, changes and sandboxes commands there, and widens nothing else', async () => {
+  it('asks once per bot for a folder the person named outside its reach, then reads, changes and sandboxes commands there on macOS, and widens nothing else', async () => {
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
     const paths = vaultPaths(join(root, 'grant'))
     await mkdir(join(root, 'outside', 'ledger-app', 'src'), { recursive: true })
     await mkdir(paths.privateDir, { recursive: true })
@@ -466,7 +467,19 @@ describe('where a bot works', () => {
     const later = await botNativeTools({ ...options, said: '아까 하던 거 이어서' })
     expect(later.writeRoots).toEqual([project])
     expect(later.opened).toBeUndefined()
-    const standing = standingStore({ list: async () => [], forget: async () => undefined }, paths)
+    const other = { ...options, channel: 'bot-2' }
+    expect((await botNativeTools({ ...other, ask: undefined, said: '거기 파일 좀 열어줘' })).writeRoots).toBeUndefined()
+    expect((await (await botNativeTools({ ...other, ask: undefined })).decide('Read', { file_path: join(project, 'src', 'main.ts') }, signal)).behavior).toBe('deny')
+    expect((await botNativeTools({ ...options, channel: 'bot-den@1', said: '방에서도 이어서' })).writeRoots).toEqual([project])
+    verdicts.push('cancel', 'approve')
+    expect((await botNativeTools({ ...other, said: `${project} 좀 살펴봐요` })).writeRoots).toBeUndefined()
+    expect(asked).toHaveLength(3)
+    expect((await botNativeTools({ ...other, said: `${project} 좀 살펴봐요` })).opened).toEqual([project])
+    expect(asked).toHaveLength(4)
+    const theirs = standingStore({ list: async () => [], forget: async () => undefined }, paths, 'bot-2')
+    expect(await theirs.closeFolder(project)).toBe(true)
+    expect(await theirs.folders()).toEqual([])
+    const standing = standingStore({ list: async () => [], forget: async () => undefined }, paths, 'bot-1')
     expect(await standing.folders()).toEqual([project])
     expect(await standing.closeFolder(join(root, 'outside'))).toBe(false)
     expect(await standing.closeFolder(project)).toBe(true)
@@ -476,14 +489,14 @@ describe('where a bot works', () => {
     expect((await closed.decide('Read', { file_path: join(project, 'src', 'main.ts') }, signal)).behavior).toBe('deny')
     verdicts.push('approve')
     const again = await botNativeTools({ ...options, said: `${project} 폴더 한 번 더 봐줘` })
-    expect(asked).toHaveLength(3)
+    expect(asked).toHaveLength(5)
     expect(again.writeRoots).toEqual([project])
     await mkdir(join(root, 'outside', 'second'))
     await mkdir(join(root, 'outside', '.keys', 'deploy'), { recursive: true })
     await mkdir(join(root, 'outside', 'AppData', 'Roaming'), { recursive: true })
     const second = await realpath(join(root, 'outside', 'second'))
     const quiet = await botNativeTools({ ...options, named: second, said: `${paths.privateDir} 하고 ${await realpath(root)} 하고 ${join(root, 'outside', 'missing')} 하고 ${join(project, 'src')} 하고 ${join(root, 'outside', '.keys', 'deploy')} 하고 ${join(root, 'outside', 'AppData', 'Roaming')} 봐줘` })
-    expect(asked).toHaveLength(3)
+    expect(asked).toHaveLength(5)
     expect(quiet.writeRoots).toEqual([project])
     expect((await botNativeTools({ ...options, ask: undefined, said: second })).writeRoots).toEqual([project])
     await rm(project, { recursive: true })

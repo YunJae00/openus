@@ -76,14 +76,14 @@ it('no file tool of the chat or build menu tells the model the home or the works
   expect(JSON.parse(reader.told!(await reader.run({ path: 'plans/water.sh' }, { task: 'garden notes' })))).toMatchObject({ path: 'plans/water.sh', content: line })
 })
 
-it('a folder the person opened is searched and read by the file tools with no card, and its neighbour still asks', async () => {
+it('a folder the person opened to a bot is searched and read by the file tools of that bot with no card, its neighbour still asks, and another bot does not find it', async () => {
   const paths = vaultPaths(root)
   const opened = await realpath(root).then(real => join(real, 'yard', 'kiln-log')), beside = join(root, 'yard', 'glaze-notes')
   await mkdir(opened, { recursive: true })
   await mkdir(beside, { recursive: true })
   await writeFile(join(opened, 'FIRING-COUNT'), '17\n')
   await writeFile(join(beside, 'recipe.txt'), 'celadon')
-  await writeFile(join(paths.privateDir, 'folder-grants.json'), JSON.stringify([opened]))
+  await writeFile(join(paths.privateDir, 'folder-grants.json'), JSON.stringify({ 'bot-1': [opened] }))
   const asked: string[] = []
   const tools = botFileTools(paths, 'bot-bot-1', [], [join(root, 'workspace', 'tasks', 'bot-1')], { ask: async (card) => { asked.push(card.words); return 'cancel' } }, {
     app: { getPath: name => name === 'home' ? home : join(home, `${name[0]!.toUpperCase()}${name.slice(1)}`) },
@@ -97,6 +97,11 @@ it('a folder the person opened is searched and read by the file tools with no ca
   expect((await call('find_files', { query: 'recipe' })).matches).toEqual([])
   await expect(call('file_read', { path: join(beside, 'recipe.txt') })).rejects.toThrow()
   expect(asked).toHaveLength(1)
+  const others = botFileTools(paths, 'bot-bot-2', [], [join(root, 'workspace', 'tasks', 'bot-2')], { ask: async (card) => { asked.push(card.words); return 'cancel' } }, {
+    app: { getPath: name => name === 'home' ? home : join(home, `${name[0]!.toUpperCase()}${name.slice(1)}`) },
+    assertDesktopTurnNotStopped: () => {},
+  })
+  expect(JSON.parse(await others.find(one => one.name === 'find_files')!.run({ query: 'FIRING-COUNT' }, { task: 'kiln' })).matches).toEqual([])
 })
 
 it('a file the bot made earlier in the chat is found by its name and read back, and is no file of the person to delete', async () => {
