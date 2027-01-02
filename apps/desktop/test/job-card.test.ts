@@ -118,7 +118,7 @@ describe('the status line above the input', () => {
     expect(rule('.activity-label')).toContain('text-overflow: ellipsis;')
     expect(readFileSync(new URL('../src/renderer/src/motion.css', import.meta.url), 'utf8')).toMatch(/@keyframes dot-wave \{[^@]*transform: translateY/)
     const composer = readFileSync(new URL('../src/renderer/src/components/BotComposer.tsx', import.meta.url), 'utf8')
-    expect(composer).toMatch(/<div className="bots-write">\s*<ActivityLine now=\{activity\} \/>\s*<ChatComposer/)
+    expect(composer).toMatch(/<div className="bots-write">\s*<ActivityLine now=\{activity\} icon=\{activityIcon\} \/>\s*<ChatComposer/)
   })
 })
 
