@@ -73,7 +73,7 @@ test('a question back to the person stays in the draft as written; the hand-back
   expect(answer).toBe(asking)
   expect(jobs).toHaveLength(1)
   expect(got[0]!.split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
-  expect(RESULT_TABLE).toContain('; nothing after it.')
+  expect(RESULT_TABLE).toMatch(/ Nothing after that\.$/)
 })
 
 test('no checker is waited for: the turn is over when the one model call is, and the text is unchanged', async () => {

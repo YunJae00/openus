@@ -77,7 +77,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
     expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], [(await task()).team!.members[1]!.title, 'ended:no-result']])
     expect(backs[0]!.result).toBe(GEOJE)
     expect(backs[1]!.result).toBeUndefined()
-    expect(continuationPrompt(await task(), 'report')).toContain('a row per part: its name from Rows, one column for each thing the ask card asks of every part, source link; nothing after it. A cell holds what they made itself, each pick with the price or figure they gave for it and each day of a plan, never a remark that they made it.\n')
+    expect(continuationPrompt(await task(), 'report')).toContain('a row per part: its name from Rows, one column for each price, figure or pick the ask card asks of every part, source link. A cell holds the pick with the price or figure they gave for it, never a remark that they made it. What a part wrote out at length (a plan by day, a draft, steps) is no cell: it stands under the table, under that part\'s name, every day or line of it as they wrote it. Nothing after that.\n')
     expect(quick).toEqual([])
   })
 })

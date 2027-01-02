@@ -14,13 +14,14 @@ describe('every text that writes what the person sees sets one register, and the
 
   it('the result rule puts each part on a row of its own with its name, what was found and the source link, in that order', () => {
     const row = RESULT_TABLE.slice(RESULT_TABLE.indexOf('a row per part'))
-    const at = ['its name from Rows', 'one column for each thing the ask card asks of every part', 'source link'].map(word => row.indexOf(word))
+    const at = ['its name from Rows', 'one column for each price, figure or pick the ask card asks of every part', 'source link'].map(word => row.indexOf(word))
     expect(at.every(one => one > 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
-  it('a row of the result holds what its part made, a plan with its days and prices, and never only says that the part made one', () => {
-    expect(RESULT_TABLE).toMatch(/A cell holds what they made itself, each pick with the price or figure they gave for it and each day of a plan, never a remark that they made it\.$/)
+  it('a row of the result holds each pick with its price, and what a part wrote out at length stands under the table, every day or line of it', () => {
+    expect(RESULT_TABLE).toContain('A cell holds the pick with the price or figure they gave for it, never a remark that they made it.')
+    expect(RESULT_TABLE).toMatch(/What a part wrote out at length \(a plan by day, a draft, steps\) is no cell: it stands under the table, under that part's name, every day or line of it as they wrote it\. Nothing after that\.$/)
     expect(RESULT_TABLE).not.toContain('what they found')
   })
 
