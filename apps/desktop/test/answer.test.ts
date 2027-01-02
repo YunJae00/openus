@@ -1089,7 +1089,7 @@ describe('a change of an open job and the line about it are one call, and a repl
     const host: AssignHost = { self: '', change: on, release: async () => undefined, later: async () => undefined, peer: async () => ({ ok: false, reason: 'target-gone' }), job: () => ({ change: on, later: async () => undefined }), running: async () => [{ parts: (await listTasks(paths))[0]!.team!.members, change: on, release: async () => undefined, later: async () => undefined, steerable: () => true, rebrief: () => undefined, tell: async line => (await on(task => tellParts(task, line)))!.map(m => m.id) }] }
     return [steerTool(paths, host, () => undefined)]
   }
-  const refusing: AgentTool = { name: 'assign', description: 'assign', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify({ started: [], refused: [{ reason: 'has-part' }] }) }
+  const refusing: AgentTool = { name: 'assign', description: 'assign', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify({ started: [], refused: [{ reason: 'same-part' }] }) }
 
   it.each<[string, Round[], number]>([
     ['words that say it is done, and no call', [words('튤립은 빼고 정리할게요.')], 0],

@@ -111,7 +111,7 @@ test('a job handed to an unnamed helper right after a teammate joined idle is re
 })
 
 const REFUSALS: [string, unknown][] = [
-  ['assign', { started: [], refused: [{ who: 'Alder', reason: 'has-part', owner: 'Alder' }] }],
+  ['assign', { started: [], refused: [{ who: 'Alder', reason: 'same-part', owner: 'Alder' }] }],
   ['steer', { started: [], refused: [{ reason: 'no-open-job' }] }],
   [BUILD, { started: [], refused: [{ reason: 'no-what' }] }],
   ['ask_teammate', { delivered: false, reason: 'declined' }],
@@ -178,7 +178,7 @@ test('no hand-off tool throws a sentence at the model: the code of assign, steer
 test('a team call that started the parts is the hand-over, so a repeated hand-off that is refused after it is owed no round', async () => {
   const hold = handOverFirst(), context = { task: '' }
   const team = hold(stub('team', () => ({ added: [{ name: 'Pine' }, { name: 'Alder' }], started: [{ who: 'Pine', part: 'rooms' }, { who: 'Alder', part: 'ferries' }] })))
-  const assign = hold(stub('assign', () => ({ started: [], refused: [{ who: 'Pine', reason: 'has-part' }] })))
+  const assign = hold(stub('assign', () => ({ started: [], refused: [{ who: 'Pine', reason: 'same-part' }] })))
   await team.run({ add: [{ name: 'Pine', firstTask: 'rooms' }, { name: 'Alder', firstTask: 'ferries' }] }, context)
   await assign.run({ ask: 'rooms and ferries', parts: [{ who: 'Pine', brief: 'rooms' }] }, context)
   expect([hold.owed(), hold.voided()]).toEqual([undefined, false])
