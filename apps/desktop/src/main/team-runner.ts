@@ -10,7 +10,7 @@ import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
 import { laneWaits, laneWorks } from './work-pulse.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, leaveNote, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
 import { OWN_WATCH_MS, PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
-import { assignTool, buildTool, ownShare, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, dueOwed, partFact, partLabel, fateTag, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, buildTool, ownShare, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, helperOf, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, dueOwed, partFact, partLabel, fateTag, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
 import { finishClock, NOT_BACK, partClosing, partHome, partTools, PART_ROUNDS } from './part-tools.js'
 
@@ -235,7 +235,7 @@ export function teamRunner(deps: {
             else if (over) { closeFollowUps(lane); toolRound.abort() }
             return out
           } }].map(noted)
-          let owedBack = false, prompt = memberTask(me, goal, redo, new Date(), {}, board)
+          let owedBack = false, prompt = memberTask(me, goal, redo, new Date(), await helperOf(deps.paths, partAsk(me)), board)
           const language = await askedIn(deps.paths, { ...askRoom, goal })
           for (let round = 0; ; round++) {
             const stepAt = Date.now()

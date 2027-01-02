@@ -828,6 +828,17 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(extra).toEqual({ claude: 0, codex: 0 })
   })
 
+  it('an unnamed helper reads what the person told the team to keep', async () => {
+    fakeClock()
+    const w = await world(3, async turn => `${turn.role} is sunny`)
+    const { recordFacts, PERSON_MEMORY } = await import('core')
+    await recordFacts(w.paths, PERSON_MEMORY, ['할머니는 휠체어를 타신다'])
+    await w.job(three)
+    await w.settled()
+    expect(w.seen).toHaveLength(3)
+    for (const turn of w.seen) expect(turn.prompt).toContain('할머니는 휠체어를 타신다')
+  })
+
   it('an agent works as themselves, hands back what they wrote with where it came from, and the finished job goes on their own record', async () => {
     const answer = found('피그마가 발표 자료 자동 정리를 냈어요.', 'https://figma.example/releases')
     const w = await staffed(async () => answer)

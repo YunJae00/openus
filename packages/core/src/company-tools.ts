@@ -144,6 +144,11 @@ export async function teammateOf(paths: VaultPaths, botId: string, ask: string, 
   return { ...(role ? { role } : {}), ...(work && work !== role ? { work } : {}), ...(how ? { how } : {}), ...(memory ? { memory } : {}) }
 }
 
+export async function helperOf(paths: VaultPaths, ask: string, now?: Date): Promise<Teammate> {
+  const memory = memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), { facts: [], turns: 0 }, ask, now)
+  return memory ? { memory } : {}
+}
+
 export async function employeeWriteBack(paths: VaultPaths, job: { botId: string; brief: string; result: string; title?: string; data?: MemberData | undefined }, now = new Date()): Promise<void> {
   const bots = await loadBots(paths), bot = bots.find(one => one.id === job.botId)
   if (!bot) return
