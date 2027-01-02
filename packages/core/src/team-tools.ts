@@ -26,11 +26,12 @@ export const ENDS_WORDS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD
 export const HAND_OFFS: ReadonlySet<string> = new Set([...ENDS_WORDS, 'ask_peer'])
 export const SAYS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD, 'ask_teammate', 'ask_peer', 'use_app', 'use_web'])
 const SAY_CHARS = 400
+const SAY = { type: 'string', description: 'What you do now.' }
 export function saidFirst(tool: string, written: string): string | undefined {
-  if (tool === 'team') return /"firstTask"\s*:\s*"[^"\s]/.test(written) ? '' : undefined
-  if (!SAYS.has(tool)) return undefined
+  const works = tool === 'team' && /"firstTask"\s*:\s*"[^"\s]/.test(written)
+  if (!works && !SAYS.has(tool)) return undefined
   const whole = /^\s*\{\s*"say"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(written.slice(0, SAY_CHARS))
-  try { return whole ? String(JSON.parse(whole[1]!)) : undefined } catch { return undefined }
+  try { return whole ? String(JSON.parse(whole[1]!)) : works ? '' : undefined } catch { return works ? '' : undefined }
 }
 export function sayFirst(tool: AgentTool): AgentTool {
   if (!SAYS.has(tool.name)) return tool
@@ -38,7 +39,7 @@ export function sayFirst(tool: AgentTool): AgentTool {
   const plain = (args: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'say'))
   return {
     ...tool,
-    argsSchema: { ...schema, required: ['say', ...schema.required ?? []], properties: { say: { type: 'string', description: 'What you do now.' }, ...schema.properties } },
+    argsSchema: { ...schema, required: ['say', ...schema.required ?? []], properties: { say: SAY, ...schema.properties } },
     run: (args, context) => tool.run(plain(args), typeof args['say'] === 'string' ? { ...context, say: args['say'].trim() } : context),
     ...(tool.runRich ? { runRich: (args, context) => tool.runRich!(plain(args), context) } : {}),
   }
@@ -95,8 +96,10 @@ export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[]
     return {
       ...tool,
       description: tool.description.replace(` ${NOT_WORK}`, ''),
-      argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, firstTask: { ...text, description: 'A task their message gives this bot to do right now. Making the bot is no task: then empty.' } } } } } },
-      async run(args, context) {
+      argsSchema: { ...schema, required: ['say'], properties: { say: SAY, ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, firstTask: { ...text, description: 'A task their message gives this bot to do right now. Making the bot is no task: then empty.' } } } } } },
+      async run(given, context) {
+        const say = typeof given['say'] === 'string' ? given['say'].trim() : ''
+        const args = Object.fromEntries(Object.entries(given).filter(([key]) => key !== 'say'))
         const asked = rows(args['add']), working = asked.filter(row => said(row['firstTask'], FIRST_TASK_CHARS))
         if (!working.length) {
           const out = await tool.run(args, context), team = parsed(out)['team']
@@ -104,9 +107,26 @@ export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[]
         }
         const others = Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'add')), rest = asked.filter(row => !working.includes(row))
         const changed = rest.length || Object.keys(others).length ? parsed(await tool.run({ ...others, ...(rest.length ? { add: rest } : {}) }, context)) : {}
-        const fact = parsed(await assign.run({ ask: ask(), parts: working.map(row => ({ who: cleanName(row['name']), covers: said(row['firstTask'], FIRST_TASK_CHARS) })) }, context))
+        const fact = parsed(await assign.run({ ask: ask(), parts: working.map(row => ({ who: cleanName(row['name']), covers: said(row['firstTask'], FIRST_TASK_CHARS) })) }, say ? { ...context, say } : context))
         return JSON.stringify({ ...changed, ...fact, ...(Array.isArray(changed['added']) && Array.isArray(fact['added']) ? { added: [...changed['added'] as unknown[], ...fact['added'] as unknown[]] } : {}) })
       },
+    }
+  })
+}
+
+const LIST_OF = { type: 'integer', description: 'How many separate things their message asks you to find: 3 for three places, 1 for one answer.' }
+const listIsPart = (count: number): string => JSON.stringify({ refused: { reason: 'a-list-is-handed-over', count, work: `nothing was searched: a list of ${count} is handed over with assign, want ${count}; whoever gets it keeps looking until it has ${count}, and the result comes here by itself` } })
+export function listsHandedOver(tools: AgentTool[], free: () => boolean): AgentTool[] {
+  if (!tools.some(tool => tool.name === 'assign')) return tools
+  return tools.map(tool => {
+    if (tool.name !== 'search_web') return tool
+    const schema = tool.argsSchema as { properties?: Record<string, unknown>; required?: readonly string[] }
+    const asked = (args: Record<string, unknown>): { list: number; plain: Record<string, unknown> } => ({ list: !free() && Number(args['listOf']) >= 2 ? Number(args['listOf']) : 0, plain: Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'listOf')) })
+    return {
+      ...tool,
+      argsSchema: { ...schema, required: [...schema.required ?? [], 'listOf'], properties: { ...schema.properties, listOf: LIST_OF } },
+      run: async (args, context) => { const { list, plain } = asked(args); return list ? listIsPart(list) : tool.run(plain, context) },
+      ...(tool.runRich ? { runRich: async (args, context) => { const { list, plain } = asked(args); return list ? { text: listIsPart(list) } : tool.runRich!(plain, context) } } : {}),
     }
   })
 }

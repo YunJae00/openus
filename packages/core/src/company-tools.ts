@@ -518,7 +518,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
       const voice = one.bot && voiceOf(one.bot)
       Object.assign(one, { covers: partWords(one), brief: withTold(team, one.brief) })
       return createMember(task, null, {
-        role: one.bot?.name ?? UNNAMED, brief: one.brief, ...(one.self ? { self: one.self } : {}), ...(one.bot ? { botId: one.bot.id, peer: { inbox: '' } } : {}), ...(voice ? { voice } : {}), title: partWords(one),
+        role: one.bot?.name ?? UNNAMED, brief: one.brief, ...(one.self ? { self: one.self } : {}), ...(one.bot ? { botId: one.bot.id, peer: { inbox: '' } } : {}), ...(one.bot?.madeFor ? { made: true as const } : {}), ...(voice ? { voice } : {}), title: partWords(one),
         ...(one.make ? { make: true as const } : { lookup: true as const }),
         ...(one.want ? { want: one.want } : {}), ...(one.period ? { period: one.period } : {}),
         background: true as const, ...(job?.askedAt ? { askedAt: job.askedAt } : {}), ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),

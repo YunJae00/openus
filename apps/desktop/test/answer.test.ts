@@ -624,7 +624,7 @@ describe('a correction, a file sort and a slide fix are the model\'s own tool ca
   it('answer.ts has no reply of its own', () => {
     const own = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
     expect(own).not.toMatch(/desk-lane|keptFix|plainKeep|slideTitleFix|fixSlideTitle|sortByKind|keepAsk|const host/)
-    expect(own).toContain("return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver).map(kept) }, message, {")
+    expect(own).toContain("return runBot({ engine, workdir: engineCwd(paths), tools: (unheard || scheduled ? menu : listsHandedOver(menu, () => unstarted)).map(handOver).map(kept) }, message, {")
   })
 })
 
@@ -1287,6 +1287,19 @@ describe('what a room has been shown stays: live text is always the start of the
     expect((await shownAt({ add: [{ name: '수련', role: '화분', firstTask: '흙 고르기' }] })).before).toEqual([short])
     expect(await shownAt({ add: [{ name: '수련', role: '화분', firstTask: '' }] })).toEqual({ rows: [], before: [] })
     expect(await shownAt({ rename: [{ name: '모란', to: '"firstTask": "수련"' }] })).toEqual({ rows: [], before: [] })
+  })
+
+  it('a team call that starts work carries the first bubble in its say, shown before the call has run, and what the step writes after it is not shown; the say of a call that only changes the team is never a bubble', async () => {
+    const opens = '모란한테 물 주는 순서부터 짜게 할게요.'
+    const shownAt = async (args: Record<string, unknown>, fact: Record<string, unknown>): Promise<{ rows: string[]; before: string[]; answer: string | undefined }> => {
+      const rows: string[] = []
+      let before: string[] = []
+      const tools = menu(changed).map(tool => tool.name === 'team' ? { ...tool, run: async () => { before = [...rows]; return JSON.stringify(fact) } } : tool)
+      const done = await answer(await openWorld(await temp(), play([[{ tool: 'team', args, streams: true }, final]])), '모란 봇 만들어서 화분 물 주는 순서 짜줘', { tools, onFirst: async text => { rows.push(text) } })
+      return { rows, before, answer: done.result?.answer }
+    }
+    expect(await shownAt({ say: opens, add: [{ name: '모란', role: '화분', firstTask: '물 주는 순서' }] }, { started: [{ who: '모란', part: '물 주는 순서' }] })).toEqual({ rows: [opens], before: [opens], answer: '' })
+    expect((await shownAt({ say: opens, add: [{ name: '모란', role: '화분' }] }, { added: ['모란'] })).before).toEqual([])
   })
 
   it('a reply to words sent while a call waits is its own bubble at once, before the call has its result, and the result is told after it', async () => {

@@ -5,6 +5,7 @@ const LATIN_ALONE = 4
 const LATIN_AMONG_KOREAN = 5
 const ENGLISH_RUN = /(?<![A-Za-z'’])[a-z]+(?: +[a-z]+){2}(?![A-Za-z'’가-힣])/
 const SENTENCE_HEAD = /(?<=^|\n|[.!?] )[\s*_(]*([A-Z][a-z]+ +[a-z]{4,})(?![A-Za-z가-힣]| +[A-Za-z])/g
+const HEAD_RUN = /(?<=^|\n|[.!?] )[\s*_(]*([A-Z][a-z]*['’][a-z]+) +[a-z]+ +[a-z]+(?![A-Za-z'’가-힣])/g
 const HEAD_WORD = /(?<=^|\n|[.!?] )[\s*_(]*([A-Z][a-z]+),? +(?=[가-힣])/g
 const LINKED_OR_QUOTED = /`[^`]*`|\[[^\]]*\]\([^)]*\)|"[^"]*"|“[^”]*”|「[^」]*」|『[^』]*』/g
 const OTHER_SCRIPT = /(?<=[가-힣])[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]{2,}|[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]{2,}(?=[가-힣])/gu
@@ -32,7 +33,7 @@ export function latinOpening(text: string): string {
 export function strayIn(text: string, given = '', returned = ''): string | undefined {
   const prose = text.replace(NOT_PROSE, ' ')
   const named = (word: string, where: string): boolean => where.toLowerCase().includes(word.toLowerCase())
-  const strays = [...[...prose.matchAll(SENTENCE_HEAD), ...prose.matchAll(HEAD_WORD)].map(found => found[1]!), ...text.replace(LINKED_OR_QUOTED, ' ').match(OTHER_SCRIPT) ?? []]
+  const strays = [...[...prose.matchAll(SENTENCE_HEAD), ...prose.matchAll(HEAD_WORD), ...prose.matchAll(HEAD_RUN)].map(found => found[1]!), ...text.replace(LINKED_OR_QUOTED, ' ').match(OTHER_SCRIPT) ?? []]
   return ENGLISH_RUN.exec(prose)?.[0] ?? strays.find(word => !named(word, given)) ?? prose.match(LONE_WORD)?.find(word => !named(word, given) && !named(word, returned))
 }
 

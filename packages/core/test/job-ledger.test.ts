@@ -329,6 +329,7 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
     expect(rows([{ ...mate('Dam and its fish market, prices, how to get there'), botId: 'b1' }, own('north pier')]), 'a name the label already says stands alone, not with the brief behind it').toBe('Rows, each one\'s first cell as written here: Dam; Sol (north pier).')
     expect(rows([{ ...mate('ferry prices for the northern islands'), brief: 'ferry prices for the northern islands and a plan by day' }, own('north pier')]), 'a label cut from a longer task heads no row').toBe('Rows, each one\'s first cell as written here: Dam; Sol (north pier).')
     expect(rows([{ ...mate('ferry prices'), brief: 'ferry prices for the northern islands and a plan by day, with the source of each' }, own('north pier')]), 'a whole label stays, whatever its brief goes on to say').toBe('Rows, each one\'s first cell as written here: Dam (ferry prices); Sol (north pier).')
+    expect(rows([{ ...mate('find the ferry prices and write a plan by day'), made: true as const }, own('north pier')]), 'a bot made for a part of a job is named for its subject, so its row is its name and not the order it was given').toMatch(/here: Dam; /)
     expect(rows([mate('west pier')])).toMatch(/^The app wrote this/)
     const live = [job([{ ...own('one walk'), state: 'working' }, { ...mate('one walk'), state: 'working' }])]
     expect(jobFacts(live, 'lead', NOW, undefined, 'lead')).toMatch(/\]: you \(one walk\) \[.+; Dam \(one walk\)/)

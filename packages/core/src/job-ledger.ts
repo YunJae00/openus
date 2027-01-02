@@ -181,7 +181,7 @@ export const ITEM_TABLE = 'Then one table, a row per item they handed back, each
 export const resultTable = (task: DelegatedTask): string => tabledParts(task).every(m => m.want) && tabledParts(task).some(m => m.want! > 1) ? ITEM_TABLE : RESULT_TABLE
 export function resultRows(task: DelegatedTask, helper?: HelperName): string {
   const parts = tabledParts(task), tags = parts.map(m => partTag(task, m)), told = ({ name, covers }: PartTag): boolean => !!name && name.trim().split(/\s+/).every(word => fold(covers).includes(fold(word))), cut = (m: TeamMember): boolean => { const whole = m.brief.replace(/\s+/g, ' ').trim(); return !!m.title && whole.length > m.title.length && clipped(whole, COVERS_CHARS) === m.title }, alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
-  return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map((tag, at) => tag.name ? tagText(alike || told(tag) || cut(parts[at]!) ? { ...tag, covers: '' } : tag, helper) : resultLabel(task, parts[at]!, helper)).join('; ')}.` : ''
+  return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map((tag, at) => tag.name ? tagText(alike || told(tag) || cut(parts[at]!) || parts[at]!.made ? { ...tag, covers: '' } : tag, helper) : resultLabel(task, parts[at]!, helper)).join('; ')}.` : ''
 }
 export function endedAlike(task: DelegatedTask): string {
   const parts = jobParts(task), facts = parts.map(partFact)

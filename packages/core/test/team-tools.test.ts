@@ -4,7 +4,7 @@ import { loadBotMemory, recordFacts } from '../src/bot-memory.js'
 import { addBotTask, createBot, loadArchivedBots, loadBots, updateBot } from '../src/bots.js'
 import { TEAM_MEMORY, teamContext, voiceOf, workOf } from '../src/company-tools.js'
 import { enqueue } from '../src/bot-inbox.js'
-import { addsWithWork, teamTool } from '../src/team-tools.js'
+import { addsWithWork, listsHandedOver, saidFirst, teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
 import type { AgentTool } from '../src/agent-loop.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -280,4 +280,40 @@ test('whether an added bot has work for now is the field alone: code compares it
   expect(handed).toEqual([{ ask: '꽃집 봇 둘 만들고 포장봇은 리본 재고부터 세어 줘', parts: [{ who: '포장봇', covers: '리본 재고 세기' }] }])
   expect(out.started).toEqual([{ who: '포장봇' }])
   expect(out.added.map(one => one.name)).toEqual(['배달봇'])
+})
+
+test('the call that makes bots and starts their work opens with what the bot does now: the sentence is the call\'s first field, it is shown only once the call being written holds work for someone, it reaches the hand-off as the words the person was told, and a call that only adds shows none', async () => {
+  const paths = await initVault(await tmpVaultRoot('team-tool-say'), { git: false })
+  const handed: { args: Record<string, unknown>; say: string | undefined }[] = []
+  const assign: AgentTool = { name: 'assign', effect: 'act', description: '', argsSchema: { type: 'object' }, run: async (args, context) => { handed.push({ args, say: context.say }); return JSON.stringify({ started: [{ who: '모종삽' }] }) } }
+  const [team] = addsWithWork([teamTool(paths, () => {}), assign], () => '텃밭 두 군데 흙 상태 봐줘')
+  const schema = team!.argsSchema as { required: string[]; properties: Record<string, unknown> }
+  expect(schema.required).toEqual(['say'])
+  expect(Object.keys(schema.properties)[0]).toBe('say')
+  await team!.run({ say: ' 모종삽한테 앞밭 흙부터 보게 할게요. ', add: [{ name: '모종삽', role: '흙 담당', firstTask: '앞밭 흙 상태' }] }, { task: '' })
+  expect(handed).toEqual([{ args: { ask: '텃밭 두 군데 흙 상태 봐줘', parts: [{ who: '모종삽', covers: '앞밭 흙 상태' }] }, say: '모종삽한테 앞밭 흙부터 보게 할게요.' }])
+  const added = JSON.parse(await team!.run({ say: '물뿌리개를 팀에 넣을게요.', add: [{ name: '물뿌리개', role: '물 담당' }] }, { task: '' }) as string) as { added: { name: string }[] }
+  expect(added.added.map(one => one.name)).toEqual(['물뿌리개'])
+  expect(handed).toHaveLength(1)
+  const opening = '{"say":"모종삽한테 앞밭 흙부터 보게 할게요.","add":[{"name":"모종삽","role":"흙 담당"'
+  expect(saidFirst('team', opening), 'no work in the call yet: nothing is shown').toBeUndefined()
+  expect(saidFirst('team', `${opening},"firstTask":"앞`)).toBe('모종삽한테 앞밭 흙부터 보게 할게요.')
+  expect(saidFirst('team', '{"add":[{"name":"모종삽","firstTask":"앞'), 'a call with work and no sentence still counts as a hand-off').toBe('')
+  expect(saidFirst('team', `${opening},"firstTask":""}]}`)).toBeUndefined()
+})
+
+test('a search for a list is a part only where work can be handed over: with no hand-off tool on the menu the search tool is untouched, and beside one it asks how many things are looked for and never passes that count on', async () => {
+  const seen: Record<string, unknown>[] = []
+  const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] }, run: async args => { seen.push(args); return 'rows' } }
+  const assign: AgentTool = { name: 'assign', effect: 'act', description: '', argsSchema: { type: 'object' }, run: async () => '' }
+  expect(listsHandedOver([search], () => false)[0]).toBe(search)
+  let free = false
+  const [counted] = listsHandedOver([search, assign], () => free)
+  expect((counted!.argsSchema as { required: string[] }).required).toEqual(['query', 'listOf'])
+  expect(JSON.parse(await counted!.run({ query: '자전거 수리점 다섯 곳', listOf: 5 }, { task: '' }) as string)).toMatchObject({ refused: { reason: 'a-list-is-handed-over', count: 5 } })
+  expect(await counted!.run({ query: '자전거 바퀴 규격', listOf: 1 }, { task: '' })).toBe('rows')
+  expect(await counted!.run({ query: '자전거 바퀴 규격' }, { task: '' })).toBe('rows')
+  free = true
+  expect(await counted!.run({ query: '자전거 수리점 다섯 곳', listOf: 5 }, { task: '' })).toBe('rows')
+  expect(seen).toEqual([{ query: '자전거 바퀴 규격' }, { query: '자전거 바퀴 규격' }, { query: '자전거 수리점 다섯 곳' }])
 })

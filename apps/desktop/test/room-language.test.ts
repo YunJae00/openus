@@ -144,6 +144,8 @@ describe('a first sentence is stored as the first bubble only when it reads in t
     for (const leaked of ['I checked the 재고 and it is all fine.', '메모를 찾았어요. I will move it to the archive now.', '메모를 찾았어요.\n\nHere is what I found so far', "I'll hand the 행사 일정 정리 to 지민, who does the 조사.", '좋아요, 창고부터 볼게요.\n\nLet 도현 to look over 장부 쪽은 내일 같이 보면 좋겠어요.', '선반은 90cm예요. 문은 still to be measured 상태라 내일 다시 재 볼게요.']) expect(readsIn(leaked, 'Korean'), leaked).toBe(false)
     for (const opened of ['Ok, 도현이 맡을게요.', 'Sure, 창고부터 볼게요.', 'Checking 창고 재고부터 볼게요.', '찾았어요. Well, 생각보다 많네요.', 'Excel 파일로 만들게요.']) expect(readsIn(opened, 'Korean'), opened).toBe(false)
     expect(readsIn('Excel 파일로 만들게요.', 'Korean', '재고표 excel로 뽑아 줘'), 'a name the person used').toBe(true)
+    expect(readsIn("We'll look at 2월 둘째 주 통영 배편 for two.", 'Korean'), 'a sentence that opens with a contraction and two small words of another language').toBe(false)
+    expect(readsIn('Figma dev mode 쪽을 볼게요.', 'Korean'), 'a name with two small words after it').toBe(true)
     expect(readsIn('가장 싼 곳은 velomart 41,000원이에요.', 'Korean'), 'a word of the bot\'s own').toBe(false)
     expect(readsIn('가장 싼 곳은 velomart 41,000원이에요.', 'Korean', '', 'seller: Velomart | 41,000원'), 'a name a tool of the turn returned').toBe(true)
     expect(readsIn('Sure, 가장 싼 곳부터 볼게요.', 'Korean', '', 'Sure thing, free shipping'), 'an opening word of the bot\'s own stays one, whatever a page holds').toBe(false)

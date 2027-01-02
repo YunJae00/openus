@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { addressed, afterTask, contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, rewriteKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { addressed, afterTask, contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, listsHandedOver, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, rewriteKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -242,7 +242,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let answered = false
   const handedOff = (): boolean => first !== undefined && (answered || (!heard.length || !replying) && delegations > 0)
   const handing: Promise<void>[] = []
-  let before = false, pledged = false, calledSince = false, leftOver = false
+  let before = false, pledged = false, calledSince = false, leftOver = false, unstarted = false
   const partsOut = async (): Promise<boolean> => { await Promise.all(handing); return delegations > 0 && !heard.length }
   const withOthers = (tool: AgentTool): boolean => !teammate && WEB_READS.has(tool.name)
   let opener: string | undefined
@@ -258,7 +258,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const joins = args['separate'] !== true || !!read && !!(read.off.length || read.swap.length || read.add.length)
     const fact = tool.run(joins && args['separate'] === true ? { ...args, separate: false } : args, ctx)
     void fact.then(text => { returned += `\n${text}` }, () => undefined)
-    if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) return; delegations++; secondJob ||= !joins; if (inGroup && !internal) handedSay ??= sayOf(args['say']); workStarts() }, () => undefined))
+    if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) { unstarted = true; return } delegations++; secondJob ||= !joins; if (inGroup && !internal) handedSay ??= sayOf(args['say']); workStarts() }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; if (withOthers(tool) && await partsOut()) return { text: PARTS_OUT }; const back = saidTo(tool); if (back) return { text: back }; const rich = await tool.runRich!(args, ctx); returned += `\n${rich.text}`; return rich } } : {}) })
   type Reading = { first: DelegatedTask; last: DelegatedTask; change: JobChange }
@@ -327,7 +327,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
     const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
     const picked = shortlist()
-    return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver).map(kept) }, message, {
+    return runBot({ engine, workdir: engineCwd(paths), tools: (unheard || scheduled ? menu : listsHandedOver(menu, () => unstarted)).map(handOver).map(kept) }, message, {
       guided: false,
       history,
       ...loop,
