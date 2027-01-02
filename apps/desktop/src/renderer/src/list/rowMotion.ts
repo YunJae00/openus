@@ -9,6 +9,7 @@ export function nextRows<T extends { room: string }>(prev: RowMotion<T> | null, 
   const before = new Map(prev.rows.map(one => [one.item.room, one]))
   const rows = items.map((item): Moving<T> => { const was = before.get(item.room); return !was || was.motion ? { item, motion: 'enter' } : { item } })
   const now = new Set(items.map(item => item.room))
+  if (prev.rows.every(one => now.has(one.item.room))) return { scope, rows }
   let at = 0
   for (const one of prev.rows) {
     if (now.has(one.item.room)) at = rows.findIndex(row => row.item.room === one.item.room) + 1

@@ -156,9 +156,9 @@ describe('avatar', () => {
     for (const loop of ['avatar-breathe', 'avatar-gaze', 'avatar-blink']) expect(css).toMatch(new RegExp(`${loop} var\\([^)]+\\) var\\(--ease[\\w-]*\\) var\\(--avatar-delay\\) infinite`))
     for (const once of ['avatar-shake', 'avatar-cheer', 'avatar-perk']) for (const rule of lines.filter(line => line.includes(`${once} var`))) expect(rule, once).toContain("[data-motion='react']")
     for (const rule of lines.filter(line => line.startsWith('.avatar') && /animation|transition/.test(line))) expect(rule.replace(/var\(--[\w-]+\)/g, ''), rule).not.toMatch(/\d(?:ms|s)\b/)
-    expect(css).toMatch(/\n\.avatar \.avatar-gaze \{ width: calc\(var\(--avatar-wander\) \* var\(--avatar-air\) \* 1cqw\); height: calc\(var\(--avatar-wander\) \* var\(--avatar-air\) \* 1cqh\); animation: [^;]+; transition: width var\(--motion-avatar-pose\) var\(--ease-in-out\), height var\(--motion-avatar-pose\) var\(--ease-in-out\); \}/)
-    expect(css).toMatch(/\n\.avatar \.avatar-scan \{ width: calc\(var\(--avatar-busy\) \* 1cqw\); animation: [^;]+; transition: width var\(--motion-avatar-pose\) var\(--ease-in-out\); \}/)
-    expect(css).toMatch(/\n\.avatar \.avatar-hop \{ height: calc\(var\(--avatar-busy\) \* var\(--avatar-bob\)\); animation: [^;]+; transition: height var\(--motion-avatar-pose\) var\(--ease-in-out\); \}/)
+    expect(css).toMatch(/\n\.avatar \.avatar-gaze \{ width: calc\(var\(--avatar-wander\) \* var\(--avatar-air\) \* 1cqw\); height: calc\(var\(--avatar-wander\) \* var\(--avatar-air\) \* 1cqh\); animation: [^;]+; \}/)
+    expect(css).toMatch(/\n\.avatar \.avatar-scan \{ width: calc\(var\(--avatar-busy\) \* 1cqw\); animation: [^;]+; \}/)
+    expect(css).toMatch(/\n\.avatar \.avatar-hop \{ height: calc\(var\(--avatar-busy\) \* var\(--avatar-bob\)\); animation: [^;]+; \}/)
     expect(css).toContain('.avatar .avatar-look { transform-origin: var(--avatar-eye); transform: scale(1, var(--avatar-lid)); }')
     expect(css).toMatch(/\n\.avatar \{[^}]*--avatar-lid: 1; --avatar-wander: 1; --avatar-busy: 0;/)
     for (const loop of ['avatar-breathe', 'avatar-bob', 'avatar-gaze', 'avatar-scan', 'avatar-blink']) {
@@ -331,7 +331,12 @@ describe('avatar', () => {
     const css = readFileSync(join(SRC, 'answer.css'), 'utf8')
     const rules = css.split('\n').filter(line => line.startsWith('.avatar'))
     expect(rules.find(line => line.startsWith('.avatar {'))).toMatch(/border-radius: 50%;/)
-    for (const size of SIZES) expect(css).toContain(`.avatar[data-size='${size}'] { width: ${size}px; height: ${size}px;`)
+    const scale = readFileSync(join(SRC, 'tokens.css'), 'utf8')
+    for (const size of SIZES) {
+      const token = { 20: 'space-5', 28: 'hit', 40: 'avatar-size', 72: 'profile-size' }[size]
+      expect(css).toContain(`.avatar[data-size='${size}'] { width: var(--${token}); height: var(--${token});`)
+      expect(scale).toContain(`--${token}: ${size}px;`)
+    }
     for (let hue = 0; hue < AVATAR_HUES; hue++) expect(css).toContain(`.avatar[data-hue='${hue}'] { background: var(--avatar-${hue}); color: var(--avatar-ink-${hue}); }`)
     expect(rules.join('\n')).not.toMatch(/gradient|box-shadow|border:|#[0-9a-f]{3,8}\b/i)
     for (const rule of rules.filter(line => line.includes('transition'))) expect(rule.slice(rule.indexOf('transition')).match(/var\(--motion[\w-]*\)/g)!.every(token => token === 'var(--motion-avatar-pose)'), rule).toBe(true)

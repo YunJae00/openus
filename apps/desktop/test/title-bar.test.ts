@@ -4,7 +4,7 @@ import { GROUND, SCRIM, TITLE_HEIGHT, titleBarColors } from '../src/main/title-b
 
 it('with a sheet open the window buttons Windows draws itself sit under the same dim layer as the page, in both themes, and come back when it closes', () => {
   expect(titleBarColors(false, false, false)).toEqual({ color: GROUND.light, symbolColor: '#4A4B50' })
-  expect(titleBarColors(false, true, false)).toEqual({ color: '#C1C1C2', symbolColor: '#3E3F44' })
+  expect(titleBarColors(false, true, false)).toEqual({ color: '#BBBBBD', symbolColor: '#3E3F44' })
   expect(titleBarColors(true, false, false)).toEqual({ color: GROUND.dark, symbolColor: '#C9C9CD' })
   expect(titleBarColors(true, true, false)).toEqual({ color: '#0E0E0F', symbolColor: '#656567' })
   const tokens = readFileSync(new URL('../src/renderer/src/tokens.css', import.meta.url), 'utf8')
@@ -25,7 +25,7 @@ it('with the list alone in the window the buttons take the colour of the list, d
   const [light, dark] = [...tokens.matchAll(/--bg-sidebar: (#[0-9A-F]{6});/g)].map(match => match[1])
   expect(titleBarColors(false, false, true)).toEqual({ color: light, symbolColor: '#4A4B50' })
   expect(titleBarColors(true, false, true)).toEqual({ color: dark, symbolColor: '#C9C9CD' })
-  expect(titleBarColors(false, true, true)).toEqual({ color: '#BBBBBD', symbolColor: '#3E3F44' })
+  expect(titleBarColors(false, true, true)).toEqual({ color: '#C1C1C2', symbolColor: '#3E3F44' })
   expect(titleBarColors(true, true, true)).toEqual({ color: '#111112', symbolColor: '#656567' })
 })
 

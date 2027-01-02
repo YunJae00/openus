@@ -45,11 +45,19 @@ test.describe.serial('minimal list', () => {
     for (const dir of dirs) await rm(dir, { recursive: true, force: true })
   })
 
-  test('the one section header is a plain title with no chevron, count or folder controls, even with old folders on disk', async () => {
+  test('the one section header expands and collapses with the keyboard, with no count or folder controls, even with old folders on disk', async () => {
     const heads = page.locator('.list-section-head')
     await expect(heads).toHaveCount(1)
     await expect(heads).toHaveText('My bots')
-    await expect(heads.locator('svg, small, button')).toHaveCount(0)
+    await expect(heads.locator('small')).toHaveCount(0)
+    const toggle = heads.getByRole('button', { name: 'My bots' })
+    await expect(toggle.locator('svg')).toHaveCount(1)
+    await toggle.press('Enter')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.getByTestId('list-row-vis-paused')).toBeHidden()
+    await toggle.press('Space')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByTestId('list-row-vis-paused')).toBeVisible()
     for (const old of ['Home', 'Money']) await expect(page.getByText(old, { exact: true })).toHaveCount(0)
     const body = page.locator('.list-body')
     await body.click({ button: 'right', position: { x: 20, y: (await body.boundingBox())!.height - 6 } })

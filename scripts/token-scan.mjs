@@ -95,6 +95,7 @@ export function scanSheet(file, text, defined, local) {
     const where = `${file}:${line}`
     const bare = value.replace(/url\([^)]*\)/gi, '').replace(/"[^"]*"|'[^']*'/g, '')
     return [
+      ...(/^(?:(?:margin|padding)(?:-[\w-]+)?|(?:row-|column-)?gap|border-radius|(?:min-|max-)?(?:width|height))$/.test(name) && /[\d.]+(?:px|rem|pt)\b/i.test(bare) ? [`${where} layout literal: ${name}: ${value}`] : []),
       ...(COLOUR_VALUE.test(bare) ? [`${where} colour literal: ${name}: ${value.slice(0, 90)}`] : []),
       ...(/^(?:-webkit-)?filter$/.test(name) && TINTING.test(bare) ? [`${where} colour changed by a filter instead of a token`] : []),
       ...(name === 'font-family' && !FAMILY.test(value) ? [`${where} font-family outside the token file`] : []),

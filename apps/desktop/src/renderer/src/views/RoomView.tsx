@@ -260,7 +260,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
           </BotMessages>
         </div>
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
-        <BotComposer botId={room} initialDraft={draft} busy={caps.stop && speaking} placeholder={caps.asks ? t('room.friendPlaceholder', { name: row?.name ?? '' }) : t('bots.placeholder')} notice={notice} activity={roomActivity(threadT(lang), messages, work, group ? undefined : self ?? { id: room, name: '' }, named)} {...caps.mentions ? { roster, onMentionOpen: poke } : {}} dropZone={zone} onSend={send} onStop={stop} />
+        <BotComposer botId={room} initialDraft={draft} busy={caps.stop && speaking} placeholder={caps.asks ? t('room.friendPlaceholder', { name: row?.name ?? '' }) : t('bots.placeholder')} notice={notice} activityIcon={bot && <Avatar name={bot.name} seed={bot.id} {...avatarFace(bot.avatar)} size={20} />} activity={roomActivity(threadT(lang), messages, work, group ? undefined : self ?? { id: room, name: '' }, named)} {...caps.mentions ? { roster, onMentionOpen: poke } : {}} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       {caps.panel && (pair
         ? <PairThread room={room} other={pair} bots={bots} messages={messages} jobs={work.jobs} lang={lang} mode={narrow ? 'sheet' : 'docked'} onClose={closePair} />

@@ -134,3 +134,11 @@ it('the panel is asked for by room, so the window that shows that room opens it,
   expect([botPanel.shown('potter'), heard]).toEqual([false, 2])
   vi.unstubAllGlobals()
 })
+
+it('a stored file and its decoded chat link occupy one dated row even with spaces in the name', () => {
+  const name = '가을 산책.md'
+  const file = { name, href: encodeURIComponent(`${UUID}-${name}`) }
+  const html = panel([{ ...about, files: [file] }, 'library', '', 'all', null], { messages: [{ role: 'assistant', text: '', files: [file], at: '2026-11-01T10:00:00' }] })
+  expect(items(html, 'library-group')).toEqual([name])
+  expect(html).not.toContain('data-testid="profile-files"')
+})

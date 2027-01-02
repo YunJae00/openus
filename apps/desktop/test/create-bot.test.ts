@@ -20,7 +20,7 @@ describe('a new bot', () => {
     expect(html).not.toMatch(/role="dialog"|<textarea|<select/)
     expect(html.match(/<input[^>]*>/g)).toEqual([expect.stringContaining('data-testid="list-search"')])
     const list = readFileSync(join(SRC, 'list/ListWindow.tsx'), 'utf8')
-    expect(list).toMatch(/const newBot = async \(\) => \{\s*setMenu\(false\)\s*setHeld\(\{ rows \}\)\s*try \{ onPick\(\(await api\.botCreate\(\{ name: t\('list\.newBot'\) \}\)\)\.id\) \} finally \{ setHeld\(null\) \}\s*\}/)
+    expect(list).toMatch(/const newBot = async \(\) => \{\s*if \(held\) return\s*setMenu\(false\)\s*setCreationError\(''\)\s*setHeld\(\{ rows \}\)\s*try \{ onPick\(\(await api\.botCreate\(\{ name: t\('list\.newBot'\) \}\)\)\.id\) \}\s*catch \(error\) \{ setCreationError\(apiErrorText\(error\)\) \}\s*finally \{ setHeld\(null\) \}\s*\}/)
     expect(list).toContain('onBot={() => void newBot()}')
     expect(list).toMatch(/if \(press\?\.to === 'new'\) \{ event\.preventDefault\(\); void newBot\(\) \}/)
     expect([en['list.newBot'], ko4['list.newBot']]).toEqual(['New bot', '새 봇'])

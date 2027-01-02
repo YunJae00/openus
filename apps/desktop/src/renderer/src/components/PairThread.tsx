@@ -7,6 +7,7 @@ import { toMessage, type BotMessage } from '../lib/botThreads.js'
 import { pairRows } from '../lib/pairThread.js'
 import { partNote, partOf } from '../lib/sentTurn.js'
 import { threadT, type ThreadLang } from '../lib/threadLang.js'
+import { useLeaving } from '../lib/useLeaving.js'
 import { useEscape } from '../lib/useEscape.js'
 import { Avatar, avatarFace } from './Avatar.js'
 import { RequestLine, type Speaker } from './BotMessages.js'
@@ -26,11 +27,12 @@ function useOtherRoom(other: string): { messages: BotMessage[]; jobs: RoomJobsDt
 }
 
 export function PairThread({ room, other, bots, messages, jobs, lang, mode, onClose }: { room: string; other: string; bots: readonly BotDto[]; messages: readonly BotMessage[]; jobs: RoomJobsDto; lang: ThreadLang; mode: 'docked' | 'sheet'; onClose(): void }) {
+  const [, attach] = useLeaving<HTMLElement>('--motion-slow')
   const theirs = useOtherRoom(other)
   useEscape(onClose)
   const face = (id: string, name = ''): Speaker => { const bot = bots.find(one => one.id === id); return { id, name: bot?.name.trim() || name, ...bot?.avatar ? { avatar: bot.avatar } : {} } }
   const rows = pairRows(room, other, messages, theirs.messages), pair = [face(room), face(other, rows.find(row => row.room === room)?.message.by?.name)]
-  return <aside className="work-panel pair-thread" data-testid="pair-thread" data-mode={mode} aria-label={t('pair.threads')}>
+  return <aside ref={attach} className="work-panel pair-thread" data-testid="pair-thread" data-mode={mode} aria-label={t('pair.threads')}>
     <header className="work-panel-head">
       <span className="pair-faces">{pair.map(one => <Avatar key={one.id} name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} />)}</span>
       <strong className="work-panel-title" data-testid="pair-title">{pair.map(one => one.name).join(', ')}</strong>

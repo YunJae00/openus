@@ -1,9 +1,11 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { moveTab } from '../lib/tabRow.js'
+import { useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { FileText, Globe, Image as ImageIcon, Search, X } from 'lucide-react'
 import type { BotProfile, ListRow, ProfileRoutine } from 'core'
 import type { BotDto } from '../../../shared/types.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { ChatAttachment } from '../components/ChatAttachment.js'
+import { useLeaving } from '../lib/useLeaving.js'
 import { useEscape } from '../lib/useEscape.js'
 import { linkedFiles } from '../markdown.js'
 import { api } from '../api.js'
@@ -70,13 +72,16 @@ export function libraryGroups(items: readonly LibraryItem[], query: string, kind
 const KINDS: readonly (LibraryKind | 'all')[] = ['all', 'file', 'image', 'page']
 const KIND_ICON = { file: FileText, image: ImageIcon, page: Globe }
 
-function Library({ about, messages, onFile }: { about: BotProfile | null; messages: readonly Filed[]; onFile(href: string): void }) {
+function Library({ about, messages, onFile }: { about: BotProfile | null | undefined; messages: readonly Filed[]; onFile(href: string): void }) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<LibraryKind | 'all'>('all')
   const [shown, setShown] = useState<string | null>(null)
-  const items = libraryItems(messages)
+  const items = useMemo(() => libraryItems(messages), [messages])
   const groups = libraryGroups(items, query, kind)
-  const earlier = (about?.files ?? []).filter(file => !items.some(item => item.open === file.href) && (kind === 'all' || kind === (IMAGE.test(file.name) ? 'image' : 'file')) && file.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const listed = useMemo(() => new Set(items.map(item => item.open)), [items])
+  const earlier = (about?.files ?? []).flatMap(file => {
+    try { return [{ ...file, href: decodeURIComponent(file.href) }] } catch { return [] }
+  }).filter(file => !listed.has(file.href) && (kind === 'all' || kind === (IMAGE.test(file.name) ? 'image' : 'file')) && file.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return <div className="library" data-testid="library">
     <label className="list-search"><Search size={15} aria-hidden /><input type="search" data-testid="library-search" placeholder={t('panel.search')} aria-label={t('panel.search')} value={query} onChange={event => setQuery(event.target.value)} /></label>
     <div className="library-kinds" role="group" aria-label={t('panel.kind')}>{KINDS.map(one => <button key={one} type="button" className="library-kind" data-testid={`library-kind-${one}`} aria-pressed={kind === one} onClick={() => setKind(one)}>{t(`panel.${one}`)}</button>)}</div>
@@ -96,7 +101,7 @@ function Library({ about, messages, onFile }: { about: BotProfile | null; messag
       <h3>{t('profile.files')}</h3>
       <ul>{earlier.map(file => <li key={file.href}><button type="button" className="profile-file" onClick={() => onFile(file.href)}><FileText size={14} aria-hidden />{file.name}</button></li>)}</ul>
     </section>}
-    {!groups.length && !earlier.length && <p className="known-none" data-testid="library-none">{t(items.length || about?.files.length ? 'list.noMatches' : 'profile.none')}</p>}
+    {about && !groups.length && !earlier.length && <p className="known-none" data-testid="library-none">{t(items.length || about?.files.length ? 'list.noMatches' : 'profile.none')}</p>}
   </div>
 }
 
@@ -129,16 +134,24 @@ export function useBotPanel(room: string): boolean {
 }
 
 export function BotPanel({ row, messages, pairs = [], onPair, mode, screen, onClose, onFile }: { row: ListRow; messages: readonly Filed[]; pairs?: readonly Pick<BotDto, 'id' | 'name' | 'avatar'>[]; onPair?: (other: string) => void; mode: 'docked' | 'sheet'; screen?: ReactNode; onClose(): void; onFile(href: string): void }) {
-  const [about, setAbout] = useState<BotProfile | null>(null)
+  const [about, setAbout] = useState<BotProfile | null>()
   const [tab, setTab] = useState<'activity' | 'library'>('activity')
-  useEffect(() => { void api.botProfile(row.room).then(setAbout, () => setAbout(null)) }, [row.room, messages.length])
+  const [, attach] = useLeaving<HTMLElement>('--motion-slow')
+  const [attempt, retry] = useReducer((count: number) => count + 1, 0)
+  useEffect(() => {
+    let active = true
+    void api.botProfile(row.room).then(value => { if (active) setAbout(value) }, () => { if (active) setAbout(null) })
+    return () => { active = false }
+  }, [row.room, messages.length, attempt])
   useEscape(onClose)
-  return <aside className="work-panel bot-panel" data-testid="profile-sheet" data-mode={mode} aria-label={t('list.profile')}>
+  return <aside ref={attach} className="work-panel bot-panel" data-testid="profile-sheet" data-mode={mode} aria-label={t('list.profile')}>
     <header className="work-panel-head">
-      <div className="work-tabs" role="tablist">{(['activity', 'library'] as const).map(one => <button key={one} type="button" role="tab" className="work-tab" data-testid={`panel-tab-${one}`} aria-selected={tab === one} onClick={() => setTab(one)}>{t(`panel.${one}`)}</button>)}</div>
+      <div className="work-tabs" role="tablist" onKeyDown={moveTab}>{(['activity', 'library'] as const).map(one => <button key={one} type="button" role="tab" className="work-tab" data-testid={`panel-tab-${one}`} aria-selected={tab === one} tabIndex={tab === one ? 0 : -1} onClick={() => setTab(one)}>{t(`panel.${one}`)}</button>)}</div>
       <button type="button" className="work-panel-act" data-testid="panel-close" aria-label={t('list.close')} title={t('list.close')} onClick={onClose}><X size={15} aria-hidden /></button>
     </header>
-    <div className="bot-panel-body" role="tabpanel">
+    <div key={tab} className="bot-panel-body" role="tabpanel" data-motion="enter">
+      {about === undefined && <p className="known-none" role="status">{t('settingsUi.loading')}</p>}
+      {about === null && <button type="button" className="secondary" onClick={() => { setAbout(undefined); retry() }}>{t('settings.retry')}</button>}
       {tab === 'activity' ? <div className="profile">
         <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
         <h2 data-testid="profile-name">{row.name}</h2>

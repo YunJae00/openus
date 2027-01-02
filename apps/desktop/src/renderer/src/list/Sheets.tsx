@@ -1,3 +1,4 @@
+import { moveTab } from '../lib/tabRow.js'
 import { Check, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ListRow, SharedView } from 'core'
@@ -175,8 +176,8 @@ export function AddFriendSheet({ onClose }: { onClose(): void }) {
         <button className="list-pill tint" data-testid="friend-done" onClick={onClose}>{t('friendSheet.done')}</button>
       </div>
       : <>
-        <div className="segmented" role="tablist">
-          {(['give', 'take'] as const).map(one => <button key={one} role="tab" aria-selected={side === one} data-testid={`friend-${one}`} onClick={() => pick(one)}>{t(one === 'give' ? 'friendSheet.give' : 'friendSheet.take')}</button>)}
+        <div className="segmented" role="tablist" onKeyDown={moveTab}>
+          {(['give', 'take'] as const).map(one => <button key={one} role="tab" aria-selected={side === one} tabIndex={side === one ? 0 : -1} data-testid={`friend-${one}`} onClick={() => pick(one)}>{t(one === 'give' ? 'friendSheet.give' : 'friendSheet.take')}</button>)}
         </div>
         {side === 'give'
           ? <ol className="friend-steps">

@@ -18,7 +18,7 @@ import { PaneGrip } from './PaneGrip.js'
 import { useBrowserViewport } from '../lib/useBrowserViewport.js'
 import { browserAddress } from '../lib/browser-start.js'
 import { useComposingGuard } from '../lib/composing.js'
-import { keepTabInView } from '../lib/tabRow.js'
+import { keepTabInView, moveTab } from '../lib/tabRow.js'
 import { motionMs } from '../lib/motion.js'
 
 const WIDTH_KEY = 'engram.webpane.width'
@@ -85,11 +85,11 @@ function BrowserTabs({ tabs, channel }: { tabs: BrowserTabDto[]; channel: string
   const { showToast } = useShellState()
   if (!tabs.length) return null
   return (
-    <div className="browser-tabs" data-testid="browser-tabs" role="tablist" aria-label={t('web.tabs')}>
+    <div className="browser-tabs" data-testid="browser-tabs" role="tablist" onKeyDown={moveTab} aria-label={t('web.tabs')}>
       {tabs.map(tab => {
         const blank = !tab.url || tab.url === 'about:blank'
         const name = tab.title || (blank ? t('web.newTab') : tab.url.replace(/^https?:\/\//, ''))
-        return <button key={tab.id} ref={tab.active ? keepTabInView : undefined} type="button" role="tab" className="browser-tab" aria-selected={tab.active} aria-busy={tab.loading} title={name} onClick={() => { if (!tab.active) void api.agentTab(channel, tab.id).catch((error: unknown) => showToast(apiErrorText(error))) }}>{tab.loading ? <LoaderCircle size={13} className="computer-spinner" aria-label={t('web.opening')} /> : <Globe size={13} aria-hidden />}<span>{name}</span></button>
+        return <button key={tab.id} ref={tab.active ? keepTabInView : undefined} type="button" role="tab" className="browser-tab" aria-selected={tab.active} tabIndex={tab.active ? 0 : -1} aria-busy={tab.loading} title={name} onClick={() => { if (!tab.active) void api.agentTab(channel, tab.id).catch((error: unknown) => showToast(apiErrorText(error))) }}>{tab.loading ? <LoaderCircle size={13} className="computer-spinner" aria-label={t('web.opening')} /> : <Globe size={13} aria-hidden />}<span>{name}</span></button>
       })}
     </div>
   )

@@ -51,8 +51,8 @@ describe('design tokens', () => {
 
   it('holds the planned palette for both themes in one file', () => {
     const plan: Record<Theme, Record<string, string>> = {
-      light: { '--bg-window': '#FFFFFF', '--bg-sidebar': '#F7F7F8', '--bg-raised': '#FFFFFF', '--fill-card': '#F1F1F3', '--text': '#202124', '--text-2': '#4A4B50', '--text-3': '#626369', '--accent': '#2563EB', '--accent-strong': '#1D4ED8', '--accent-text': '#1D4ED8', '--on-accent': '#FFFFFF', '--badge': '#2563EB', '--ok': '#1F6F44', '--danger-text': '#AF3428', '--line': 'rgba(32, 33, 36, 0.10)', '--fill-selected': 'rgba(32, 33, 36, 0.08)', '--avatar-bg': '#EEEEF0' },
-      dark: { '--bg-window': '#1B1B1D', '--bg-sidebar': '#222224', '--bg-raised': '#2A2A2D', '--fill-card': '#2A2A2D', '--text': '#F1F1F2', '--text-2': '#C9C9CD', '--text-3': '#AEAEB4', '--accent': '#2563EB', '--accent-strong': '#1D4ED8', '--accent-text': '#8AB8FF', '--on-accent': '#FFFFFF', '--badge': '#2563EB', '--ok': '#5FCB8E', '--danger-text': '#FF9388', '--line': 'rgba(241, 241, 242, 0.10)', '--fill-selected': 'rgba(241, 241, 242, 0.11)', '--avatar-bg': '#D9D9DD' },
+      light: { '--bg-window': '#F7F7F8', '--bg-sidebar': '#FFFFFF', '--bg-raised': '#FFFFFF', '--fill-card': '#EBECEF', '--text': '#202124', '--text-2': '#4A4B50', '--text-3': '#595C63', '--accent': '#0866C5', '--accent-strong': '#1D4ED8', '--accent-text': '#1D4ED8', '--on-accent': '#FFFFFF', '--badge': '#0866C5', '--ok': '#19653C', '--danger-text': '#AF3428', '--line': 'rgba(32, 33, 36, 0.10)', '--fill-selected': 'rgba(32, 33, 36, 0.08)', '--avatar-bg': '#EEEEF0' },
+      dark: { '--bg-window': '#1B1B1D', '--bg-sidebar': '#222224', '--bg-raised': '#2A2A2D', '--fill-card': '#2A2A2D', '--text': '#F1F1F2', '--text-2': '#C9C9CD', '--text-3': '#AEAEB4', '--accent': '#0866C5', '--accent-strong': '#1D4ED8', '--accent-text': '#8AB8FF', '--on-accent': '#FFFFFF', '--badge': '#0866C5', '--ok': '#5FCB8E', '--danger-text': '#FF9388', '--line': 'rgba(241, 241, 242, 0.10)', '--fill-selected': 'rgba(241, 241, 242, 0.11)', '--avatar-bg': '#D9D9DD' },
     }
     for (const theme of ['light', 'dark'] as const) for (const [name, value] of Object.entries(plan[theme])) expect(raw(theme, name), `${theme} ${name}`).toBe(value)
     const { oneSided } = themeTokens(tokens)
@@ -60,10 +60,10 @@ describe('design tokens', () => {
     for (const sheet of ['styles.css', 'list.css', 'room.css', 'answer.css']) expect(readFileSync(join(SRC, sheet), 'utf8'), sheet).not.toMatch(/\[data-theme='(light|dark)'\] \{/)
   })
 
-  it('sets every screen in the bundled Korean font, with one type scale, and code in the bundled mono', () => {
-    expect(raw('root', '--font')).toMatch(/^'Pretendard Variable', Pretendard, -apple-system, /)
+  it('sets every screen in the system font with a bundled Korean fallback, with one type scale, and code in the bundled mono', () => {
+    expect(raw('root', '--font')).toBe("system-ui, 'Pretendard Variable', sans-serif")
     expect(raw('root', '--mono')).toMatch(/^'Spline Sans Mono', ui-monospace, .*'Pretendard Variable', monospace$/)
-    const scale = { '--t-display': '700 22px/30px', '--t-title': '600 16px/22px', '--t-name': '600 14px/20px', '--t-chat': '400 15px/24px', '--t-body': '400 14px/21px', '--t-secondary': '400 13px/20px', '--t-caption': '500 12px/18px', '--t-micro': '600 11px/14px' }
+    const scale = { '--t-display': '700 22px/30px', '--t-title': '600 16px/22px', '--t-name': '500 14px/20px', '--t-chat': '400 15px/24px', '--t-body': '400 14px/21px', '--t-secondary': '400 13px/20px', '--t-caption': '500 12px/18px', '--t-micro': '600 11px/14px' }
     for (const [name, value] of Object.entries(scale)) expect(raw('root', name), name).toBe(`${value} var(--font)`)
     const fonts = readFileSync(join(SRC, 'assets/fonts/fonts.css'), 'utf8')
     expect(fonts.match(/font-display: block;/g)).toHaveLength(2)
@@ -75,11 +75,11 @@ describe('design tokens', () => {
   })
 
   it('keeps the planned radii, spacing steps and motion, and a neutral stop control', () => {
-    const root: Record<string, string> = { '--radius-chip': '6px', '--radius-row': '10px', '--radius-box': '14px', '--radius-bubble': '18px', '--radius-composer': '22px', '--space-1': '4px', '--space-2': '8px', '--space-3': '12px', '--space-4': '16px', '--space-5': '20px', '--space-6': '24px', '--space-8': '32px', '--motion': '160ms', '--motion-slow': '220ms', '--ease': 'cubic-bezier(0.2, 0.8, 0.2, 1)', '--chat-column': '760px', '--panel-width': '360px', '--title-height': '48px' }
+    const root: Record<string, string> = { '--radius-chip': '6px', '--radius-row': '16px', '--radius-box': '16px', '--radius-bubble': '20px', '--radius-composer': '24px', '--space-1': '4px', '--space-2': '8px', '--space-3': '12px', '--space-4': '16px', '--space-5': '20px', '--space-6': '24px', '--space-8': '32px', '--motion': '160ms', '--motion-slow': '220ms', '--ease': 'cubic-bezier(0.2, 0.8, 0.2, 1)', '--chat-column': '760px', '--panel-width': '360px', '--title-height': '48px' }
     for (const [name, value] of Object.entries(root)) expect(raw('root', name), name).toBe(value)
     const room = readFileSync(join(SRC, 'room.css'), 'utf8')
     expect(room).toContain('.chat-send-btn.bubble-stop { background: var(--text); color: var(--bg-window); }')
-    expect(room).toContain('.bubble-msg.user { max-width: min(72%, var(--bubble-max)); padding: 9px 14px; background: var(--accent); color: var(--on-accent); }')
+    expect(room).toContain('.bubble-msg.user { max-width: min(72%, var(--bubble-max)); padding: var(--space-3) var(--space-4); background: var(--accent); color: var(--on-accent); }')
     expect(room).toMatch(/\.bubble-msg\.assistant \{[^}]*padding: var\(--space-3\) var\(--space-4\); background: var\(--fill-card\);/)
     expect(room).not.toMatch(/\.bubble-(msg|turn|caption)[^{]*\{[^}]*(box-shadow|border:)/)
   })
@@ -290,7 +290,7 @@ describe('thread layout', () => {
     const floor = Number(/min-width: (\d+)em;/.exec(cell)![1]), pad = 2 * px('space-3'), bubble = px('card-max') - 2 * px('space-4') - 2
     expect(cell).toContain('word-break: keep-all;')
     expect(cell).toContain('overflow-wrap: normal;')
-    expect(cell).toContain('padding: 9px var(--space-3);')
+    expect(cell).toContain('padding: var(--space-2) var(--space-3);')
     expect(floor).toBeGreaterThanOrEqual(9)
     expect(4 * (floor * 14 + pad)).toBeLessThanOrEqual(bubble)
     expect(sheet).toMatch(/\.answer-table :is\(th, td\)\[data-cell='short'\] \{ min-width: 0; max-width: none; white-space: nowrap; \}/)
@@ -300,4 +300,10 @@ describe('thread layout', () => {
     expect(link).toContain('text-overflow: ellipsis;')
     expect(Number(/max-width: (\d+)em;/.exec(link)![1]) * 14 + pad + 2 * (floor * 14 + pad), 'a link column and two prose columns fit the widest bubble').toBeLessThanOrEqual(bubble)
   })
+})
+
+it('keeps layout dimensions on the spacing and corner scales in every sheet', () => {
+  const check = (rule: string) => scanSheet('layout.css', `.row { ${rule} }`, new Set(['--space-3', '--radius-row']), new Set())
+  for (const rule of ['padding: 0 7px', 'margin-inline-start: -3px', 'gap: 1rem', 'border-radius: 9px', 'column-gap: calc(1pt + 2%)', 'width: 36px', 'min-height: 14px', 'max-width: min(90%, 350px)']) expect(check(rule)).toHaveLength(1)
+  expect(check('gap: var(--space-3); margin: 0 auto; border-radius: var(--radius-row)')).toEqual([])
 })

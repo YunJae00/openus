@@ -34,7 +34,7 @@ it('forgets the oldest frames past the limit', () => {
 it('keeps the frame at its own aspect from one ratio variable, narrower when the window is short, never stretched', () => {
   expect(css).not.toMatch(/@property --pc-ratio/)
   expect(rule('.preview-card-stage')).toContain('aspect-ratio: var(--pc-ratio, 1.6)')
-  expect(rule('.preview-card-stage')).toContain('width: min(100%, calc(min(70vh, 640px) * var(--pc-ratio, 1.6)))')
+  expect(rule('.preview-card-stage')).toContain('width: min(100%, calc(min(70vh, var(--card-max)) * var(--pc-ratio, 1.6)))')
   expect(rule('.preview-card-stage')).not.toMatch(/[^-]height:|max-height|animation/)
   expect(rule('.preview-card-stage :is(img, canvas)')).toContain('object-fit: cover')
   expect(rule('.preview-card-stage canvas')).toContain('transition: opacity var(--motion) var(--ease)')

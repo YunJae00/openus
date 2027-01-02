@@ -15,6 +15,7 @@ interface Props {
   placeholder: string
   notice?: ReactNode
   activity: Activity | null
+  activityIcon?: ReactNode
   roster?: readonly Mentionable[]
   onMentionOpen?(): void
   dropZone?: RefObject<HTMLElement | null>
@@ -22,7 +23,7 @@ interface Props {
   onStop(): void
 }
 
-export function BotComposer({ botId, initialDraft, busy, placeholder, notice, activity, roster, onMentionOpen, dropZone, onSend, onStop }: Props) {
+export function BotComposer({ botId, initialDraft, busy, placeholder, notice, activity, activityIcon, roster, onMentionOpen, dropZone, onSend, onStop }: Props) {
   const [value, setValue] = useState(initialDraft)
   const attachments = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(botId).attachments)
   const valueRef = useRef(value)
@@ -65,7 +66,7 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, notice, ac
 
   return (
     <div className="bots-write">
-      <ActivityLine now={activity} />
+      <ActivityLine now={activity} icon={activityIcon} />
       <ChatComposer
         testId="bots-input"
         autoFocus

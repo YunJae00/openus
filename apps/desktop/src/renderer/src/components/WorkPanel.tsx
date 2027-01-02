@@ -3,7 +3,7 @@ import { AppWindow, LoaderCircle, Maximize2, X } from 'lucide-react'
 import { api } from '../api.js'
 import { threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { webPane } from '../lib/webPane.js'
-import { keepTabInView } from '../lib/tabRow.js'
+import { keepTabInView, moveTab } from '../lib/tabRow.js'
 import { setAppPreviewVisible } from '../lib/appPreviewStream.js'
 import { useLeaving } from '../lib/useLeaving.js'
 import { usePaneWidth } from '../lib/paneWidth.js'
@@ -51,8 +51,8 @@ export interface Seat { lane: string; id: string; name: string; avatar?: BotDto[
 
 export function SeatTabs({ seats, lane, lang, onSeat }: { seats: readonly Seat[]; lane: string; lang: ThreadLang; onSeat(lane: string): void }) {
   if (!seats.length) return null
-  return <div className="work-seats" role="tablist" aria-label={threadWords(lang).workPreview.whose} data-testid="work-seats">{seats.map(seat =>
-    <button key={seat.lane} type="button" role="tab" className="work-seat" data-testid={`work-seat-${seat.id}`} aria-selected={seat.lane === lane} onClick={() => onSeat(seat.lane)}>
+  return <div className="work-seats" role="tablist" onKeyDown={moveTab} aria-label={threadWords(lang).workPreview.whose} data-testid="work-seats">{seats.map(seat =>
+    <button key={seat.lane} type="button" role="tab" className="work-seat" data-testid={`work-seat-${seat.id}`} aria-selected={seat.lane === lane} tabIndex={seat.lane === lane ? 0 : -1} onClick={() => onSeat(seat.lane)}>
       <Avatar name={seat.name} seed={seat.id} {...avatarFace(seat.avatar)} size={20} /><span>{seat.name}</span>
     </button>)}</div>
 }

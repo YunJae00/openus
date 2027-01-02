@@ -180,13 +180,17 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages: show
   const runEnd = runEnds(shown, shown.map((m, i) => (turnAt[i]! && !m.streaming) || (!m.sent && !m.event && m.role === 'user' && !!m.by)), dividers, sender)
   const marks = pairMarks(shown, one => !!partOf(one, jobs)?.result)
   const handed = sentMarks(shown, (job, part) => !!jobs.jobs.find(one => one.id === job)?.parts.find(one => one.id === part)?.result)
+  const lastUser = shown.reduce((last, message, index) => message.role === 'user' ? index : last, -1)
+  const seenJobs = new Set<string>()
   let before: BotMessage | undefined
   return <ChatFiles.Provider value={linkedFiles(shown)}>
     {shown.map((m, i) => {
       if (m.sent) {
         const job = m.sent.job
+        const first = !seenJobs.has(job)
+        seenJobs.add(job)
         return <Fragment key={firstKey + i}>
-          {shown.find(one => one.sent?.job === job) === m && <JobCard job={job} turn={m.key} rows={cardRows(jobs.jobs.find(one => one.id === job))} lang={lang} bots={bots} arrived={arrivedAt(open.current, firstKey + i)} />}
+          {first && <JobCard job={job} turn={m.key} rows={cardRows(jobs.jobs.find(one => one.id === job))} lang={lang} bots={bots} arrived={arrivedAt(open.current, firstKey + i)} />}
           {!!handed[i]?.length && <div className="pair-marks" data-testid="pair-marks">{handed[i].map(mark => <PairMarker key={mark.other} mark={mark} bots={bots} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} onOpen={onPair} />)}</div>}
         </Fragment>
       }
@@ -206,7 +210,7 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages: show
       const arrived = arrivedAt(open.current, firstKey + i), noted = arrived || arrivedAt(notes.current, firstKey + i)
       return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn {...m.role === 'user' && m.re ? { quote: replyQuote(shown, m.re, bots, self, lang) } : {}} onReply={!m.streaming && !failed(m) ? onReply : undefined} message={m} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} stamp={runEnd[i]!} roster={roster}
-        fold={group && !jobs.jobs.some(job => m.key?.startsWith(`${job.id}:`))} past={shown.slice(i + 1).some(later => later.role === 'user')} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
+        fold={group && !jobs.jobs.some(job => m.key?.startsWith(`${job.id}:`))} past={i < lastUser} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
         onResend={!busy && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>
     })}
     {foot && <div className={arrivedAt(notes.current, FOOT) ? 'turn-after arrived' : 'turn-after'}>{withRise(foot, arrivedAt(notes.current, FOOT))}</div>}

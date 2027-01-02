@@ -64,9 +64,9 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(send).toHaveCSS('color', await resolvedColor(page, 'var(--on-accent)'))
       expect(Math.abs((await box(page, `${VIEW} .bots-write .chat-send-btn`)).width - 32)).toBeLessThanOrEqual(1)
 
-      await expect(page.locator(BOX)).toHaveCSS('border-top-left-radius', '22px')
+      await expect(page.locator(BOX)).toHaveCSS('border-top-left-radius', '24px')
       const resting = (await box(page, BOX)).height
-      expect(Math.abs(resting - 46)).toBeLessThanOrEqual(2)
+      expect(Math.abs(resting - 48)).toBeLessThanOrEqual(2)
       const row = await page.locator(`${VIEW} .bots-write`).evaluate(node => { const [field, add, go] = ['textarea', '.chat-add-button', '.chat-send-btn'].map(one => node.querySelector(one)!.getBoundingClientRect()); return { between: field!.left >= add!.right && field!.right <= go!.left, beside: Math.abs(field!.bottom - add!.bottom), level: Math.abs(add!.top - go!.top), apart: go!.left - add!.right } })
       expect(row.between).toBe(true)
       expect(row.beside).toBeLessThanOrEqual(1)
@@ -75,7 +75,7 @@ for (const theme of ['light', 'dark'] as const) {
 
       await input.fill('a\nb\nc')
       await expect.poll(async () => (await box(page, BOX)).height).toBe(resting + 48)
-      await expect(page.locator(BOX)).toHaveCSS('border-top-left-radius', '22px')
+      await expect(page.locator(BOX)).toHaveCSS('border-top-left-radius', '24px')
       await input.fill('hi')
       await expect.poll(async () => (await box(page, BOX)).height).toBe(resting)
 
@@ -128,7 +128,9 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(empty.getByTestId('bot-empty')).toBeVisible()
       await expect(empty.locator('[data-testid="welcome-input"], [data-testid="bot-welcome"]')).toHaveCount(0)
       expect(parseFloat(await css(empty, BOX, 'border-top-left-radius'))).toBeGreaterThanOrEqual(22)
-      const emptySend = await box(empty, `${VIEW} .bots-write .chat-send-btn`)
+      const mic = empty.getByTestId('bots-input-mic')
+      const emptySend = await box(empty, await mic.count() ? '.chat-mic' : `${VIEW} .bots-write .chat-send-btn`)
+      if (await mic.count()) await expect(empty.getByTestId('bots-input-send')).toBeHidden()
       expect(Math.abs(emptySend.width - 32)).toBeLessThanOrEqual(1)
     } finally {
       await closeTestApp(app)

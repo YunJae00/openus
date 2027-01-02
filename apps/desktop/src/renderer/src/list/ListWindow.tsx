@@ -1,7 +1,9 @@
-import { AudioLines, Plus, Search, Settings, Star, X } from 'lucide-react'
+import { moveTab } from '../lib/tabRow.js'
+import { AudioLines, ChevronDown, LoaderCircle, Plus, Search, Settings, Star, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { ListRow, ListRows, ListSection } from 'core'
 import type { EngramEvent } from '../../../shared/types.js'
+import { apiErrorText } from '../lib/errorText.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
@@ -79,18 +81,20 @@ function Row({ row, motion, query, selected, avatars, onPick, onDetach, onProfil
     void Promise.all(node.getAnimations().map(one => one.finished)).then(() => { if (live) onSettled(row.room) }, () => undefined)
     return () => { live = false }
   }, [motion, row.room, onSettled])
+  const preview = query ? rowPreview(row) : rowWaiting(row) || rowPreview(row)
+  const label = rowLabel(row)
   const click = (event: MouseEvent) => { if (event.metaKey || event.ctrlKey) onDetach(row.room); else onPick(row.room) }
   return <li ref={box} className="list-row" data-testid={`list-row-${row.room}`} data-kind={row.kind} data-motion={motion}>
-    <button className="list-row-main" aria-current={selected === row.room || undefined} onClick={click} onDoubleClick={() => onDetach(row.room)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={rowLabel(row)} title={rowLabel(row)}>
-      <span className="list-row-face" onClick={event => { event.stopPropagation(); if (row.kind !== 'group') onProfile(row) }}><Faces row={row} avatars={avatars} /></span>
-      <span className="list-row-text">
+    <button className="list-row-main" aria-current={selected === row.room || undefined} onClick={click} onDoubleClick={() => onDetach(row.room)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={label} title={[label, preview].filter(Boolean).join('\n')}>
+      <span className="list-row-face" onClick={event => { event.stopPropagation(); if (row.kind === 'group') click(event); else onProfile(row) }}><Faces row={row} avatars={avatars} /></span>
+      <span className="list-row-text" data-quiet={!query && !row.working && !row.waiting && !row.queued && !row.failed && !row.unread || undefined}>
         <span className="list-row-top">
           <span className="list-row-name"><Found text={row.name} query={query} /></span>
           {row.primary && <Star className="list-row-star" data-testid="list-primary" size={12} role="img" aria-label={t('list.lead')} />}
           <time className="list-row-time">{rowTime(row.at)}</time>
         </span>
         <span className="list-row-top">
-          <span className="list-row-line" data-working={row.working || undefined} data-waiting={row.waiting || undefined} data-queued={row.queued || undefined}><Found text={query ? rowPreview(row) : rowWaiting(row) || rowPreview(row)} query={query} clipped /></span>
+          <span className="list-row-line" data-working={row.working || undefined} data-waiting={row.waiting || undefined} data-queued={row.queued || undefined}><Found text={preview} query={query} clipped /></span>
           {row.unread > 0 && <span className="list-badge" data-testid="list-unread">{row.unread > 99 ? '99+' : row.unread}</span>}
         </span>
       </span>
@@ -101,11 +105,15 @@ function Row({ row, motion, query, selected, avatars, onPick, onDetach, onProfil
 export const sectionKey = (section: ListSection): string => section.group ? '\ngroups' : section.friend ?? ''
 
 function Section({ section, rows, ...actions }: { section: ListSection; rows: Moving<Shown>[] } & RowActions) {
+  const [collapsed, setCollapsed] = useState(false)
+  const added = rows.some(one => one.motion === 'enter')
+  useEffect(() => { if (added) setCollapsed(false) }, [added])
+  const expanded = !collapsed || !!actions.query || added
   const title = section.group ? t('list.groups') : section.owner === undefined ? t('list.mine') : t('list.friendBots', { owner: section.owner })
   const leaving = sectionLeaving(rows)
   return <section className="list-section" data-testid={section.group ? 'list-section-group' : section.owner === undefined ? 'list-section-mine' : 'list-section-friend'} aria-label={title}>
-    <h2 className="list-section-head" data-motion={leaving ? 'leave' : undefined}>{section.owner !== undefined && <i className="list-dot" data-on={section.connected || undefined} role="img" aria-label={t(section.connected ? 'list.online' : 'list.offline')} />}{title}</h2>
-    <ul className="list-rows">{rows.map(one => <Row key={one.item.room} row={one.item.row} motion={one.motion} {...actions} />)}</ul>
+    <h2 className="list-section-head" data-motion={leaving ? 'leave' : undefined}><button type="button" aria-expanded={expanded} disabled={!!actions.query} onClick={() => setCollapsed(!collapsed)}>{section.owner !== undefined && <i className="list-dot" data-on={section.connected || undefined} role="img" aria-label={t(section.connected ? 'list.online' : 'list.offline')} />}{title}<ChevronDown size={14} aria-hidden /></button></h2>
+    <ul className="list-rows" hidden={!expanded}>{rows.map(one => <Row key={one.item.room} row={one.item.row} motion={one.motion} {...actions} />)}</ul>
   </section>
 }
 
@@ -136,6 +144,7 @@ export function ListBody({ rows: latest, personName, selected, notices, onPick, 
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState(false)
   const [sheet, setShown] = useState<'friend' | 'me' | 'group' | ListRow | null>(null)
+  const [creationError, setCreationError] = useState('')
   const [held, setHeld] = useState<{ rows: ListRows | null } | null>(null)
   const rows = held ? held.rows : latest
   const root = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null), plus = useRef<HTMLButtonElement>(null), opener = useRef<HTMLElement | null>(null)
@@ -146,13 +155,17 @@ export function ListBody({ rows: latest, personName, selected, notices, onPick, 
   }
   const me = personName.trim() || t('list.me')
   const newBot = async () => {
+    if (held) return
     setMenu(false)
+    setCreationError('')
     setHeld({ rows })
-    try { onPick((await api.botCreate({ name: t('list.newBot') })).id) } finally { setHeld(null) }
+    try { onPick((await api.botCreate({ name: t('list.newBot') })).id) }
+    catch (error) { setCreationError(apiErrorText(error)) }
+    finally { setHeld(null) }
   }
   const travel = (event: KeyboardEvent<HTMLDivElement>) => {
     if (sheet || menu || event.nativeEvent.isComposing || event.keyCode === 229) return
-    const items = [...root.current?.querySelectorAll<HTMLButtonElement>('.list-row-main') ?? []], at = items.indexOf(document.activeElement as HTMLButtonElement), typing = document.activeElement === search.current
+    const items = [...root.current?.querySelectorAll<HTMLButtonElement>('.list-rows:not([hidden]) .list-row-main') ?? []], at = items.indexOf(document.activeElement as HTMLButtonElement), typing = document.activeElement === search.current
     if (at < 0 && !typing) return
     if (event.key === 'ArrowDown') { event.preventDefault(); items[Math.min(at + 1, items.length - 1)]?.focus() }
     else if (event.key === 'ArrowUp') { event.preventDefault(); if (at > 0) items[at - 1]!.focus(); else search.current?.focus() }
@@ -194,19 +207,20 @@ export function ListBody({ rows: latest, personName, selected, notices, onPick, 
           {query && <button className="list-icon small" aria-label={t('list.close')} onClick={() => { setQuery(''); search.current?.focus() }}><X size={12} aria-hidden /></button>}
         </label>
         <span className="list-anchor">
-          <button ref={plus} className="list-icon" data-testid="list-plus" aria-label={t('list.add')} title={t('list.add')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(value => !value)}><Plus size={18} aria-hidden /></button>
+          <button ref={plus} className="list-icon" data-testid="list-plus" disabled={!!held} aria-busy={!!held} aria-label={t('list.add')} title={t('list.add')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(value => !value)}>{held ? <LoaderCircle className="spin" size={18} aria-hidden /> : <Plus size={18} aria-hidden />}</button>
           {menu && <PlusMenu onClose={() => { setMenu(false); plus.current?.focus() }} onGroup={() => { setMenu(false); setSheet('group', plus.current) }} onFriend={() => { setMenu(false); setSheet('friend', plus.current) }} onBot={() => void newBot()} />}
         </span>
       </div>
     </header>
     <div className="list-body">
       <div className="list-find">
-        <div className="list-tabs" role="tablist">
-          {(['people', 'chats'] as const).map(one => <button key={one} role="tab" aria-selected={tab === one} data-testid={`list-tab-${one}`} onClick={() => setTab(one)}>{t(one === 'people' ? 'list.tabPeople' : 'list.tabChats')}</button>)}
+        <div className="list-tabs" role="tablist" onKeyDown={moveTab}>
+          {(['people', 'chats'] as const).map(one => <button key={one} role="tab" aria-selected={tab === one} tabIndex={tab === one ? 0 : -1} data-testid={`list-tab-${one}`} onClick={() => setTab(one)}>{t(one === 'people' ? 'list.tabPeople' : 'list.tabChats')}</button>)}
         </div>
       </div>
       {notices}
-      <div ref={panel} className="list-panel" role="tabpanel">
+      {creationError && <p className="list-empty" role="alert">{creationError}</p>}
+      <div ref={panel} className="list-panel" role="tabpanel" key={tab} data-motion="enter">
       {tab === 'people'
         ? <>
           {sections.map(section => <Section key={sectionKey(section)} section={section} rows={shownRows.filter(one => one.item.section && sectionKey(one.item.section) === sectionKey(section))} {...actions} />)}

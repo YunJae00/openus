@@ -144,7 +144,7 @@ it('what the person sends is drawn whole in its first frame: no entrance fades o
   expect(readFileSync(new URL('room.css', dir), 'utf8')).toMatch(/:is\(\.bubble-turn\.theirs, \.turn-after\)\.arrived > :is\(\.bubble-msg,[^)]*\)[^{]*\{ animation: enter-up var\(--motion-slow\) var\(--ease\); \}/)
 })
 
-it('a friend room state line rises on the slow token only when it arrives, and a selected new row settles on a lighter fill', () => {
+it('a friend room state line rises on the slow token only when it arrives, and a selected new row settles with a smaller opacity change', () => {
   const room = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')
   expect(room).toMatch(/\.room-state\[data-motion='rise'\]\s*\{[^}]*animation:\s*enter-up var\(--motion-slow\) var\(--ease\)/)
   expect(room).toMatch(/\.turn-after\.arrived:not\(:empty\)\s*\{[^}]*display:\s*flex[^}]*gap:\s*var\(--space-1\)/)
@@ -154,10 +154,9 @@ it('a friend room state line rises on the slow token only when it arrives, and a
   const list = readFileSync(new URL('../src/renderer/src/list.css', import.meta.url), 'utf8')
   expect(list).toMatch(/\.list-row\[data-motion='enter'\] > \.list-row-main\[aria-current\]\s*\{[^}]*settle-current var\(--motion-settle\)/)
   expect(list).toMatch(/:is\(\.list-row, \.list-section-head\)\[data-motion='leave'\]\s*\{ position: absolute;[^}]*exit-up var\(--motion-slow\) var\(--ease-exit\)/)
-  const light = sheet.match(/\[data-theme='light'\]\s*\{([^}]+)\}/)![1]!
-  const settle = Number(light.match(/--fill-settle:\s*rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/)![1])
-  const current = Number(light.match(/--fill-settle-current:\s*rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/)![1])
-  expect(current).toBeLessThan(settle)
+  const motion = readFileSync(new URL('../src/renderer/src/motion.css', import.meta.url), 'utf8')
+  expect(motion).toContain('@keyframes settle { from { opacity: 0.7; } }')
+  expect(motion).toContain('@keyframes settle-current { from { opacity: 0.8; } to { opacity: 1; } }')
 })
 
 it('the status line comes and goes by opacity and transform alone in a slot that keeps its height, its words carry no motion of their own, and its dots are still under reduced motion', () => {

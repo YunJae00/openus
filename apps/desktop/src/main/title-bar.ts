@@ -1,6 +1,6 @@
 export const TITLE_HEIGHT = 48
-export const GROUND = { dark: '#1B1B1D', light: '#FFFFFF' } as const
-const SIDEBAR = { dark: '#222224', light: '#F7F7F8' } as const
+export const GROUND = { dark: '#1B1B1D', light: '#F7F7F8' } as const
+const SIDEBAR = { dark: '#222224', light: '#FFFFFF' } as const
 const SYMBOL = { dark: '#C9C9CD', light: '#4A4B50' } as const
 export const SCRIM = { dark: { rgb: [0, 0, 0], alpha: 0.5 }, light: { rgb: [32, 33, 36], alpha: 0.28 } } as const
 

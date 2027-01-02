@@ -65,6 +65,6 @@ describe('preview card stage aspect', () => {
     expect(Object.keys(card).sort()).toEqual(['PreviewCard', 'paintedSize', 'previewCaption', 'previewIcon'])
     const source = readFileSync(new URL('../src/renderer/src/components/PreviewCard.tsx', import.meta.url), 'utf8')
     expect(source).not.toMatch(/ResizeObserver|--pc-stage-cap|\.bots-chat/)
-    expect(readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')).toContain('calc(min(70vh, 640px) * var(--pc-ratio, 1.6))')
+    expect(readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')).toContain('calc(min(70vh, var(--card-max)) * var(--pc-ratio, 1.6))')
   })
 })

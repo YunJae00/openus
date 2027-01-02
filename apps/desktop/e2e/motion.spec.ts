@@ -82,10 +82,14 @@ test('a new bot row slides in over the enter token while what is below moves dow
   const log = await listLog(page), enter = await token(page, '--motion-enter'), height = await token(page, '--row-height')
   expect(log.rows).toHaveLength(1)
   expect(log.rows[0]).toMatchObject({ id: `list-row-${id}`, motion: 'enter', names: ['enter-down'], durations: [enter], running: true, changes: ['opacity', 'transform'], inner: ['settle-current'] })
-  const wash = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fill-settle-current'))
-  const settleFill = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fill-settle'))
-  const alpha = (value: string) => Number(value.match(/[\d.]+(?=\s*\))/)?.[0])
-  expect(alpha(wash), wash).toBeLessThan(alpha(settleFill))
+  const opacities = await page.evaluate(() => {
+    const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).filter((rule): rule is CSSKeyframesRule => rule instanceof CSSKeyframesRule)
+    return ['settle', 'settle-current'].map(name => {
+      const frame = rules.find(rule => rule.name === name)!.cssRules[0] as CSSKeyframeRule
+      return { properties: [...frame.style], alpha: Number(frame.style.opacity) }
+    })
+  })
+  expect(opacities).toEqual([{ properties: ['opacity'], alpha: 0.7 }, { properties: ['opacity'], alpha: 0.8 }])
   const frames = log.frames.slice(log.frames.indexOf(start)), end = await restBelow(page)
   expect(end - start).toBeGreaterThanOrEqual(height)
   for (let at = 1; at < frames.length; at++) expect(frames[at]!, `frame ${at} never moves back up`).toBeGreaterThanOrEqual(frames[at - 1]!)

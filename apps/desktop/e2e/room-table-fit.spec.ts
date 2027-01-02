@@ -94,10 +94,10 @@ test('a table in an answer never splits a price, a date, a link or an address, k
     await windowSize(app, page, 1040, 700)
     await expect.poll(async () => (await drawn()).filter(one => one.stacked).length, { message: 'a wide window keeps the table' }).toBe(0)
     await page.evaluate(() => document.fonts.ready)
-    expect(await page.evaluate(() => document.fonts.check('15px "Pretendard Variable"'))).toBe(true)
+    expect(await page.evaluate(() => document.fonts.load('15px "Pretendard Variable"').then(loaded => loaded.length > 0))).toBe(true)
     const family = (target: Page, selector: string) => target.evaluate(one => getComputedStyle(document.querySelector(one)!).fontFamily, selector)
-    for (const selector of ['.bubble-msg.assistant', '.bubble-msg.user', '.room-chip strong', '.chat-send-btn', '.chat-write textarea', '.answer-table td']) expect(await family(page, selector), selector).toMatch(/^"Pretendard Variable"/)
-    for (const selector of ['.list-row-name', '.list-row-line', '.list-tabs button']) expect(await family(main, selector), selector).toMatch(/^"Pretendard Variable"/)
+    for (const selector of ['.bubble-msg.assistant', '.bubble-msg.user', '.room-chip strong', '.chat-send-btn', '.chat-write textarea', '.answer-table td']) expect(await family(page, selector), selector).toMatch(/^system-ui, "Pretendard Variable"/)
+    for (const selector of ['.list-row-name', '.list-row-line', '.list-tabs button']) expect(await family(main, selector), selector).toMatch(/^system-ui, "Pretendard Variable"/)
   } finally {
     await closeTestApp(app)
     await rm(vault, { recursive: true, force: true })

@@ -281,7 +281,7 @@ test('a narrow browser panel full of pages keeps every tab label readable and sc
   await page.evaluate(() => localStorage.removeItem('engram.webpane.width'))
 })
 
-test('the conversation draws nothing for a working bot: one status line above the input names it beside three moving dots, with no face, no row and no answer card in the thread', async () => {
+test('the conversation draws nothing for a working bot: one status line above the input names it beside three moving dots, with its icon in the status and no row or answer card in the thread', async () => {
   await inRoom()
   await page.setViewportSize({ width: 1600, height: 920 })
   await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('chat:send'); ipcMain.handle('chat:send', () => undefined) })
@@ -293,10 +293,11 @@ test('the conversation draws nothing for a working bot: one status line above th
   await expect(status).toHaveText('Research scout is typing')
   await expect(status.getByTestId('activity-names')).toHaveText('Research scout')
   await expect(status.getByTestId('activity-label')).toHaveText('is typing')
+  await expect(status.locator('.avatar')).toHaveCount(1)
   const dots = status.locator('.activity-dots i')
   await expect(dots).toHaveCount(3)
   for (const dot of await dots.all()) await expect(dot).toHaveCSS('animation-name', 'dot-wave')
-  await expect(status.locator('.avatar')).toHaveCount(0)
+  await expect(status.locator('.avatar')).toHaveCSS('width', '20px')
   await expect(thread.getByTestId('bots-typing')).toHaveCount(0)
   await expect(thread.locator('.bubble-turn.live, .avatar[data-state="thinking"], .avatar[data-state="working"]')).toHaveCount(0)
   await expect(thread.locator('.bubble-msg.assistant')).toHaveCount(0)
