@@ -64,6 +64,7 @@ import { askOwnerTool, askPeerTool, friendTool } from '../../../packages/core/sr
 import { officeBuildTools } from '../src/main/office-agent.js'
 import { renderTool } from '../src/main/render-file.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
+import { requestWork } from '../src/main/request-work.js'
 import { friendsLine, openWorld, worldTools } from '../src/main/answer.js'
 import { taskRecall } from '../src/main/bot-memory.js'
 import { titleFor } from '../src/main/bot-title.js'
@@ -197,6 +198,9 @@ async function inventory(): Promise<Record<string, string>> {
   await titleFor(title.engine, WORKDIR, '{message}', '{answer}')
   add('title', title.prompts[0]!)
   add('desk.plan', DESK_PLAN_PREFIX)
+  const request = scripted(() => '{"start":"build","line":1}')
+  add('request.start', (await requestWork(request.engine, WORKDIR, 'bot', ['build', 'ask_person'], [{ role: 'assistant', text: '{previous}' }], '{message}'))!)
+  add('request.work', request.prompts[0]!)
   add('job.change', jobChangePrompt({ goal: '{goal}', team: { told: ['{condition}'], members: [{ id: 'm1', role: '{teammate}', botId: 'b-1', title: '{part}', brief: '{brief}', background: true, parentId: null, state: 'working' }] } } as unknown as DelegatedTask, { messages: ['{message}'], before: '{before}', language: '{language}' }))
   add('message.own-question', ownQuestionPrompt('{goal}', '{message}'))
   add('memory.remember', rememberPrompt({ user: '{user}', previous: '{previous}', places: ['{place}'] }, ['{known}']))
@@ -292,6 +296,7 @@ const SWEEP = /engine\.run\(|collect(?:Result|Text)\(|\.quick!?\(|(?<!async )\br
 const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/ai-selection.ts': [],
   'apps/desktop/src/main/answer.ts': ['job.change'],
+  'apps/desktop/src/main/request-work.ts': ['request.work', 'request.start'],
   'apps/desktop/src/main/bot-memory.ts': ['memory.remember', 'memory.sort'],
   'apps/desktop/src/main/bot-title.ts': ['title'],
   'apps/desktop/src/main/own-question.ts': ['message.own-question'],

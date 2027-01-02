@@ -902,7 +902,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/answer.ts": {
-      "prose": 2307,
+      "prose": 1937,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/app-reset.ts": {
@@ -976,6 +976,10 @@
     "apps/desktop/src/main/render-file.ts": {
       "prose": 193,
       "owner": "step3-pgen-g"
+    },
+    "apps/desktop/src/main/request-work.ts": {
+      "prose": 649,
+      "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/routine-chat.ts": {
       "prose": 423,
@@ -1165,10 +1169,6 @@
       "prose": 201,
       "owner": "step3-pgen-c"
     },
-    "packages/core/src/work-ask.ts": {
-      "prose": 543,
-      "owner": "step3-pgen-d"
-    },
     "packages/core/src/work-evidence.ts": {
       "prose": 702,
       "owner": "step3-pgen-g"
@@ -1188,7 +1188,7 @@
       "owner": "carrier"
     },
     "apps/desktop/src/main/answer.ts#answer": {
-      "calls": 3,
+      "calls": 2,
       "owner": "step3-pgen-b"
     },
     "apps/desktop/src/main/bot-memory.ts#rememberTurn": {
@@ -1224,6 +1224,10 @@
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/own-question.ts#ownQuestionReader": {
+      "calls": 1,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/request-work.ts#requestWork": {
       "calls": 1,
       "owner": "step3-pgen-d"
     },

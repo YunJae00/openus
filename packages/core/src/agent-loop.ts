@@ -65,7 +65,8 @@ export interface AgentLoopOptions {
   waitingForPerson?(): boolean
   onToolStart?(name: string): void
   takeSteer?(): string[]
-  owed?(): string | undefined | Promise<string | undefined>
+  noToolMessage?: string
+  owed?(): string | undefined
   unhanded?(wrote: boolean): boolean
   steered?(signal: AbortSignal): Promise<void>
   onSteerable?(cut: ((text: string) => Promise<boolean>) | null): void

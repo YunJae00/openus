@@ -204,7 +204,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     }
     return paid
   }
-  const takeSteer = (): string[] => [...unread.splice(0), ...pay(options.takeSteer?.() ?? [])]
+  let awaitingTool = options.noToolMessage
+  const takeSteer = (): string[] => {
+    const words = [...unread.splice(0), ...pay(options.takeSteer?.() ?? [])]
+    if (words.length && awaitingTool) { awaitingTool = undefined; held = undefined }
+    return words
+  }
   type Outcome = Awaited<ReturnType<ToolSessionCall['run']>>
   const textOf = (outcome: Outcome): string => typeof outcome === 'string' ? outcome : outcome.text
   const sized = (response: Response, outcome: Outcome): number => Math.min(byteSize(textOf(outcome)), RESULT_BYTES, STEP_BYTES - response.bytes) + (typeof outcome !== 'string' && outcome.image ? PICTURE_COUNT : 0)
@@ -278,7 +283,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   let stalled = false, stallNote = ''
   let closed: string | undefined, composing = false, close: ((result: ToolSessionResult) => void) | undefined
   const closeLines: string[] = []
-  let held: (() => void)[] | undefined
+  let held: (() => void)[] | undefined = awaitingTool ? [] : undefined
   const release = (): void => { const kept = held; held = undefined; for (const show of kept ?? []) show() }
   const calls: ToolSessionCall[] = tools.map((tool) => ({
     name: tool.name,
@@ -292,7 +297,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       if (closed !== undefined) return give('tool', 'The turn already ended with your last reply to the person. Call nothing more.') ?? ''
       if (cutShort(tool)) return finishLine()
       const closing = typeof tool.closes === 'function' ? tool.closes(args) : tool.closes === true
-      if (!closing) { composing = true; release() }
+      if (!closing) { composing = true; if (!awaitingTool) release() }
       const late = !tool.finishes && options.deadlineMs !== undefined && startedCalls > 0 && Date.now() - working > options.deadlineMs && !(leads && LEAD_ALWAYS.has(tool.name))
       if (late && leads || options.lookup && !renewed && !tool.finishes && (late || startedCalls + 1 > allowance())) {
         const waiting = takeSteer()
@@ -314,6 +319,10 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         return give('refusal', options.lookup ? ANSWER_NOW : OUT_OF_CALLS) ?? ''
       }
       if (PAGE_MOVES.has(tool.name) || RECEIPT_ACTIONS.has(tool.name)) collection.invalidate()
+      if (awaitingTool && tool.name !== 'ask_person') {
+        awaitingTool = undefined
+        if (!closing) release()
+      }
       startedCalls += cost
       options.onStep?.(`${tool.name}: ${desktopStepSummary(tool.name, args) ?? summarizeArgs(args)}`)
       let observation: string
@@ -382,7 +391,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         held ??= []
         const mark = startedCalls
         setTimeout(() => { if (startedCalls === mark && queued === 0 && !composing && !asked && !signal.aborted) { closed = closeLines.join('\n'); close?.({ answer: closed }) } }, CLOSE_GRACE_MS)
-      } else release()
+      } else if (!awaitingTool) release()
       const text = steerText(cutShort(tool) ? [result, give('tool', CUT_HELD), '', finishLine()].join('\n') : result, said)
       return image ? { text, image } : text
     },
@@ -722,8 +731,21 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       await followUp(UNSAID_NOTE)
       await takeLate()
     }
-    const owes = async (): Promise<string | undefined> => closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked ? options.owed?.() : undefined
-    for (let owed = await owes(), round = 0; owed && round < OWED_ROUNDS; owed = await owes(), round++) {
+    if (awaitingTool && !asked && !session.error && !signal.aborted && !gateClosed) {
+      held = []
+      session = { answer: '' }
+      spoke = false
+      await followUp(JSON.stringify({ unfinished: { message: contextExcerpt(task, 600), reason: 'The requested work needs a tool and you called none for it. No text was shown. Start the work with a tool now.' } }))
+      await takeLate()
+    }
+    if (awaitingTool && !asked && !session.error && !signal.aborted) {
+      held = undefined
+      const answer = awaitingTool
+      options.onToken?.(answer)
+      return { answer, steps, fellBack: false, tokensUsed }
+    }
+    const owes = (): string | undefined => closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked ? options.owed?.() : undefined
+    for (let owed = owes(), round = 0; owed && round < OWED_ROUNDS; owed = owes(), round++) {
       const answered = session, said: boolean = spoke
       held = [...held ?? [], () => options.onReset?.()]
       owing = owed
@@ -735,12 +757,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   } finally {
     heard.abort()
     if (closed === undefined) closeGate()
-    if (options.session && (gateStopped || refusals || maxCallInput + RESULT_BYTES > line.stop)) spent.add(options.session)
+    if (options.session && (awaitingTool || gateStopped || refusals || maxCallInput + RESULT_BYTES > line.stop)) spent.add(options.session)
     options.onMetric?.({ kind: 'host', operation: 'session-inputs', counts: { firstCallCount, maxCallInput, extra } })
     options.onSteerable?.(null)
     clearInterval(watchdog)
     unfinishedCalls = queued > 0
-    if (closed === undefined) { if (!signal.aborted) release(); lifetime.abort(new Error('The tool session has ended.')) }
+    if (closed === undefined) { if (!signal.aborted && !awaitingTool) release(); lifetime.abort(new Error('The tool session has ended.')) }
     signal.removeEventListener('abort', end)
     running.clear(); queued = 0
     options.onMetric?.({ kind: 'host', operation: 'runtime-and-model-overhead', ms: Math.max(0, Math.round(Date.now() - started - toolMs)) })

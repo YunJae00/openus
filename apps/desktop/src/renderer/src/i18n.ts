@@ -1069,6 +1069,7 @@ export const en = {
   'onboard.aiLead': 'Sign in once to the AI that writes your answers.',
   'onboard.nameLead': 'Your bots will call you by this name.',
   'onboard.appUse': 'Openus notes which apps you use so your bots can help. Say "turn off app use notes" in chat to stop it.',
+  'sent.notStarted': 'My reply ended before I could start the work.',
   'sent.helper': 'Helper {n}',
   'sent.passed': '→ {name}',
   'sent.queued': 'Waiting its turn',

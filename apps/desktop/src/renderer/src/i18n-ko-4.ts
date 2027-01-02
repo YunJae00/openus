@@ -628,6 +628,7 @@ export const ko4 = {
   'onboard.aiLead': '답을 만들 AI에 한 번만 로그인하면 돼요.',
   'onboard.nameLead': '봇들이 이 이름으로 불러요.',
   'onboard.appUse': 'Openus는 봇이 도울 수 있게 어떤 앱을 쓰는지 적어 둬요. 채팅에서 "앱 사용 기록 꺼줘"라고 하면 꺼져요.',
+  'sent.notStarted': '실행 요청을 보내기 전에 답변이 끝나서 작업을 시작하지 못했어요',
   'sent.helper': '도우미 {n}',
   'sent.passed': '→ {name}',
   'sent.queued': '기다리는 중',
