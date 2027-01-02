@@ -899,8 +899,9 @@ describe('a reply that does not read in the room\'s language is written again be
     expect(prompts).toHaveLength(2)
     expect(prompts[1]).toContain('opens with text that is not in Korean')
     expect(prompts[1]).toContain(JSON.stringify(JSON.stringify('Here is the ferry timetable I found. It has both boats.')).slice(1, -1))
-    expect(prompts[1]).toContain('write it again as it was, all of it and word for word, and leave the opening out')
-    expect(prompts[1]).toContain('Text their message asked for in another language is not to be put into the room\'s language')
+    expect(prompts[1]).toContain('write it again as it was, all of it and word for word, beginning with its own first words')
+    expect(prompts[1]).toContain(`The opening is left out, as a quote too, unless their message ${JSON.stringify(JSON.stringify('섬 가는 배 시간 알려줘')).slice(1, -1)} asked for text in another language and the opening is that text`)
+    expect(prompts[1]).not.toContain('Text their message asked for in another language is not to be put into the room\'s language')
     expect(prompts[1]).not.toContain('No tool has been called')
     expect(shown.join('')).toBe(rest)
     expect(done.result!.answer).toBe(rest)
@@ -952,15 +953,15 @@ describe('a reply that does not read in the room\'s language is written again be
     expect(shown.join('')).toContain(toast)
     expect(done.result!.answer).toBe(`집들이 건배사예요.\n\n${toast}\n\n잔을 들고 천천히 읽으면 돼요.`)
   })
-  it('a quote in another language that opens the reply is the bot\'s own opening: it is held, never shown, and the Korean under it is asked for again without it', async () => {
+  it('text asked for in another language that opened the reply bare comes back as a quote before the rest and is shown as written, in one round', async () => {
     const prompts: string[] = [], shown: string[] = []
-    const remark = '> The ferry page lists no winter sailings, so here is what it does list.', list = '겨울엔 배가 하루 두 번 떠요. 아침 9시와 오후 3시예요.'
-    const world = await openWorld(await temp(), speaking(['The ferry page lists no winter sailings, so here is what it does list.', `${remark}\n\n${list}`, list], prompts))
-    const done = await answer(world, '겨울 배편 시간 알려줘', { tools: [], onToken: text => shown.push(text) })
-    expect(prompts).toHaveLength(3)
-    expect(prompts[2]).toContain('your reply opens with text that is not in Korean')
-    expect(shown.join('')).not.toContain('ferry page')
-    expect(done.result!.answer).toBe(list)
+    const line = 'The ferry leaves at nine every morning.', note = '선착장 안내판에 붙일 문장이에요.'
+    const world = await openWorld(await temp(), speaking([`${line}\n\n${note}`, `> ${line}\n\n${note}`], prompts))
+    const done = await answer(world, '"배는 매일 아침 9시에 떠요"를 영어 한 문장으로 써줘', { tools: [], onToken: text => shown.push(text) })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('your reply opens with text that is not in Korean')
+    expect(shown.join('')).toBe(`> ${line}\n\n${note}`)
+    expect(done.result!.answer).toBe(`> ${line}\n\n${note}`)
   })
   it('a paragraph after the shown one that is not in the room\'s language is written again from there: what was shown stays, once, and the other language is never shown; when nothing is written there the answer stands', async () => {
     for (const again of ['반음지면 하루 걸러 한 번이면 돼요.', '']) {

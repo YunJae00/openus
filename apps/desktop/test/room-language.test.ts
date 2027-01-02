@@ -8,7 +8,7 @@ import { answer, makePart, openWorld } from '../src/main/answer.js'
 import { askedIn, spokenIn } from '../src/main/task-closing.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { appMenu } from '../src/main/app-menu.js'
-import { quoteOpened, readsIn } from '../src/shared/reads-korean.js'
+import { readsIn } from '../src/shared/reads-korean.js'
 import { Fault, faultKey, faultText } from '../src/shared/fault.js'
 import { en } from '../src/renderer/src/i18n.js'
 import { ko } from '../src/renderer/src/i18n-ko.js'
@@ -136,9 +136,8 @@ describe('a first sentence is stored as the first bubble only when it reads in t
     expect(readsIn('NVDA 시세를 `get_quote`로 볼게요.', 'Korean')).toBe(true)
     expect(readsIn('Asking 지민 and 서연 now.', 'English')).toBe(true)
     expect(readsIn('I will look at the note.', 'Korean')).toBe(false)
-    expect(readsIn(quoteOpened('> The ferry page lists no winter sailings. Here is what it does list:\n\n아래는 제가 본 배편이에요.'), 'Korean')).toBe(false)
-    expect(readsIn(quoteOpened('이렇게 쓰면 돼요.\n\n> The ferry leaves at nine every morning.'), 'Korean')).toBe(true)
-    expect(readsIn(quoteOpened('> 내일 배편 알려줘\n\n아침 9시 배가 있어요.'), 'Korean')).toBe(true)
+    expect(readsIn('> The ferry leaves at nine every morning.\n\n선착장 안내판에 붙일 문장이에요.', 'Korean')).toBe(true)
+    expect(readsIn('이렇게 쓰면 돼요.\n\n> The ferry leaves at nine every morning.', 'Korean')).toBe(true)
     for (const mixed of ["She'll pass the 장부 to 도현 later.", '창고열쇠.md를 찾았어요. Moving it over now.']) expect(readsIn(mixed, 'Korean'), mixed).toBe(false)
     for (const named of ['Visual Studio Code에서 열었어요.', 'npm run build로 확인했어요.', '요즘은 machine learning 쪽 글이 많아요.', '메일 끝에는 "see you next week"라고 쓰면 돼요.', 'iPhone pro max 가격이에요.', 'Bank of Korea 자료예요.', 'Notion, Slack 순으로 볼게요.', 'Notion은 메모 앱이에요.', 'YouTube 영상으로 봤어요.', 'PDF 파일로 드릴게요.', '표는 Excel 파일로 드릴게요.', '「The quiet harbour」도 좋아요.', '[How to pack](https://example.com/a)를 봤어요.']) expect(readsIn(named, 'Korean'), named).toBe(true)
     for (const titled of ['Visual studio code로 열면 돼요.', '이번 주는 Game of thrones 이야기예요.', 'Lord of the Rings는 2001년 영화예요.', '예약은 Grand Hyatt Seoul Hotel 쪽이 나아요.', 'Lord of the Rings예요.', '세 편이에요.\n\n- The Lord of the Rings\n- Once Upon a Time in America\n- One Flew Over the Cuckoo\'s Nest', '비교했어요.\n\n| 제품 | 값 |\n|---|---|\n| Sony WH one thousand XM six | 45만 원 |']) expect(readsIn(titled, 'Korean'), titled).toBe(true)
