@@ -580,6 +580,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const twice = [...checked.twice.values()]
   const theirOwn = (part: Part): boolean => !!part.who && !swap.includes(part), once = parts.filter(part => !checked.twice.has(part))
   parts = once.flatMap(part => { if (!theirOwn(part)) return [part]; const rows = once.filter(other => theirOwn(other) && other.who === part.who); return rows[0] !== part ? [] : rows.length > 1 ? [oneWork(rows)] : [part] })
+  if (twice.some(one => one.reason === ANSWERS_ITSELF) && parts.every(part => part.self)) parts = []
   const after = then && !from ? then.after : undefined, cut = after && !parts.some(part => part.who === after) ? twice.find(one => one.who === after) : undefined
   if (cut) {
     twice.push({ who: then!.who, reason: cut.reason, owner: cut.owner })

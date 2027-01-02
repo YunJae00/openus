@@ -475,6 +475,19 @@ it('the stop tool called by a group member stops every job of the room, another 
   expect((await desk.room('나린')).filter(line => !line.startsWith('→'))).toEqual(['나>나올 때 창문 닫았어?', '나린: 네, 창문 닫고 나왔어요.'])
 })
 
+it('a message for every member: a call that hands each member the same share, the caller too, starts no job when every other member still answers the message itself', async () => {
+  const facts: Record<string, unknown>[] = []
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
+    if (step.bot === '가람') facts.push(await step.use('assign', { ask: '좋아하는 계절', parts: [{ who: '가람', covers: '좋아하는 계절' }, { who: '나린', covers: '좋아하는 계절' }, { who: '다솜', covers: '좋아하는 계절' }] }))
+    return said(`${step.bot}: 저는 가을이 좋아요.`)
+  })
+  await desk.say('@모두 좋아하는 계절 하나씩만 말해 줘')
+  await desk.idle()
+  expect(facts[0]).toMatchObject({ started: [], refused: [{ who: '나린', reason: 'answers-this-message-itself' }, { who: '다솜', reason: 'answers-this-message-itself' }] })
+  expect((await listTasks(desk.paths)).filter(task => jobParts(task).length)).toEqual([])
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['가람', '나린', '다솜'])
+})
+
 it('a message for every member: a part for a member still to answer it is refused as a fact that says the member answers itself, a part for a bot outside the room starts, and a member who already answered may be handed one', async () => {
   const facts: Record<string, unknown>[] = []
   const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
