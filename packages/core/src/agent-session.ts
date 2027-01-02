@@ -731,11 +731,19 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       await followUp(UNSAID_NOTE)
       await takeLate()
     }
-    if (awaitingTool && !asked && !session.error && !signal.aborted && !gateClosed) {
+    let pending: 'start' | 'question' | undefined
+    while (awaitingTool && !asked && !session.error && !signal.aborted && !gateClosed) {
+      const state = steps.length ? 'question' : 'start'
+      if (pending === state) break
+      pending = state
       held = []
       session = { answer: '' }
       spoke = false
-      await followUp(JSON.stringify({ unfinished: { message: contextExcerpt(task, 600), reason: 'The requested work needs a tool and you called none for it. No text was shown. Start the work with a tool now.' } }))
+      const message = contextExcerpt(task, 600)
+      const unfinished = state === 'question'
+        ? { message, reason: 'No question reached the person. Start the work now, or if only they can supply an indispensable fact, ask the same question again with ask_person.' }
+        : { message, reason: 'The requested work needs a tool and you called none for it. No text was shown. Start the work with a tool now.' }
+      await followUp(JSON.stringify({ unfinished }))
       await takeLate()
     }
     if (awaitingTool && !asked && !session.error && !signal.aborted) {

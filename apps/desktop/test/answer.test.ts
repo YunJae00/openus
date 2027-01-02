@@ -1503,6 +1503,23 @@ describe.each(['claude', 'codex'] as const)('%s starts work before publishing a 
     expect(result?.answer).toContain(accepted ? question : '시작하지 못했어요')
   })
 
+  it('can confirm a necessary question first raised during the tool step continuation', async () => {
+    const question = '어느 창고의 출입 번호인가요?'
+    const run = vi.fn(async () => formatAsk(question, []))
+    const ask: AgentTool = { name: 'ask_person', description: 'ask', effect: 'act', acts: false, argsSchema: { type: 'object' }, run }
+    let rounds = 0
+    const world = await prepare('read_note', async job => {
+      if (++rounds === 1) return '기록을 확인할게요.'
+      job.onReset?.('ask_person')
+      await job.tools.find(tool => tool.name === 'ask_person')!.run({ question, why: 'only they know' })
+      return question
+    })
+    const { result } = await answer(world, '창고 출입 번호 확인해 줘', { tools: [shelf, ask] })
+    expect(rounds).toBe(3)
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ asked: true, answer: question })
+  })
+
   it('lets a direct reply stand without a tool', async () => {
     const world = await prepare('reply', async () => '네, 맞아요.')
     expect((await answer(world, '재고장이었지?', { tools: [shelf] })).result?.answer).toBe('네, 맞아요.')
