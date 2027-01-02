@@ -30,7 +30,11 @@ export function readCard(prompt: string): Card {
   }
   parts.forEach((part, i) => {
     if (!bodies[i]!.length) return
-    const read = bodies[i]!.map(cited)
+    const body = bodies[i]!
+    const read = body[0] === '| Option | Facts and prices | Sources |' ? body.slice(2).map(line => {
+      const cells = line.split(' | ')
+      return cells.length === 3 ? cited(cells[1]! + cells[2]!.slice(0, -2)) : cited(line)
+    }) : body.map(cited)
     part.result = read.map(one => one.text).join('\n')
     const marks = read.flatMap(one => one.marks)
     if (marks.length) part.sources = marks

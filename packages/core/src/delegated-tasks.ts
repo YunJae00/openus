@@ -356,10 +356,17 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
   return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
 }
 export const HANDED_ON = ', who worked from it: that result is the result of both and the answer is what that bot wrote, all of it and never only a remark that it is written, so credit this part in a few words and do not tell it again'
+function comparisonRows(back: HandBack, cite: (sources: readonly string[], titles?: Titles) => string): string {
+  const cell = (text: string): string => text.replaceAll('|', '\\|').replaceAll('\n', ' ')
+  const rows = back.items.map(item => `| ${cell(item.option!)} | ${cell(item.text)}${item.date ? ` (${item.date})` : ''} | ${cite(item.sources, item.titles)} |`)
+  return ['| Option | Facts and prices | Sources |', '|---|---|---|', ...rows, back.gap && `Not found: ${back.gap}`].filter(Boolean).join('\n')
+}
 function partLine(task: DelegatedTask, m: TeamMember, cite: (sources: readonly string[], titles?: Titles) => string, helper?: HelperName): string {
   const ended = endedTag(m), name = resultLabel(task, m, helper)
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
-  const back = atWork(m) && !m.friend ? '' : m.handBack ? [...m.handBack.items.map(item => `${handedText(item)}${cite(item.sources, item.titles)}`), m.handBack.gap && `Not found: ${m.handBack.gap}`].filter(Boolean).join('\n') : m.result ? `${m.own && m.cards?.length ? m.result.replace(/\[([^\]\n]*)\]\(engram-artifact:[^)\s]+\)/g, '$1') : m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
+  const table = resultTable(task)
+  const listed = (table === LIST_TABLE || table === ITEM_TABLE) && m.handBack?.items.length && m.handBack.items.every(item => item.option)
+  const back = atWork(m) && !m.friend ? '' : listed ? comparisonRows(m.handBack!, cite) : m.handBack ? [...m.handBack.items.map(item => `${handedText(item)}${cite(item.sources, item.titles)}`), m.handBack.gap && `Not found: ${m.handBack.gap}`].filter(Boolean).join('\n') : m.result ? `${m.own && m.cards?.length ? m.result.replace(/\[([^\]\n]*)\]\(engram-artifact:[^)\s]+\)/g, '$1') : m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const said = ended && m.failing ? [back, `What failed: ${m.failing}`].filter(Boolean).join('\n') : back
   const next = handedOn(task, m)
   return `- ${name} [${state}]${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${next ? `, handed on to ${resultLabel(task, next, helper)}${HANDED_ON}` : ''}${said ? `:\n${outside(said, m.own ? OWN_WORK : partName(m))}` : ''}`

@@ -136,3 +136,12 @@ describe('the merge turn and the team tools: one result text in both merge turns
     expect(turn('도윤이랑 하람한테 나눠서 동네 도서관 휴관일 알아봐 줘')).toBe(turn('동네 도서관 휴관일 알아봐 줘'))
   })
 })
+
+it('hands the writer a comparison with a facts cell even when the ask names no columns', () => {
+  const items = [{ option: 'Harbour', text: 'Day pass £24 | lunch included', sources: ['https://spa.example/day'] }]
+  const member = part('m1', 'Spa', { want: 2, handBack: { items, gap: 'No weekend availability elsewhere.', status: 'partial' } })
+  const prompt = continuationPrompt({ ...task, team: { ...task.team!, ask: 'Compare two spas', members: [member] } }, 'report')
+  expect(prompt).toContain('| Option | Facts and prices | Sources |')
+  expect(prompt).toContain('| Harbour | Day pass £24 \\| lunch included | [1:[spa.example](https://spa.example/day)] |')
+  expect(prompt).toContain('\nNot found: No weekend availability elsewhere.')
+})
