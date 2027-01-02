@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import type { BotProfile, ListRow } from 'core'
+import type { BotProfile, ListRow, MemoryView } from 'core'
 
 const held = vi.hoisted(() => ({ states: [] as unknown[] }))
 vi.mock('react', async real => {
   const react = await real<typeof import('react')>()
   return { ...react, useState: (start: unknown) => held.states.length ? [held.states.shift(), () => undefined] : react.useState(start) }
 })
-vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, botProfile: async () => null } }))
+vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, botProfile: async () => null, botMemory: async () => null } }))
 const { BotPanel, botPanel, libraryGroups, libraryItems, routineState, routineWhen } = await import('../src/renderer/src/list/BotAbout.js')
 const { ProfileSheet } = await import('../src/renderer/src/list/Sheets.js')
 
@@ -50,7 +50,7 @@ it('the activity tab shows who the bot is, its screen, its routines and what it 
   expect(html).toContain('<p class="profile-note" data-testid="profile-role">Runs the kiln</p>')
   expect(html).not.toContain('ran out of time')
   expect(html, 'the panel sits beside that bot\'s chat, so it has no button that only opens the chat').not.toContain('profile-chat')
-  expect([...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(one => one[1])).toEqual(['Activity', 'Library'])
+  expect([...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(one => one[1])).toEqual(['Activity', 'Library', 'Memory'])
   expect(html).toContain('data-testid="panel-tab-activity" aria-selected="true"')
   expect(items(html, 'profile-facts')).toEqual(['Glazes twice before firing', 'Wraps parcels in newspaper'])
   expect(items(html, 'profile-routines')).toEqual([
@@ -62,7 +62,7 @@ it('the activity tab shows who the bot is, its screen, its routines and what it 
   expect(html.split('data-testid="profile-screen"')[1]).toContain('Not using a screen right now.')
   expect(html).not.toMatch(editable)
   expect(html).not.toContain('bot-rename')
-  expect(html.match(/<button/g)).toHaveLength(3)
+  expect(html.match(/<button/g)).toHaveLength(4)
   const working = panel([about, 'activity'], { screen: createElement('figure', { 'data-testid': 'preview-card' }) })
   expect(working.split('data-testid="profile-screen"')[1]).toContain('data-testid="preview-card"')
   expect(working).not.toContain('Not using a screen right now.')
@@ -88,6 +88,52 @@ it('the library lists what was sent and made in the chat by date, newest first, 
   const found = panel([about, 'library', 'stock', 'file', null], { messages: thread })
   expect(found).not.toContain('data-testid="library-group"')
   expect(items(found, 'profile-files')).toEqual(['stock.xlsx'])
+})
+
+const memory: MemoryView = {
+  facts: [
+    { id: 'f-1', text: 'Answers in short lines', kind: 'how', at: '2026-11-02T09:00:00.000Z', shared: true },
+    { id: 'f-2', text: 'Fires the kiln on Thursdays', kind: 'project', at: '2026-11-01T09:00:00.000Z', shared: false },
+    { id: 'f-3', text: 'Packed the autumn orders', kind: 'done', at: '2026-10-30T09:00:00.000Z', shared: false },
+  ],
+  history: [
+    { id: 'c-3', at: '2026-11-03T09:00:00.000Z', by: 'owner', before: { text: 'Sells at the harbour', kind: 'profile' }, shared: true, undoable: true },
+    { id: 'c-2', at: '2026-11-02T10:00:00.000Z', by: 'owner', before: { text: 'Answers in long lines', kind: 'how' }, after: { text: 'Answers in short lines', kind: 'how' }, shared: true, undoable: true },
+    { id: 'c-1', at: '2026-11-01T09:00:00.000Z', by: 'bot', after: { text: 'Fires the kiln on Wednesdays', kind: 'project' }, shared: false, undoable: false },
+    { id: 'c-0', at: '2026-10-31T09:00:00.000Z', by: 'bot', after: { text: 'Sells at the harbour', kind: 'profile' }, shared: true, undoable: false },
+  ],
+}
+
+it('the memory tab lists every kept line by kind with edit and delete on each, marks the lines every bot shares, and turns one line into a field while it is edited', () => {
+  const html = panel([about, 'memory', memory, 'facts', null])
+  expect(html).toContain('data-testid="panel-tab-memory" aria-selected="true"')
+  expect([...html.matchAll(/data-testid="memory-(how|profile|project|done)"><h3>([^<]+)</g)].map(one => [one[1], one[2]])).toEqual([['how', 'How you want things done'], ['project', 'Ongoing work'], ['done', 'Finished jobs']])
+  expect(items(html, 'memory-how')).toEqual(['Answers in short lines|All bots'])
+  expect(items(html, 'memory-project')).toEqual(['Fires the kiln on Thursdays'])
+  expect(html.match(/data-testid="memory-edit"/g)).toHaveLength(3)
+  expect(html.match(/data-testid="memory-delete"/g)).toHaveLength(3)
+  expect(html).not.toMatch(editable)
+  expect(html).not.toMatch(/f-[123]|c-[123]/)
+  const edited = panel([about, 'memory', memory, 'facts', { id: 'f-2', text: 'Fires the kiln on Fridays', refused: 'same' }])
+  expect(edited).toMatch(/<textarea class="memory-field" data-testid="memory-field"[^>]*aria-invalid="true"[^>]*>Fires the kiln on Fridays<\/textarea>/)
+  expect(edited).toContain('data-testid="memory-refused">That is already remembered.</span>')
+  expect(edited.match(/<textarea/g)).toHaveLength(1)
+  expect(edited.match(/data-testid="memory-edit"/g)).toHaveLength(2)
+  expect(panel([about, 'memory', { facts: [], history: [] }, 'facts', null])).toContain('data-testid="memory-none">Nothing yet.</p>')
+})
+
+it('the history shows each change newest first with who made it, what it was before and after, and undo only where it can still be undone', () => {
+  const html = panel([about, 'memory', memory, 'history', null])
+  expect(items(html, 'memory-history')).toEqual([
+    expect.stringMatching(/^.+ · Me · Deleted\|Sells at the harbour$/),
+    expect.stringMatching(/^.+ · Me · Edited\|Answers in long lines\|Answers in short lines$/),
+    expect.stringMatching(/^.+ · Potter · Added\|Fires the kiln on Wednesdays$/),
+    expect.stringMatching(/^.+ · A bot · Added\|Sells at the harbour$/),
+  ])
+  expect(html.match(/data-testid="memory-undo"/g)).toHaveLength(2)
+  expect(html.split('Fires the kiln on Wednesdays')[1]).not.toContain('memory-undo')
+  expect(html).toContain('<span class="memory-before" data-testid="memory-before">Answers in long lines</span>')
+  expect(panel([about, 'memory', { facts: [], history: [] }, 'history', null])).toContain('Nothing has changed yet.')
 })
 
 it('with nothing kept each part says so, and the sheet left for a friend\'s bot has no field, only the chat button and close', () => {

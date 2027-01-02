@@ -4,6 +4,7 @@ import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { addAliasGroup, loadAliasGroups } from '../src/aliases.js'
 import { loadBots, loadArchivedBots } from '../src/bots.js'
+import { memoryJournal } from '../src/bot-memory.js'
 import { GitLayer } from '../src/git.js'
 import { initVault, vaultPaths, type VaultPaths } from '../src/vault.js'
 import { mergeWorkspace } from '../src/workspace-merge.js'
@@ -55,6 +56,7 @@ const workVault = () => vault('work', {
   [`${C}/bot-avatars/bot-b-9.png`]: 'png',
   [`${C}/bot-memory/bot-a-1.json`]: { facts: [{ id: 'm1', text: 'work chief fact', at: 't', touchedAt: 't' }], turns: 1 },
   [`${C}/bot-memory/_person.json`]: { facts: [{ id: 'f1', text: '서울에 산다', at: 't', touchedAt: 't', kind: 'profile' }, { id: 'f2', text: '민호와 일한다', at: 't', touchedAt: 't' }], turns: 9 },
+  [`${C}/bot-memory-journal/bot-a-1.json`]: { changes: [{ id: 'c1', at: 't', by: 'bot', after: { id: 'm1', text: 'work chief fact', at: 't', touchedAt: 't' } }] },
   [`${C}/bot-memory/_team-fold-9.json`]: { facts: [{ id: 't1', text: 'team fact', at: 't', touchedAt: 't' }], turns: 0 },
   [`${C}/sidebar-layout.json`]: { chat: { folders: [{ id: 'fold-9', name: '마케팅팀' }, { id: 'fold-8', name: '영업팀' }], items: [{ id: 'bot-a-1', folder: null, pinned: true }, { id: 'bot-b-9', folder: 'fold-9' }, { id: 'bot-a-2f', folder: 'fold-8' }] }, routine: { folders: [], items: [] } },
   [`${C}/artifacts/abc-report.docx`]: 'docx',
@@ -102,6 +104,8 @@ describe('mergeWorkspace', () => {
     expect(await text(main, `${C}/bot-chats/bot-a-2f.jsonl`)).toContain('work kim')
     expect(await text(main, `${C}/bot-memory/${chief.id}.json`)).toContain('work chief fact')
     expect(await text(main, `${C}/bot-memory/_team-fold-9.json`)).toContain('team fact')
+    expect((await memoryJournal(main, chief.id)).map(one => one.after?.text), 'a bot that moves in brings the history of its memory').toEqual(['work chief fact'])
+    expect((await memoryJournal(main, '_person')).map(one => [one.by, one.after?.text]), 'a shared line that joins is recorded').toEqual([['bot', '서울에 산다']])
     expect(await text(main, `workspace/tasks/bot-${chief.id}/out.txt`)).toBe('made by work chief')
     expect(await text(main, `${C}/artifacts/abc-report.docx`)).toBe('docx')
     expect(await text(main, 'workspace/sources/paper.pdf')).toBe('pdf')

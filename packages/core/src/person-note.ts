@@ -2,7 +2,7 @@ import { writeJsonFile } from './json-file.js'
 import { mkdir } from 'node:fs/promises'
 import { readFile } from './file-turn.js'
 import { join } from 'node:path'
-import { forgetFactText, loadBotMemory, normalizeFact, PERSON_MEMORY, recordFacts } from './bot-memory.js'
+import { factKey as key, forgetFactText, loadBotMemory, normalizeFact, PERSON_MEMORY, recordFacts, type ChangeBy } from './bot-memory.js'
 import { readNote, writeNote } from './notes.js'
 import type { Note } from './schema.js'
 import type { VaultPaths } from './vault.js'
@@ -20,15 +20,14 @@ async function readProfile(paths: VaultPaths): Promise<Note | null> {
   catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error }
 }
 
-const key = (text: string) => normalizeFact(text).toLowerCase()
 const queues = new Map<string, Promise<void>>()
-export function syncPersonNote(paths: VaultPaths, now = new Date(), forgotten: string[] = []): Promise<void> {
-  const next = (queues.get(paths.cache) ?? Promise.resolve()).catch(() => undefined).then(() => sync(paths, now, forgotten))
+export function syncPersonNote(paths: VaultPaths, now = new Date(), forgotten: string[] = [], by: ChangeBy = 'bot'): Promise<void> {
+  const next = (queues.get(paths.cache) ?? Promise.resolve()).catch(() => undefined).then(() => sync(paths, now, forgotten, by))
   queues.set(paths.cache, next)
   return next.finally(() => { if (queues.get(paths.cache) === next) queues.delete(paths.cache) })
 }
 
-async function sync(paths: VaultPaths, now: Date, forgotten: string[]): Promise<void> {
+async function sync(paths: VaultPaths, now: Date, forgotten: string[], by: ChangeBy): Promise<void> {
   const note = await readProfile(paths)
   const snapshot = join(paths.cache, 'person-note-lines.json')
   let previous: string[] = []
@@ -36,14 +35,17 @@ async function sync(paths: VaultPaths, now: Date, forgotten: string[]): Promise<
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
   if (!Array.isArray(previous) || previous.some(line => typeof line !== 'string')) throw new Error('Invalid profile snapshot')
   const removed = new Set(forgotten.map(key))
+  for (const line of removed) await forgetFactText(paths, PERSON_MEMORY, line, by)
   const noteLines = profileLines(note?.body ?? '')
   const inNote = new Set(noteLines.map(key))
-  for (const line of previous) if (!inNote.has(key(line))) removed.add(key(line))
-  for (const line of removed) await forgetFactText(paths, PERSON_MEMORY, line)
+  for (const line of previous.map(key)) if (!inNote.has(line) && !removed.has(line)) {
+    removed.add(line)
+    await forgetFactText(paths, PERSON_MEMORY, line, 'owner')
+  }
   const memory = await loadBotMemory(paths, PERSON_MEMORY)
   const known = new Set(memory.facts.map(f => key(f.text)))
   const additions = noteLines.filter(line => !removed.has(key(line)) && !known.has(key(line)))
-  if (additions.length) await recordFacts(paths, PERSON_MEMORY, additions, now)
+  if (additions.length) await recordFacts(paths, PERSON_MEMORY, additions, now, 'owner')
   const facts = (await loadBotMemory(paths, PERSON_MEMORY)).facts.sort((a, b) => a.at.localeCompare(b.at))
   if (!note && !facts.length) return
   let body = (note?.body ?? INTRO).split('\n').filter(line => !/^\s*[-*]\s+\S/.test(line) || !removed.has(key(line))).join('\n')

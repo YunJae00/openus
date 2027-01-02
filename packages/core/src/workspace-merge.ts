@@ -6,6 +6,7 @@ import { readFile } from './file-turn.js'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { renameWithRetry } from './rename-with-retry.js'
 import { localAliasesPath } from './aliases.js'
+import { addFacts } from './bot-memory.js'
 import { localOnlyList } from './git.js'
 import { vaultPaths, type VaultPaths } from './vault.js'
 
@@ -137,8 +138,8 @@ export async function mergeWorkspace(target: VaultPaths, source: MergeSource, op
   if (current) {
     await copyTree(join(from.cache, 'bot-chats'), join(target.cache, 'bot-chats'), mapped)
     await copyTree(join(from.cache, 'bot-avatars'), join(target.cache, 'bot-avatars'), mapped)
-    for (const name of await names(join(from.cache, 'bot-memory'))) {
-      if (name !== '_person.json') await copyNew(join(from.cache, 'bot-memory', name), join(target.cache, 'bot-memory', mapped(name)))
+    for (const dir of ['bot-memory', 'bot-memory-journal']) for (const name of await names(join(from.cache, dir))) {
+      if (name !== '_person.json') await copyNew(join(from.cache, dir, name), join(target.cache, dir, mapped(name)))
     }
     for (const name of await names(join(from.workspace, 'tasks'))) {
       if (name.startsWith('bot-')) await copyTree(join(from.workspace, 'tasks', name), join(target.workspace, 'tasks', mapped(name)))
@@ -166,7 +167,7 @@ export async function mergeWorkspace(target: VaultPaths, source: MergeSource, op
     const said = new Set(facts.map(fact => fact['text'])), factIds = new Set(facts.map(fact => fact['id']))
     const added = (person['facts'] as unknown[]).filter(isObject).filter(fact => typeof fact['text'] === 'string' && !said.has(fact['text']))
       .map(fact => factIds.has(fact['id']) ? { ...fact, id: `${String(fact['id'])}-${tag}` } : fact)
-    if (added.length && (isObject(mine) || mine === undefined)) await writeJson(path, { ...kept, facts: [...facts, ...added] })
+    if (added.length && (isObject(mine) || mine === undefined)) await addFacts(target, '_person', added)
   }
   await addKeys(join(from.cache, 'habits.json'), join(target.cache, 'habits.json'), entry => typeof entry['botId'] === 'string' ? { ...entry, botId: ids[entry['botId']] ?? entry['botId'] } : entry)
   await addKeys(join(from.cache, 'skills-ledger.json'), join(target.cache, 'skills-ledger.json'))

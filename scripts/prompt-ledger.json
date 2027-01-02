@@ -710,6 +710,7 @@
       "against": [
         "apps/desktop/src/main/ipc.ts#registerIpc(titled)",
         "packages/core/src/bot-memory.ts#parseFactLines(fact)",
+        "packages/core/src/bot-memory.ts#rewriteFact(text)",
         "packages/core/src/live-document-compose.ts#liveDocumentCompose(contents)",
         "packages/core/src/live-document-tools.ts#liveDocumentTools(value)",
         "packages/core/src/office-edit-tools.ts#officeEditTools(edit[key])",

@@ -71,6 +71,10 @@ import {
   readBotTranscript,
   shownFacts,
   botProfile,
+  memoryView,
+  editMemory,
+  deleteMemory,
+  undoMemory,
   PERSON_MEMORY,
   ownerCard,
   sharedView,
@@ -794,6 +798,16 @@ export function registerIpc(ctx: VaultContext): Voice {
   })
   ipcMain.handle('person:known', () => shownFacts(paths, PERSON_MEMORY, KNOWN_SHOWN))
   ipcMain.handle('bots:profile', (_e, id: unknown) => typeof id === 'string' ? botProfile(paths, id) : null)
+  ipcMain.handle('bots:memory', (_e, id: unknown) => typeof id === 'string' ? memoryView(paths, id) : null)
+  ipcMain.handle('bots:memoryChange', async (_e, id: unknown, change: unknown) => {
+    const { shared, fact, text, undo } = (change ?? {}) as { shared?: unknown; fact?: unknown; text?: unknown; undo?: unknown }
+    if (typeof id !== 'string' || typeof shared !== 'boolean' || !await memoryView(paths, id)) return 'gone'
+    if (typeof undo === 'string') return await undoMemory(paths, id, shared, undo) ? null : 'gone'
+    if (typeof fact !== 'string') return 'gone'
+    if (typeof text === 'string') return await editMemory(paths, id, shared, fact, text) ?? null
+    await deleteMemory(paths, id, shared, fact)
+    return null
+  })
   ipcMain.handle('friends:poke', async (_e, room: unknown) => typeof room === 'string' && isRoom(room) ? friends.poke(room) : 'offline')
   ipcMain.handle('friends:accept', async (_e, text: unknown): Promise<FriendSheetDto | null> => {
     if (typeof text !== 'string') return { refused: 'not_invite' }

@@ -30,7 +30,12 @@ export interface BotMemoryFile {
   turns: number
 }
 
+export type ChangeBy = 'bot' | 'owner'
+export interface MemoryChange { id: string; at: string; by: ChangeBy; before?: BotFact; after?: BotFact; index?: number }
+
 const MEMORY_DIR = 'bot-memory'
+const JOURNAL_DIR = 'bot-memory-journal'
+const JOURNAL_CAP = 300
 const BEFORE_KINDS = 'bot-memory.pre-kinds'
 const HALF_LIFE_DAYS = 30
 const FACT_CHARS = 160
@@ -50,15 +55,15 @@ function serialized<T>(key: string, work: () => Promise<T>): Promise<T> {
   return next
 }
 
+const isFact = (f: unknown): f is BotFact => {
+  const one = f as Partial<BotFact> | null
+  return typeof one?.id === 'string' && typeof one.text === 'string' && typeof one.at === 'string' && typeof one.touchedAt === 'string' && !notAFact(one.text)
+}
+
 export async function loadBotMemory(paths: VaultPaths, botId: string): Promise<BotMemoryFile> {
   try {
     const raw = JSON.parse(await readFile(memoryPath(paths, botId), 'utf8')) as Partial<BotMemoryFile>
-    const facts = Array.isArray(raw.facts)
-      ? raw.facts.filter(
-          (f): f is BotFact =>
-            typeof f?.id === 'string' && typeof f?.text === 'string' && typeof f?.at === 'string' && typeof f?.touchedAt === 'string' && !notAFact(f.text),
-        )
-      : []
+    const facts = Array.isArray(raw.facts) ? raw.facts.filter(isFact) : []
     return { facts, turns: typeof raw.turns === 'number' ? raw.turns : 0 }
   } catch {
     return { facts: [], turns: 0 }
@@ -93,6 +98,86 @@ async function saveBotMemory(paths: VaultPaths, botId: string, file: BotMemoryFi
   await copiedBeforeKinds(paths)
   await mkdir(join(paths.cache, MEMORY_DIR), { recursive: true })
   await writeJsonFile(memoryPath(paths, botId), file, { space: 2 })
+}
+
+const journalPath = (paths: VaultPaths, botId: string): string => join(paths.cache, JOURNAL_DIR, `${botId}.json`)
+
+export async function memoryJournal(paths: VaultPaths, botId: string): Promise<MemoryChange[]> {
+  try {
+    const raw = JSON.parse(await readFile(journalPath(paths, botId), 'utf8')) as { changes?: unknown }
+    return Array.isArray(raw.changes) ? raw.changes as MemoryChange[] : []
+  } catch {
+    return []
+  }
+}
+
+const sameFact = (a: BotFact, b: BotFact): boolean => a.text === b.text && kindOf(a) === kindOf(b)
+
+function changesBetween(before: readonly BotFact[], after: readonly BotFact[], by: ChangeBy, now: Date): MemoryChange[] {
+  const was = new Map(before.map(fact => [fact.id, fact])), is = new Map(after.map(fact => [fact.id, fact]))
+  const entry = (change: Omit<MemoryChange, 'id' | 'at' | 'by'>): MemoryChange => ({ id: `c-${now.getTime().toString(36)}-${randomBytes(4).toString('hex')}`, at: now.toISOString(), by, ...change })
+  return [
+    ...before.flatMap((fact, index) => is.has(fact.id) ? [] : [entry({ before: fact, index })]),
+    ...after.flatMap(fact => { const old = was.get(fact.id); return old && !sameFact(old, fact) ? [entry({ before: old, after: fact })] : [] }),
+    ...after.flatMap(fact => was.has(fact.id) ? [] : [entry({ after: fact })]),
+  ]
+}
+
+function changing<T>(paths: VaultPaths, botId: string, by: ChangeBy, now: Date, work: (file: BotMemoryFile) => T | Promise<T>): Promise<T> {
+  return serialized(memoryPath(paths, botId), async () => {
+    const file = await loadBotMemory(paths, botId)
+    const before = structuredClone(file)
+    const out = await work(file)
+    const changes = changesBetween(before.facts, file.facts, by, now)
+    if (changes.length) {
+      await mkdir(join(paths.cache, JOURNAL_DIR), { recursive: true })
+      await writeJsonFile(journalPath(paths, botId), { changes: [...await memoryJournal(paths, botId), ...structuredClone(changes)].slice(-JOURNAL_CAP) }, { space: 2 })
+    }
+    if (changes.length || JSON.stringify(before) !== JSON.stringify(file)) await saveBotMemory(paths, botId, file)
+    return out
+  })
+}
+
+export const factKey = (text: string): string => normalizeFact(text).toLowerCase()
+
+export function undoable(facts: readonly BotFact[], change: MemoryChange): boolean {
+  const now = facts.find(fact => fact.id === (change.after ?? change.before)?.id)
+  const free = (text: string): boolean => !facts.some(fact => fact.id !== change.before?.id && factKey(fact.text) === factKey(text))
+  if (!change.after) return !!change.before && !now && free(change.before.text)
+  return !!now && sameFact(now, change.after) && (!change.before || free(change.before.text))
+}
+
+export type FactRefusal = 'gone' | 'empty' | 'secret' | 'same'
+
+export function rewriteFact(paths: VaultPaths, botId: string, factId: string, said: string, now = new Date()): Promise<FactRefusal | { before: string; after: string }> {
+  return changing(paths, botId, 'owner', now, (file) => {
+    const fact = file.facts.find(one => one.id === factId), text = normalizeFact(said)
+    if (!fact) return 'gone'
+    if (!text || notAFact(text)) return 'empty'
+    if (secretsIn(text).length > 0) return 'secret'
+    if (file.facts.some(one => one !== fact && factKey(one.text) === factKey(text))) return 'same'
+    const before = fact.text
+    if (before !== text) Object.assign(fact, { text, touchedAt: now.toISOString() })
+    return { before, after: text }
+  })
+}
+
+export function undoMemoryChange(paths: VaultPaths, botId: string, changeId: string, now = new Date()): Promise<MemoryChange | undefined> {
+  return changing(paths, botId, 'owner', now, async (file) => {
+    const change = (await memoryJournal(paths, botId)).find(one => one.id === changeId)
+    if (!change || !undoable(file.facts, change)) return undefined
+    const { before, after } = change
+    if (!after) file.facts.splice(Math.min(change.index ?? file.facts.length, file.facts.length), 0, before!)
+    else file.facts = file.facts.flatMap(fact => fact.id !== after.id ? [fact] : before ? [before] : [])
+    return change
+  })
+}
+
+export function addFacts(paths: VaultPaths, botId: string, facts: readonly unknown[], now = new Date()): Promise<void> {
+  return changing(paths, botId, 'bot', now, (file) => {
+    const ids = new Set(file.facts.map(fact => fact.id))
+    for (const fact of facts.filter(isFact)) if (!ids.has(fact.id)) { ids.add(fact.id); file.facts.push(fact) }
+  })
 }
 
 export function memorableTurn(message: string, answer: string): boolean {
@@ -145,7 +230,7 @@ export function factScore(fact: BotFact, now: Date): number {
   return 0.5 ** (age / HALF_LIFE_DAYS)
 }
 
-interface MemoryChange {
+interface Kept {
   added: number
   touched: number
 }
@@ -158,9 +243,8 @@ function evicted(facts: BotFact[], now: Date): BotFact[] {
   return facts.filter(fact => !gone.has(fact))
 }
 
-export function recordFacts(paths: VaultPaths, botId: string, lines: readonly (string | KeptLine)[], now = new Date()): Promise<MemoryChange> {
-  return serialized(memoryPath(paths, botId), async () => {
-    const file = await loadBotMemory(paths, botId)
+export function recordFacts(paths: VaultPaths, botId: string, lines: readonly (string | KeptLine)[], now = new Date(), by: ChangeBy = 'bot'): Promise<Kept> {
+  return changing(paths, botId, by, now, (file) => {
     const stamp = now.toISOString()
     let added = 0
     let touched = 0
@@ -181,14 +265,12 @@ export function recordFacts(paths: VaultPaths, botId: string, lines: readonly (s
     }
     file.turns++
     file.facts = evicted(file.facts, now)
-    await saveBotMemory(paths, botId, file)
     return { added, touched }
   })
 }
 
 export function applyKinds(paths: VaultPaths, botId: string, kinds: ReadonlyMap<string, FactKind>): Promise<number> {
-  return serialized(memoryPath(paths, botId), async () => {
-    const file = await loadBotMemory(paths, botId)
+  return changing(paths, botId, 'bot', new Date(), (file) => {
     let set = 0
     for (const fact of file.facts) {
       const kind = kinds.get(fact.id)
@@ -196,7 +278,6 @@ export function applyKinds(paths: VaultPaths, botId: string, kinds: ReadonlyMap<
       fact.kind = kind
       set++
     }
-    if (set) await saveBotMemory(paths, botId, file)
     return set
   })
 }
@@ -231,16 +312,12 @@ export function sortedKinds(raw: string, ids: readonly string[]): Map<string, Fa
   return new Map([...named].filter(([, given]) => given.length === 1).map(([n, given]) => [ids[n - 1]!, given[0]!]))
 }
 
-export async function forgetFactText(paths: VaultPaths, botId: string, text: string): Promise<void> {
-  const key = normalizeFact(text).toLowerCase()
-  await serialized(memoryPath(paths, botId), async () => {
-    const file = await loadBotMemory(paths, botId)
-    const kept = file.facts.filter((f) => normalizeFact(f.text).toLowerCase() !== key)
-    if (kept.length !== file.facts.length) await saveBotMemory(paths, botId, { ...file, facts: kept })
-  })
+export async function forgetFactText(paths: VaultPaths, botId: string, text: string, by: ChangeBy = 'bot'): Promise<void> {
+  const key = factKey(text)
+  await changing(paths, botId, by, new Date(), (file) => { file.facts = file.facts.filter(fact => factKey(fact.text) !== key) })
   if (botId === PERSON_MEMORY) {
     const copies = await readdir(join(paths.cache, MEMORY_DIR)).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error })
-    await Promise.all(copies.filter(name => name.endsWith('.json') && name !== `${PERSON_MEMORY}.json`).map(name => forgetFactText(paths, name.slice(0, -5), text)))
+    await Promise.all(copies.filter(name => name.endsWith('.json') && name !== `${PERSON_MEMORY}.json`).map(name => forgetFactText(paths, name.slice(0, -5), text, by)))
   }
 }
 
@@ -289,6 +366,7 @@ export function mergeMemory(...files: BotMemoryFile[]): BotMemoryFile {
 
 export async function forgetBotMemory(paths: VaultPaths, botId: string): Promise<void> {
   await rm(memoryPath(paths, botId), { force: true }).catch(() => undefined)
+  await rm(journalPath(paths, botId), { force: true }).catch(() => undefined)
 }
 
 const memoryLine = (f: BotFact) => `- (${f.at.slice(0, 10)}) ${f.text}`.replace(/\s+/g, ' ')

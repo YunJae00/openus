@@ -87,7 +87,7 @@ export function teamRunner(deps: {
   const kits = new Map<string, TurnKit>()
   const told = new Set<string>()
   const leadWaits = new Map<string, (() => void)[]>()
-  const pendingReports = new Map<string, Promise<void>>()
+  const pendingReports = new Map<string, Promise<void>>(), telling = new Map<string, Promise<void>>()
   const charge = (leadChannel: string, tokens: number) => { const lead = leads.get(leadChannel); if (!lead) return false; lead.spent += tokens; lead.job.onUsage?.(tokens); return true }
   const channelOf = workChannel
   const now = () => new Date().toISOString()
@@ -118,7 +118,9 @@ export function teamRunner(deps: {
     const open = backgroundOpen(task)
     if (open && !due) return
     if (!open) told.add(taskId)
-    await report?.(leadChannel, taskId)
+    const one = Promise.resolve(report?.(leadChannel, taskId)).finally(() => { if (telling.get(taskId) === one) telling.delete(taskId) })
+    telling.set(taskId, one)
+    await one
   }
   function leadDone(leadChannel: string): void {
     const waits = leadWaits.get(leadChannel) ?? []
@@ -521,7 +523,7 @@ export function teamRunner(deps: {
     await arm()
     let resolveReport!: () => void
     pendingReports.set(taskId, new Promise<void>(resolve => { resolveReport = resolve }))
-    void all().finally(() => { closed = true; clearTimeout(cap) }).then(() => firstHome(taskId, leadChannel)).then(() => tell(taskId, leadChannel)).catch(error => flog('team', error)).finally(() => { pendingReports.delete(taskId); resolveReport() })
+    void all().finally(() => { closed = true; clearTimeout(cap) }).then(() => firstHome(taskId, leadChannel)).then(() => tell(taskId, leadChannel)).then(() => telling.get(taskId)).catch(error => flog('team', error)).finally(() => { pendingReports.delete(taskId); resolveReport() })
   }
 
   async function halt(channel: string, only?: string): Promise<string[]> {

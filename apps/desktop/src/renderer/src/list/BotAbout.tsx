@@ -1,10 +1,11 @@
 import { moveTab } from '../lib/tabRow.js'
 import { useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { FileText, Globe, Image as ImageIcon, Search, X } from 'lucide-react'
-import type { BotProfile, ListRow, ProfileRoutine } from 'core'
+import { FileText, Globe, Image as ImageIcon, Pencil, Search, Trash2, Undo2, X } from 'lucide-react'
+import type { BotProfile, FactRefusal, ListRow, MemoryEntry, MemoryView, ProfileRoutine } from 'core'
 import type { BotDto } from '../../../shared/types.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { ChatAttachment } from '../components/ChatAttachment.js'
+import { enterSends, keyIsComposing } from '../lib/composing.js'
 import { useLeaving } from '../lib/useLeaving.js'
 import { useEscape } from '../lib/useEscape.js'
 import { linkedFiles } from '../markdown.js'
@@ -105,6 +106,60 @@ function Library({ about, messages, onFile }: { about: BotProfile | null | undef
   </div>
 }
 
+const MEMORY_KINDS = ['how', 'profile', 'project', 'done'] as const
+const changeWord = (entry: MemoryEntry): StringKey => !entry.before ? 'memory.added' : entry.after ? 'memory.edited' : 'memory.deleted'
+
+function Memory({ bot, name, fresh }: { bot: string; name: string; fresh: number }) {
+  const [view, setView] = useState<MemoryView | null>()
+  const [part, setPart] = useState<'facts' | 'history'>('facts')
+  const [editing, setEditing] = useState<{ id: string; text: string; refused?: FactRefusal } | null>(null)
+  const load = () => api.botMemory(bot).then(setView, () => setView(null))
+  useEffect(() => { void load() }, [bot, fresh])
+  const change = async (asked: Parameters<typeof api.botMemoryChange>[1]): Promise<FactRefusal | null> => {
+    const refused = await api.botMemoryChange(bot, asked)
+    await load()
+    return refused
+  }
+  const save = async (shared: boolean) => {
+    if (!editing) return
+    const refused = await change({ shared, fact: editing.id, text: editing.text })
+    setEditing(refused ? { ...editing, refused } : null)
+  }
+  return <div className="library" data-testid="memory">
+    <div className="library-kinds" role="group" aria-label={t('panel.memory')}>{(['facts', 'history'] as const).map(one => <button key={one} type="button" className="library-kind" data-testid={`memory-part-${one}`} aria-pressed={part === one} onClick={() => setPart(one)}>{t(one === 'facts' ? 'profile.facts' : 'memory.history')}</button>)}</div>
+    {view === undefined && <p className="known-none" role="status">{t('settingsUi.loading')}</p>}
+    {view === null && <button type="button" className="secondary" onClick={() => { setView(undefined); void load() }}>{t('settings.retry')}</button>}
+    {view && part === 'facts' && <>
+      {MEMORY_KINDS.map(kind => {
+        const facts = view.facts.filter(fact => fact.kind === kind)
+        return facts.length > 0 && <section key={kind} className="known" data-testid={`memory-${kind}`}>
+          <h3>{t(`memory.${kind}`)}</h3>
+          <ul>{facts.map(fact => editing?.id === fact.id
+            ? <li key={fact.id} className="memory-edit">
+              <textarea className="memory-field" data-testid="memory-field" aria-label={t('memory.edit')} aria-invalid={editing.refused ? true : undefined} rows={2} autoFocus value={editing.text} onChange={event => setEditing({ id: fact.id, text: event.target.value })} onKeyDown={event => { if (enterSends(event)) { event.preventDefault(); void save(fact.shared) } if (event.key === 'Escape' && !keyIsComposing(event.nativeEvent)) { event.stopPropagation(); setEditing(null) } }} />
+              {editing.refused && <span className="bot-name-note" data-testid="memory-refused">{t(`memory.${editing.refused}`)}</span>}
+              <span className="memory-acts"><button type="button" className="library-kind" data-testid="memory-save" onClick={() => void save(fact.shared)}>{t('memory.save')}</button><button type="button" className="library-kind" data-testid="memory-cancel" onClick={() => setEditing(null)}>{t('memory.cancel')}</button></span>
+            </li>
+            : <li key={fact.id} className="memory-row" data-testid="memory-fact">
+              <span className="memory-text">{fact.text}{fact.shared && <span className="memory-chip">{t('memory.shared')}</span>}</span>
+              <button type="button" className="work-panel-act" data-testid="memory-edit" aria-label={t('memory.edit')} title={t('memory.edit')} onClick={() => setEditing({ id: fact.id, text: fact.text })}><Pencil size={14} aria-hidden /></button>
+              <button type="button" className="work-panel-act" data-testid="memory-delete" aria-label={t('memory.delete')} title={t('memory.delete')} onClick={() => void change({ shared: fact.shared, fact: fact.id })}><Trash2 size={14} aria-hidden /></button>
+            </li>)}</ul>
+        </section>
+      })}
+      {!view.facts.length && <p className="known-none" data-testid="memory-none">{t('profile.none')}</p>}
+    </>}
+    {view && part === 'history' && (view.history.length ? <section className="known" data-testid="memory-history"><ul>{view.history.map(entry => <li key={entry.id} className="memory-row" data-testid="memory-entry">
+      <span className="memory-text">
+        <span className="shared-note">{[rowTime(entry.at), entry.by === 'owner' ? t('memory.owner') : entry.shared ? t('memory.bot') : name, t(changeWord(entry))].join(' · ')}</span>
+        {entry.before && <span className={entry.after ? 'memory-before' : undefined} data-testid="memory-before">{entry.before.text}</span>}
+        {entry.after && <span data-testid="memory-after">{entry.after.text}{entry.before?.text === entry.after.text && ` (${t(`memory.${entry.before.kind}`)} → ${t(`memory.${entry.after.kind}`)})`}</span>}
+      </span>
+      {entry.undoable && <button type="button" className="work-panel-act" data-testid="memory-undo" aria-label={t('memory.undo')} title={t('memory.undo')} onClick={() => void change({ shared: entry.shared, undo: entry.id })}><Undo2 size={14} aria-hidden /></button>}
+    </li>)}</ul></section> : <p className="known-none" data-testid="memory-none">{t('memory.noHistory')}</p>)}
+  </div>
+}
+
 const ASKED = 'engram:open-bot-panel'
 const panels = new Set<string>(), heard = new Set<() => void>()
 const tell = () => { for (const one of heard) one() }
@@ -135,7 +190,7 @@ export function useBotPanel(room: string): boolean {
 
 export function BotPanel({ row, messages, pairs = [], onPair, mode, screen, onClose, onFile }: { row: ListRow; messages: readonly Filed[]; pairs?: readonly Pick<BotDto, 'id' | 'name' | 'avatar'>[]; onPair?: (other: string) => void; mode: 'docked' | 'sheet'; screen?: ReactNode; onClose(): void; onFile(href: string): void }) {
   const [about, setAbout] = useState<BotProfile | null>()
-  const [tab, setTab] = useState<'activity' | 'library'>('activity')
+  const [tab, setTab] = useState<'activity' | 'library' | 'memory'>('activity')
   const [, attach] = useLeaving<HTMLElement>('--motion-slow')
   const [attempt, retry] = useReducer((count: number) => count + 1, 0)
   useEffect(() => {
@@ -146,12 +201,12 @@ export function BotPanel({ row, messages, pairs = [], onPair, mode, screen, onCl
   useEscape(onClose)
   return <aside ref={attach} className="work-panel bot-panel" data-testid="profile-sheet" data-mode={mode} aria-label={t('list.profile')}>
     <header className="work-panel-head">
-      <div className="work-tabs" role="tablist" onKeyDown={moveTab}>{(['activity', 'library'] as const).map(one => <button key={one} type="button" role="tab" className="work-tab" data-testid={`panel-tab-${one}`} aria-selected={tab === one} tabIndex={tab === one ? 0 : -1} onClick={() => setTab(one)}>{t(`panel.${one}`)}</button>)}</div>
+      <div className="work-tabs" role="tablist" onKeyDown={moveTab}>{(['activity', 'library', 'memory'] as const).map(one => <button key={one} type="button" role="tab" className="work-tab" data-testid={`panel-tab-${one}`} aria-selected={tab === one} tabIndex={tab === one ? 0 : -1} onClick={() => setTab(one)}>{t(`panel.${one}`)}</button>)}</div>
       <button type="button" className="work-panel-act" data-testid="panel-close" aria-label={t('list.close')} title={t('list.close')} onClick={onClose}><X size={15} aria-hidden /></button>
     </header>
     <div key={tab} className="bot-panel-body" role="tabpanel" data-motion="enter">
-      {about === undefined && <p className="known-none" role="status">{t('settingsUi.loading')}</p>}
-      {about === null && <button type="button" className="secondary" onClick={() => { setAbout(undefined); retry() }}>{t('settings.retry')}</button>}
+      {tab !== 'memory' && about === undefined && <p className="known-none" role="status">{t('settingsUi.loading')}</p>}
+      {tab !== 'memory' && about === null && <button type="button" className="secondary" onClick={() => { setAbout(undefined); retry() }}>{t('settings.retry')}</button>}
       {tab === 'activity' ? <div className="profile">
         <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
         <h2 data-testid="profile-name">{row.name}</h2>
@@ -166,7 +221,7 @@ export function BotPanel({ row, messages, pairs = [], onPair, mode, screen, onCl
           })}</Part>
           <Part heading="profile.facts" none={!about.facts.length} testId="profile-facts">{about.facts.map(fact => <li key={fact}>{fact}</li>)}</Part>
         </>}
-      </div> : <Library about={about} messages={messages} onFile={onFile} />}
+      </div> : tab === 'library' ? <Library about={about} messages={messages} onFile={onFile} /> : <Memory key={row.room} bot={row.room} name={row.name} fresh={messages.length} />}
     </div>
   </aside>
 }

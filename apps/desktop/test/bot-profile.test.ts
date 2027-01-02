@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { addBotTask, appendBotTurn, botProfile, changeRooms, createBot, initVault, loadBotMemory, memoryBlock, newRoom, noteRuns, PERSON_MEMORY, recordFacts, type VaultPaths } from 'core'
+import { addBotTask, appendBotTurn, botProfile, changeRooms, createBot, deleteMemory, editMemory, initVault, loadBotMemory, memoryBlock, memoryView, newRoom, noteRuns, PERSON_MEMORY, PROFILE_NOTE_ID, readNote, recordFacts, syncPersonNote, undoMemory, writeNote, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { learningTools } from '../src/main/learning-wiring.js'
 
@@ -58,5 +58,72 @@ describe('a bot profile reads what the bot keeps, from the stored data only', ()
     const prompt = memoryBlock(person, own, '포장이랑 유약 어떻게 해?')
     expect(prompt).toContain('포장은 신문지로 한다')
     expect(prompt).not.toMatch(/유약은 두 번|수요일은 공방/)
+  })
+
+  it('the owner sees what a bot was told and what every bot shares, and an edit, a delete and an undo reach the memory, the next prompt, the About me note and the history', async () => {
+    const paths = await vault()
+    const baker = await createBot(paths, { name: '제빵사' })
+    const keep = learningTools(paths, `bot-${baker.id}`, () => '').find(tool => tool.name === 'keep_in_mind')!
+    await keep.run({ kind: 'how', scope: 'this bot', facts: ['반죽은 하룻밤 재운다'] }, { task: '' })
+    await keep.run({ kind: 'profile', facts: ['가게는 망원동에 있다'] }, { task: '' })
+    expect(await memoryView(paths, 'nobody')).toBeNull()
+    const first = (await memoryView(paths, baker.id))!
+    expect(first.facts.map(fact => [fact.text, fact.kind, fact.shared]).sort()).toEqual([['가게는 망원동에 있다', 'profile', true], ['반죽은 하룻밤 재운다', 'how', false]])
+    expect(first.history.every(entry => entry.by === 'bot' && !entry.before && entry.undoable), 'what the bot kept by itself is in the history too').toBe(true)
+    const own = first.facts.find(fact => !fact.shared)!, shared = first.facts.find(fact => fact.shared)!
+
+    expect(await editMemory(paths, baker.id, false, own.id, '   ')).toBe('empty')
+    expect(await editMemory(paths, baker.id, true, shared.id, '가게는 연남동에 있다')).toBeUndefined()
+    expect(memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, baker.id), '가게 어디야?')).toContain('연남동')
+    const note = async () => (await readNote(paths, PROFILE_NOTE_ID)).body
+    expect(await note()).toContain('- 가게는 연남동에 있다')
+    expect(await note()).not.toContain('망원동')
+
+    await deleteMemory(paths, baker.id, false, own.id)
+    const after = (await memoryView(paths, baker.id))!
+    expect(after.facts.map(fact => fact.text)).toEqual(['가게는 연남동에 있다'])
+    expect(after.history.slice(0, 2).map(entry => [entry.by, entry.before?.text, entry.after?.text, entry.shared, entry.undoable])).toEqual([
+      ['owner', '반죽은 하룻밤 재운다', undefined, false, true],
+      ['owner', '가게는 망원동에 있다', '가게는 연남동에 있다', true, true],
+    ])
+    expect(await undoMemory(paths, baker.id, false, after.history[0]!.id)).toBe(true)
+    expect(await undoMemory(paths, baker.id, true, after.history[1]!.id)).toBe(true)
+    expect(await undoMemory(paths, baker.id, true, after.history[1]!.id), 'a change already undone is not undone twice').toBe(false)
+    const back = (await memoryView(paths, baker.id))!
+    expect(back.facts.map(fact => [fact.id, fact.text]).sort()).toEqual(first.facts.map(fact => [fact.id, fact.text]).sort())
+    expect(await note()).toContain('- 가게는 망원동에 있다')
+    expect(await note()).not.toContain('연남동')
+    expect(back.history).toHaveLength(6)
+    expect(JSON.stringify(back)).not.toContain(paths.root)
+  })
+
+  it('a shared line rewritten only in its letter case stays kept through the About me note, and so does its undo', async () => {
+    const paths = await vault()
+    const potter = await createBot(paths, { name: '도예가' })
+    await recordFacts(paths, PERSON_MEMORY, ['uses raku glaze'])
+    await syncPersonNote(paths)
+    const kept = async () => (await memoryView(paths, potter.id))!
+    expect(await editMemory(paths, potter.id, true, (await kept()).facts[0]!.id, 'uses Raku glaze')).toBeUndefined()
+    expect((await kept()).facts.map(fact => fact.text)).toEqual(['uses Raku glaze'])
+    expect(await undoMemory(paths, potter.id, true, (await kept()).history[0]!.id)).toBe(true)
+    expect((await kept()).facts.map(fact => fact.text)).toEqual(['uses raku glaze'])
+  })
+
+  it('a line the person adds to or takes out of the About me note is in the history as their own change, and a line a bot corrects as the bot\'s', async () => {
+    const paths = await vault()
+    const potter = await createBot(paths, { name: '도예가' })
+    await recordFacts(paths, PERSON_MEMORY, ['가마는 목요일에 땐다', '택배는 초록색 회사를 쓴다'])
+    await syncPersonNote(paths)
+    const note = await readNote(paths, PROFILE_NOTE_ID)
+    await writeNote(paths, { ...note, body: note.body.replace('- 가마는 목요일에 땐다', '- 전시는 봄에 한다') })
+    await syncPersonNote(paths)
+    await syncPersonNote(paths, new Date(), ['택배는 초록색 회사를 쓴다'])
+    const history = (await memoryView(paths, potter.id))!.history.map(entry => [entry.by, entry.before?.text, entry.after?.text])
+    expect(history).toHaveLength(5)
+    expect(history).toEqual(expect.arrayContaining([
+      ['bot', '택배는 초록색 회사를 쓴다', undefined],
+      ['owner', undefined, '전시는 봄에 한다'],
+      ['owner', '가마는 목요일에 땐다', undefined],
+    ]))
   })
 })

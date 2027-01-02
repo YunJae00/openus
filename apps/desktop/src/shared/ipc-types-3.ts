@@ -63,6 +63,8 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   friendPoke(room: string): Promise<'online' | 'offline'>
   personKnown(): Promise<string[]>
   botProfile(id: string): Promise<import('core').BotProfile | null>
+  botMemory(id: string): Promise<import('core').MemoryView | null>
+  botMemoryChange(id: string, change: { shared: boolean } & ({ fact: string; text?: string } | { undo: string })): Promise<import('core').FactRefusal | null>
   roomOpen(room: string): Promise<void>
   roomShow(room: string | null): Promise<boolean>
   roomWindows(): Promise<string[]>

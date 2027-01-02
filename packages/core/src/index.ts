@@ -122,6 +122,7 @@ export {
   REMEMBER_SCHEMA,
   type BotFact,
 } from './bot-memory.js'
+export * from './memory-review.js'
 export { askedCount, calendarDates, datedWithYear, defaultSearchTemplate, inPeriod, newsTemplate, resultDay, sameEvent, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 export { scriptLanguage } from './task-proposal.js'
 export { roomLanguage } from './room-language.js'
