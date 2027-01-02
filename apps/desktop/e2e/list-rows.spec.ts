@@ -8,7 +8,7 @@ import { listWindow, roomWindow } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
-const FIRST_TITLE = 'Cobalt deployment decisions for the next three release cycles'
+const FIRST_TITLE = '코발트프로젝트의다음세차례출시일정및배포결정사항과부서별담당자목록을관리하는대화방'
 const STAMP = new Date(Date.now() - 60 * 60_000).toISOString()
 const GONE = ['app-sidebar', 'app-sidebar-open', 'engram-menu-button', 'engram-menu', 'topbar', 'sidebar-create', 'bot-welcome', 'create-bot-dialog']
 let app: ElectronApplication
