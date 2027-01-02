@@ -94,7 +94,7 @@ test('one assign call with four new names makes four teammates and starts four p
   expect(task.team!.members.map(m => [m.role, m.title, m.state])).toEqual(names.map(who => [who, `${who.split(' ')[0]} 도서관`, 'hired']))
 })
 
-test('a call whose every row names a bot of an earlier job starts every row with the bot it names, an item added later for a bot that still has its part is refused with that fact, and a hand-over still comes from the row it was given to', async () => {
+test('a call whose every row names a bot of an earlier job starts every row with the bot it names, an item added later for a bot that still has its part joins that part and is refused only once the part is closing, and a hand-over still comes from the row it was given to', async () => {
   const d = await desk(), old = ['장작', '화로', '의자']
   await d.assign(job('t1', d.lead, '캠핑 준비 봇 셋한테 나눠서'), old.map(who => ({ who, covers: `${who} 고르기`, brief: `${who} 고르는 법을 알아봐줘` })))
   const second = job('t2', d.lead, '집들이도 봇 셋한테 하나씩 부탁해')
@@ -103,7 +103,13 @@ test('a call whose every row names a bot of an earlier job starts every row with
   expect(out.started).toEqual([{ who: '장작', part: '음식' }, { who: '화로', part: '음악' }, { who: '의자', part: '장작' }])
   expect((await loadBots(d.paths)).map(bot => bot.name).sort()).toEqual(['바다', ...old].sort())
   const host: AssignHost = { change: async work => work(second, [second]), release: async () => undefined, later: async () => undefined, ...peerEnds(d.paths, second), said: () => '선물도 하나 봐줘', job: () => ({ change: async () => undefined, later: async () => undefined }), running: async () => [{ parts: second.team!.members, change: async work => work(second, [second]), later: async () => undefined, release: async () => undefined, steerable: () => true, rebrief: () => undefined, tell: async () => [] }] }
-  expect((JSON.parse(await steerTool(d.paths, host, () => undefined).run({ ask: '', add: [{ who: '화로', covers: '선물' }] }, { task: '' }) as string) as Facts).refused).toEqual([{ who: '화로', part: '선물', reason: 'has-part', owner: '화로' }])
+  const added = JSON.parse(await steerTool(d.paths, host, () => undefined).run({ ask: '', add: [{ who: '화로', covers: '선물' }] }, { task: '' }) as string) as Facts & { changedInPlace?: string[] }
+  expect(added.refused).toBeUndefined()
+  expect(added.changedInPlace).toEqual(['화로'])
+  expect(second.team!.members.filter(m => m.role === '화로').map(m => m.title)).toEqual(['음악, 선물'])
+  for (const m of second.team!.members) m.state = 'working'
+  const closing: AssignHost = { ...host, running: async () => (await host.running()).map(one => ({ ...one, steerable: () => false })) }
+  expect((JSON.parse(await steerTool(d.paths, closing, () => undefined).run({ ask: '', add: [{ who: '화로', covers: '꽃' }] }, { task: '' }) as string) as Facts).refused).toEqual([{ who: '화로', part: '꽃', reason: 'has-part', owner: '화로' }])
   const third = job('t3', d.lead, '김밥 재료랑 도시락 봐줘')
   const chained: Facts = JSON.parse(await assignTool(d.paths, { ...host, change: async work => work(third, [third]), running: async () => [], ...peerEnds(d.paths, third), said: () => third.goal }, () => undefined).run({ ask: third.goal, parts: [{ who: '의자', covers: '김밥 재료' }, { who: '새봄', covers: '도시락 순서' }], then: { who: '새봄', brief: '도시락 순서로 정리' } }, { task: '' }) as string) as Facts
   expect(chained.started).toEqual([{ who: '의자', part: '김밥 재료', thenTo: '새봄' }])

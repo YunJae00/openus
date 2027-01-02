@@ -1,6 +1,6 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { applyKinds, loadBotMemory, memoryBlock, memoryIds, mergeMemory, normalizeFact, PERSON_MEMORY, type BotMemoryFile } from './bot-memory.js'
-import { clipped, createBot, loadArchivedBots, loadBots, markMadeFor, nameFromLabel, numberedName, PART_NAME_CHARS, restoreBot, type Bot } from './bots.js'
+import { clipped, COVERS_CHARS, createBot, loadArchivedBots, loadBots, markMadeFor, nameFromLabel, numberedName, PART_NAME_CHARS, restoreBot, type Bot } from './bots.js'
 import type { DelegatedTask, HandBack } from './delegated-tasks.js'
 import { enqueue, openForRoot, openItems, type EnqueueResult, type PeerThread } from './bot-inbox.js'
 import { changeLinks } from './staff-link-policy.js'
@@ -277,7 +277,6 @@ export function retryPart(task: DelegatedTask, part: string): { attempt: number 
 }
 
 
-const COVERS_CHARS = 40
 
 const partWords = (part: { covers?: string; brief: string }): string => part.covers || jobTitle(part.brief)
 const NO_JOB = 'This thread has no running job to add parts to.'
@@ -358,13 +357,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const retried = await sentAgain(host, parts), fresh = parts.filter(part => !retried.has(part)).map(part => { const m = part.who && job?.parts.find(m => unnamed(m) && jobPart(m) && memberOpen(m) && fold(m.title ?? '') === fold(part.who)); return m ? { ...part, who: '', covers: m.title! } : part })
       const again = { started: [...retried].flatMap(([part, out]) => out.ok ? [{ who: part.who, part: partWords(part), again: true }] : []), refused: [...retried].flatMap(([part, out]) => out.ok ? [] : [{ who: part.who, reason: out.reason }]) }
       if (!fresh.length && !then) return JSON.stringify({ started: again.started, ...(again.refused.length ? { refused: again.refused } : {}) })
-      const theirOpen = (part: Part): TeamMember | undefined => job?.parts.find(m => jobPart(m) && memberOpen(m) && isPart(m, part))
-      const takes = (part: Part): TeamMember | undefined => { const m = theirOpen(part); return m && !m.friend && (m.state === 'hired' || !!job?.steerable(m.id)) && !!part.covers ? m : undefined }
-      const labelled = (part: Part): boolean => !!job?.parts.some(m => jobPart(m) && memberOpen(m) && fold(m.title ?? '') === fold(part.covers))
-      const more = fresh.filter(part => !!part.who && !part.note && !!takes(part)?.title && !labelled(part))
-      const widened = new Map([...new Set(more.map(part => part.who))].map(who => { const rows = fresh.filter(part => part.who === who && !part.note), m = takes(rows[0]!)!, base = rows.find(part => fold(part.covers) === fold(m.title!) && fold(part.brief) !== fold(m.brief)) ?? { ...rows[0]!, covers: m.title!, brief: m.brief, ...(m.want ? { want: m.want } : {}), ...(m.period ? { period: m.period } : {}) }; return [who, oneWork([base, ...rows.filter(part => more.includes(part))])] as const }))
-      const rowsNow = [...fresh.filter(part => part.note || !widened.has(part.who)), ...widened.values()]
-      const rebriefs = rowsNow.filter(part => { const m = takes(part); return !!m && (widened.get(part.who) === part || fold(m.title ?? '') === fold(part.covers) && fold(m.brief) !== fold(part.brief)) })
+      const { rows: rowsNow, rebriefs, open: theirOpen } = joinRows(job, fresh)
       const plan = await assignPlan(paths, host, changed, onCard(String(args['ask'] ?? '').trim().slice(0, 1500), say && `They were told: ${say.slice(0, 300)}`), rowsNow, then, job, rebriefs.length ? m => rebriefs.some(part => theirOpen(part)!.id === m.id) : undefined, rebriefs)
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       if (!retried.size) return out
@@ -406,6 +399,16 @@ function doubled(held: Held[], rows: readonly Part[], lead: string): Map<Part, T
     else held.push({ who: named(part).who, covers: part.covers, brief: part.brief, owner: part.who || lead })
   }
   return twice
+}
+function joinRows(job: Running | undefined, fresh: readonly Part[]): { rows: Part[]; rebriefs: Part[]; open(part: Part): TeamMember | undefined } {
+  const theirOpen = (part: Part): TeamMember | undefined => job?.parts.find(m => jobPart(m) && memberOpen(m) && isPart(m, part))
+  const takes = (part: Part): TeamMember | undefined => { const m = theirOpen(part); return m && !m.friend && (m.state === 'hired' || !!job?.steerable(m.id)) && !!part.covers ? m : undefined }
+  const labelled = (part: Part): boolean => !!job?.parts.some(m => jobPart(m) && memberOpen(m) && fold(m.title ?? '') === fold(part.covers))
+  const more = fresh.filter(part => !!part.who && !part.note && !!takes(part)?.title && !labelled(part))
+  const widened = new Map([...new Set(more.map(part => part.who))].map(who => { const rows = fresh.filter(part => part.who === who && !part.note), m = takes(rows[0]!)!, base = rows.find(part => fold(part.covers) === fold(m.title!) && fold(part.brief) !== fold(m.brief)) ?? { ...rows[0]!, covers: m.title!, brief: m.brief, ...(m.want ? { want: m.want } : {}), ...(m.period ? { period: m.period } : {}) }; return [who, oneWork([base, ...rows.filter(part => more.includes(part))])] as const }))
+  const rows = [...fresh.filter(part => part.note || !widened.has(part.who)), ...widened.values()]
+  const rebriefs = rows.filter(part => { const m = takes(part); return !!m && (widened.get(part.who) === part || fold(m.title ?? '') === fold(part.covers) && fold(m.brief) !== fold(part.brief)) })
+  return { rows, rebriefs, open: theirOpen }
 }
 function oneWork(rows: readonly Part[]): Part {
   const labels = [...new Map(rows.filter(row => row.covers).map(row => [fold(row.covers), row.covers])).values()], wants = rows.flatMap(row => row.want ?? [])
@@ -713,7 +716,8 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
       if (replacing && !replace.length && !name) return nothing('name-a-part-in-job', { parts: nameable(job.parts) })
       if (!drop && name === row && new Set(bares.map(part => fold(part.who || part.covers))).size > 1) return nothing('rows-without-a-brief-name-several-parts', { parts: nameable(job.parts), forOnePartOff: 'off with its name; replace with a brief changes a part' })
       const own = replace.map((part, at) => { const aim = aims[at]; return aim?.job === job ? { ...part, who: aim.m.botId ? aim.m.role : '', ...(aim.m.self ? { self: aim.m.self } : {}), at: aim.m.id } : part }), ids = own.flatMap(part => part.at ?? [])
-      const plan = add.length || replacing ? await assignPlan(paths, host, changed, card, [...own, ...add], undefined, job, replacing ? m => ids.includes(m.id) || (name ? named(job.parts, m, name) : ids.length < own.length) : undefined, own) : '{}'
+      const more = joinRows(job, add), swapped = (m: TeamMember): boolean => ids.includes(m.id) || (name ? named(job.parts, m, name) : ids.length < own.length)
+      const plan = add.length || replacing ? await assignPlan(paths, host, changed, card, [...own, ...more.rows], undefined, job, replacing || more.rebriefs.length ? m => replacing && swapped(m) || more.rebriefs.some(part => more.open(part)!.id === m.id) : undefined, [...own, ...more.rebriefs]) : '{}'
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       return tell ? JSON.stringify({ ...JSON.parse(out) as object, told: await job.tell(tell) }) : out
     },

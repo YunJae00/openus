@@ -2114,6 +2114,22 @@ test('a split handed out again with one more item for a bot already at work star
   expect(o.rebriefed).toHaveLength(1)
 })
 
+test('an item added by the change tool for a bot already at work joins that bot\'s part where it is, with a line told to all in the same call, and is refused only once that part is closing', async () => {
+  const o = await office()
+  await o.assign({ ask: '두 항구(목포, 통영) 여객선 요금', parts: [{ who: '지민', covers: '목포 여객선 요금', brief: '목포 여객선 요금을 찾아 주세요' }, { who: '서연', covers: '통영 여객선 요금', brief: '통영 여객선 요금을 찾아 주세요' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  const out = facts(await o.steer({ ask: '여수 항구도', add: [{ who: '지민', covers: '여수 여객선 요금', brief: '여수 여객선 요금을 찾아 주세요', want: 1 }], tell: '여수 항구가 더해졌어요' }))
+  expect(out).toMatchObject({ started: [], changedInPlace: ['지민'] })
+  expect(out.refused).toBeUndefined()
+  expect(o.task.team!.members.map(m => [m.id, m.role, m.title, m.state])).toEqual([['m1', '지민', '목포 여객선 요금, 여수 여객선 요금', 'working'], ['m2', '서연', '통영 여객선 요금', 'working']])
+  expect(o.task.team!.members[0]!.brief).toContain('여수 여객선 요금을 찾아 주세요')
+  expect(o.task.team!.ask).toContain('여수')
+  expect(o.rebriefed).toHaveLength(1)
+  o.finishing('m1')
+  expect(facts(await o.steer({ ask: '완도 항구도', add: [{ who: '지민', covers: '완도 여객선 요금', brief: '완도 여객선 요금을 찾아 주세요' }] })).refused).toEqual([{ who: '지민', part: '완도 여객선 요금', reason: 'has-part', owner: '지민' }])
+})
+
 test('the same words asked of two named teammates are two parts, each its own; the same label for both is two parts too, and so is the row of the lead itself or of one helper beside them, wherever it stands; a second helper with those words under its own label is one too, and a row for a label already open is still the same part', async () => {
   const o = await office(), brief = '소풍 도시락 메뉴를 하나 골라 이유와 함께 적어 주세요'
   const out = facts(await o.assign({ ask: '소풍 도시락 메뉴를 각자 하나씩', parts: [{ who: '지민', covers: '지민 도시락', brief }, { who: '서연', covers: '서연 도시락', brief }, { covers: '도우미 도시락', brief }, { covers: '또 다른 도시락', brief }, { who: '도윤', covers: '지민 도시락', brief: '다른 말' }] }))

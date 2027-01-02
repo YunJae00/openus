@@ -3,6 +3,7 @@ import { TAKEN_OFF } from './team-hire-tools.js'
 import { withoutSecrets } from './secrets.js'
 import type { FileCard } from './agent-loop.js'
 import { fold } from './desk-skills.js'
+import { clipped, COVERS_CHARS } from './bots.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
 export type PartReason = typeof PART_REASONS[number]
@@ -179,8 +180,8 @@ export const RESULT_TABLE = 'Then for two or more parts, one table, a row per pa
 export const ITEM_TABLE = 'Then one table, a row per item they handed back, each item in a row of its own: its first cell says who found it, as written in Rows, and nothing else; then what the item itself is called, in a column of its own, then one column for each other thing the ask card asks of an item, source link; nothing after it. A cell holds the item itself, never a remark that they found it.'
 export const resultTable = (task: DelegatedTask): string => tabledParts(task).every(m => m.want) && tabledParts(task).some(m => m.want! > 1) ? ITEM_TABLE : RESULT_TABLE
 export function resultRows(task: DelegatedTask, helper?: HelperName): string {
-  const parts = tabledParts(task), tags = parts.map(m => partTag(task, m)), told = ({ name, covers }: PartTag): boolean => !!name && name.trim().split(/\s+/).every(word => fold(covers).includes(fold(word))), alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
-  return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map((tag, at) => tag.name ? tagText(alike || told(tag) ? { ...tag, covers: '' } : tag, helper) : resultLabel(task, parts[at]!, helper)).join('; ')}.` : ''
+  const parts = tabledParts(task), tags = parts.map(m => partTag(task, m)), told = ({ name, covers }: PartTag): boolean => !!name && name.trim().split(/\s+/).every(word => fold(covers).includes(fold(word))), cut = (m: TeamMember): boolean => { const whole = m.brief.replace(/\s+/g, ' ').trim(); return !!m.title && whole.length > m.title.length && clipped(whole, COVERS_CHARS) === m.title }, alike = tags.length > 1 && new Set(tags.map(tag => fold(tag.covers))).size === 1
+  return tags.length > 1 ? `Rows, each one's first cell as written here: ${tags.map((tag, at) => tag.name ? tagText(alike || told(tag) || cut(parts[at]!) ? { ...tag, covers: '' } : tag, helper) : resultLabel(task, parts[at]!, helper)).join('; ')}.` : ''
 }
 export function endedAlike(task: DelegatedTask): string {
   const parts = jobParts(task), facts = parts.map(partFact)
@@ -231,6 +232,8 @@ export function setAside(task: DelegatedTask, line: string, now = new Date()): b
 
 export const askCard = (team: Pick<TaskTeam, 'ask' | 'told'> | undefined): string => [team?.ask ?? '', ...(team?.told ?? []).filter(line => !team?.ask?.includes(line))].filter(Boolean).join('\n')
 const BOARD_ITEMS = 4
+const askOf = (m: TeamMember): string => fold(m.title ?? '').replace(/\p{N}+/gu, '0')
+const sameAsk = (a: TeamMember, b: TeamMember): boolean => !!a.title && askOf(a) === askOf(b)
 const SAME_ITEMS = 12
 const firstWords = (text: string): string => { const line = text.replace(/\s+/g, ' ').trim(), cut = Array.from(line); return cut.length > 60 ? `${cut.slice(0, 60).join('')}…` : line }
 function found(m: TeamMember, shown = BOARD_ITEMS): string {
@@ -242,12 +245,12 @@ const boardLine = (task: Parts, m: TeamMember, state: boolean, back = true, show
 export function jobBoard(task: DelegatedTask, exceptPart?: string): string {
   const parts = jobParts(task).filter(m => m.id !== exceptPart), card = askCard(task.team), ask = card && fold(card) !== fold(task.goal) ? card : ''
   if (!parts.length && !ask) return ''
-  const mine = task.team?.members.find(m => m.id === exceptPart), giver = mine?.givenBy?.part, same = (m: TeamMember): boolean => !!mine?.title && fold(mine.title) === fold(m.title ?? '') && !!m.handBack?.items.length
+  const mine = task.team?.members.find(m => m.id === exceptPart), giver = mine?.givenBy?.part, same = (m: TeamMember): boolean => !!mine && sameAsk(mine, m) && !!m.handBack?.items.length
   return ['The job board, from live state:', ...(ask ? [`Ask card: ${ask}`] : []), ...(parts.length ? ['The other parts, each theirs to cover:', ...parts.map(m => `- ${boardLine(task, m, true, m.id !== giver, same(m) ? SAME_ITEMS : BOARD_ITEMS)}${same(m) ? ` ${SAME_ASK}` : ''}`)] : [])].join('\n')
 }
 const NOT_YET = 'it has no pick or result yet'
 export const SAME_ASK = 'It was asked for the same as you. If your pick is the one it has, hand back a different one.'
-export const landedLine = (task: Parts, m: TeamMember, to: TeamMember): string => { const same = !!m.title && fold(m.title) === fold(to.title ?? ''); return `Landed on the job board: ${boardLine(task, m, false, true, same ? SAME_ITEMS : BOARD_ITEMS)}${same ? `\n${SAME_ASK}` : ''}` }
+export const landedLine = (task: Parts, m: TeamMember, to: TeamMember): string => { const same = sameAsk(m, to); return `Landed on the job board: ${boardLine(task, m, false, true, same ? SAME_ITEMS : BOARD_ITEMS)}${same ? `\n${SAME_ASK}` : ''}` }
 
 export const jobRoom = (task: Pick<DelegatedTask, 'room' | 'botId'>): string => task.room ?? task.botId
 

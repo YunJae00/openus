@@ -327,6 +327,8 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
     expect(rows([spare('c', 'tide table'), spare('d', 'ferry times')]), 'a helper the person never named is told by what it covers').toBe('Rows, each one\'s first cell as written here: tide table; ferry times.')
     expect(rows([spare('c', 'tide table'), spare('d', 'tide table')]), 'helpers given the same thing keep their numbers').toBe('Rows, each one\'s first cell as written here: helper 1 (tide table); helper 2 (tide table).')
     expect(rows([{ ...mate('Dam and its fish market, prices, how to get there'), botId: 'b1' }, own('north pier')]), 'a name the label already says stands alone, not with the brief behind it').toBe('Rows, each one\'s first cell as written here: Dam; Sol (north pier).')
+    expect(rows([{ ...mate('ferry prices for the northern islands'), brief: 'ferry prices for the northern islands and a plan by day' }, own('north pier')]), 'a label cut from a longer task heads no row').toBe('Rows, each one\'s first cell as written here: Dam; Sol (north pier).')
+    expect(rows([{ ...mate('ferry prices'), brief: 'ferry prices for the northern islands and a plan by day, with the source of each' }, own('north pier')]), 'a whole label stays, whatever its brief goes on to say').toBe('Rows, each one\'s first cell as written here: Dam (ferry prices); Sol (north pier).')
     expect(rows([mate('west pier')])).toMatch(/^The app wrote this/)
     const live = [job([{ ...own('one walk'), state: 'working' }, { ...mate('one walk'), state: 'working' }])]
     expect(jobFacts(live, 'lead', NOW, undefined, 'lead')).toMatch(/\]: you \(one walk\) \[.+; Dam \(one walk\)/)
@@ -591,6 +593,17 @@ describe('the job board a part works from', () => {
     expect(landedLine(listed, first, other)).toBe(`Landed on the job board: mate a (six shops open on Sunday): ${shops.slice(0, 4).map(item => item.text).join(' | ')}`)
     expect(jobBoard(listed, 'b')).toContain('Fern Tea')
     expect(jobBoard(listed, 'c')).not.toContain('Elm Bikes')
+  })
+
+  it('two parts whose labels differ only in a number were asked for the same: the mate reads the whole list and the word not to hand the same pick back, and a label with other words does not', () => {
+    const cafes = ['Ash', 'Bay', 'Cove', 'Dell', 'Eave'].map(name => ({ text: `${name} Cafe: open late`, sources: [] }))
+    const first = part('a', 'done', { title: 'late cafes 1-5 (bot 1)', handBack: { items: cafes, status: 'done' } }), mate = part('b', 'working', { title: 'late cafes 6-10 (bot 2)' }), other = part('c', 'working', { title: 'late bakeries 6-10 (bot 2)' })
+    const listed = job([first, mate, other])
+    expect(landedLine(listed, first, mate)).toContain(SAME_ASK)
+    expect(landedLine(listed, first, mate)).toContain('Eave Cafe')
+    expect(landedLine(listed, first, other)).not.toContain(SAME_ASK)
+    expect(jobBoard(listed, 'b')).toContain(SAME_ASK)
+    expect(jobBoard(listed, 'c')).not.toContain(SAME_ASK)
   })
 
   it('a page title with a bar in it stays one link inside one cell of the result table', () => {
