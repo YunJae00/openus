@@ -1,5 +1,5 @@
 import { botOfPlace, roomOfChannel, workChannel } from '../shared/place.js'
-import { EngineCallError, heldBack, partAsk, isSearchPage, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, OWN_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, wordsBack, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { EngineCallError, heldBack, partAsk, isSearchPage, jobBoard, landedLine, SAME_ASK, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, OWN_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, wordsBack, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import { withAttached } from 'core/src/attached-names'
 import type { Ask } from './page-actions.js'
 import { asBackground, asPersonJob, inCallerSlot, workerPool } from './worker-pool.js'
@@ -212,7 +212,7 @@ export function teamRunner(deps: {
         } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup), laneNotes = (): string[] => [...takeNotes(lane), ...takeOwed(key)]
-          const handBack = handBackTool(me, (back, ready, wrote) => { const now = back && heldBack(back, candidate); if (now) candidate = now; if (ready) { handed = now; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup || !!me.givenBy, landed: laneNotes, refused: text => { words = text || words }, found: () => sources.size + (me.givenBy ? 1 : 0), dry: finish.read, changed: () => takeBrief(key) })
+          const handBack = handBackTool(me, (back, ready, wrote) => { const now = back && heldBack(back, candidate); if (now) candidate = now; if (ready) { handed = now; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup || !!me.givenBy, landed: laneNotes, refused: text => { words = text || words }, found: () => sources.size + (me.givenBy ? 1 : 0), dry: finish.read, changed: () => takeBrief(key), taken: () => takenBy(key) })
           const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
             if (tool.effect !== 'read') acted = true
             inTools++
@@ -322,15 +322,17 @@ export function teamRunner(deps: {
     }
   }
   const landedTold = new Set<string>(), landedOwed = new Map<string, Map<string, string>>(), briefOwed = new Map<string, string>()
+  const takenSources = new Map<string, Set<string>>(), takenBy = (at: string): string[] => [...takenSources.get(at) ?? []]
   const takeBrief = (at: string): string | undefined => { const brief = briefOwed.get(at); briefOwed.delete(at); return brief }
   const takeOwed = (at: string): string[] => { const lines = [...landedOwed.get(at)?.values() ?? []]; landedOwed.delete(at); return lines }
   async function spread(taskId: string, id: string, back?: NonNullable<MemberOutcome['handBack']>): Promise<void> {
     const task = await find(taskId), m = task?.team?.members.find(one => one.id === id)
-    if (!back) { landedOwed.delete(`${taskId}/${id}`); briefOwed.delete(`${taskId}/${id}`) }
+    if (!back) { landedOwed.delete(`${taskId}/${id}`); briefOwed.delete(`${taskId}/${id}`); takenSources.delete(`${taskId}/${id}`) }
     if (!task || !m || (back ? !back.items.length : partFact(m).as !== 'found')) return
     const channel = channelOf(task), landed = back ? { ...m, handBack: back } : m, mates = jobParts(task).filter(mate => mate.id !== id && !mate.friend && !mate.own && memberOpen(mate))
     for (const mate of mates) {
       const key = `${taskId}/${id}>${mate.id}`, at = `${taskId}/${mate.id}`, line = landedLine(task, landed, mate)
+      if (back && line.endsWith(SAME_ASK)) takenSources.set(at, new Set([...takenBy(at), ...back.items.flatMap(item => item.sources)]))
       if (!back && mate.state === 'hired') { landedOwed.get(at)?.delete(id); landedTold.delete(key) }
       if (landedTold.has(key)) continue
       if (mate.botId ? deps.peers?.note(taskId, mate.id, line) : leaveNote(memberLane(channel, taskId, mate.id), line)) landedTold.add(key)
@@ -662,6 +664,7 @@ export function teamRunner(deps: {
     peerBack,
     owed: takeOwed,
     changed: takeBrief,
+    taken: takenBy,
     picked: (at: string, back: NonNullable<MemberOutcome['handBack']>): Promise<void> => { const cut = at.lastIndexOf('/'); return spread(at.slice(0, cut), at.slice(cut + 1), back).catch(error => flog('team', error)) },
     retry,
     async peerState(taskId: string, part: string, state: 'working' | 'waiting'): Promise<void> {

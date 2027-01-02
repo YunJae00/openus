@@ -107,9 +107,9 @@ it('bounds the record card to 2,000 characters whatever the record holds', () =>
 })
 
 it('carries the token and step counts across a restart, so the job budget still holds', () => {
-  const task = job({ tokensUsed: TASK_TOKEN_BUDGET, team: team(part('m1', 'working')) })
+  const task = job({ tokensUsed: 2 * TASK_TOKEN_BUDGET, team: team(part('m1', 'working')) })
   restartJob(task, NOW)
-  expect(task.tokensUsed).toBe(TASK_TOKEN_BUDGET)
+  expect(task.tokensUsed).toBe(2 * TASK_TOKEN_BUDGET)
   expect(task.turns).toBe(3)
   expect(hireRefusal(task, null, 1, 0, [task])).toContain('Job limit')
 })

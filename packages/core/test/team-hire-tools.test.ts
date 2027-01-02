@@ -9,7 +9,7 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { ANSWER_NOW, runToolSession } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 import { SAME_ASK } from '../src/job-ledger.js'
-import { handBackTool, MEMBER_RULE, TEAM_ANSWER_MS, ANSWER_FROM_THIS, keepNames, keepSources, calendarLine, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
+import { handBackTool, TAKEN_SOURCE, MEMBER_RULE, TEAM_ANSWER_MS, ANSWER_FROM_THIS, keepNames, keepSources, calendarLine, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { askPart, assignTool, steerTool, teamContext, TEAM_LINES_CHARS, type AssignHost } from '../src/company-tools.js'
 import { peerRefusal } from '../src/bot-inbox.js'
@@ -94,6 +94,20 @@ describe('team hire tools', () => {
     expect(taken.at(-1)!.items.map(item => item.text)).toEqual([shop.text, comics.text])
     owed = '찻집 영업시간'; now = true
     expect(JSON.parse(await tool.run({ items: [shop], status: 'done' }, { task: '' })).accepted).toBe(true)
+  })
+  it('a hand-back with an item whose source a part asked for the same already handed back comes back once with those items, and the next one is taken', async () => {
+    const taken: HandBack[] = [], kept: HandBack[] = []
+    let sentOn = 0, now = false
+    const tool = handBackTool({ brief: '동네 빵집 세 곳' }, (back, ready) => { if (back) (ready ? taken : kept).push(back) }, new Set(), () => now, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => 3, returned: () => { sentOn++ }, taken: () => ['https://www.milbat.example/', 'https://news.example/view?no=41'] })
+    const milbat = { text: '밀밭제과는 통밀 식빵이 대표예요.', sources: ['https://milbat.example'] }, oven = { text: '오븐집은 소금빵을 팔아요.', sources: ['https://oven.example/menu'] }, dal = { text: '달빛베이커리는 새벽 6시에 열어요.', sources: ['https://news.example/view?no=41'] }, sol = { text: '솔방울빵집은 호밀빵이 있어요.', sources: ['https://sol.example/'] }
+    const first = JSON.parse(await tool.run({ items: [milbat, oven, dal], status: 'done' }, { task: '' })) as { accepted: boolean; reason: string; items: string[] }
+    expect(first).toMatchObject({ ...TAKEN_SOURCE, items: [milbat.text, dal.text] })
+    expect([taken.length, kept.length, sentOn]).toEqual([0, 1, 1])
+    expect(JSON.parse(await tool.run({ items: [sol, oven, dal], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+    expect(taken.at(-1)!.items.map(item => item.text)).toEqual([sol.text, oven.text, dal.text])
+    now = true
+    const late = handBackTool({ brief: '동네 빵집 세 곳' }, (back, ready) => { if (back && ready) taken.push(back) }, new Set(), () => now, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => 3, taken: () => ['https://milbat.example/'] })
+    expect(JSON.parse(await late.run({ items: [milbat], status: 'done' }, { task: '' })).accepted).toBe(true)
   })
   it('what a part that has read pages wrote itself is taken with no source and never sent back for one; from a part that has looked and read nothing it comes back once, and is taken as its own writing when it is handed back again', async () => {
     const taken: HandBack[] = []

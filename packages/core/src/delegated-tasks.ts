@@ -150,7 +150,8 @@ export const TASK_TOKEN_BUDGET = 300_000
 export const rootOf = (task: Pick<DelegatedTask, 'id' | 'from'>): string => task.from?.root ?? task.id
 export const personStarted = (task: Pick<DelegatedTask, 'id' | 'from'>, tasks: readonly Pick<DelegatedTask, 'id' | 'from' | 'scheduled'>[]): boolean => tasks.some(one => one.id === rootOf(task) && !one.from && !one.scheduled)
 export const rootSpent = (tasks: readonly DelegatedTask[], root: string): number => tasks.reduce((sum, task) => rootOf(task) === root ? sum + (task.tokensUsed ?? 0) : sum, 0)
-export const rootLeft = (tasks: readonly DelegatedTask[], root: string): number => Math.max(0, TASK_TOKEN_BUDGET - rootSpent(tasks, root))
+const rootShares = (tasks: readonly DelegatedTask[], root: string): number => Math.max(1, tasks.reduce((sum, task) => rootOf(task) === root ? sum + 1 + (task.team?.members.filter(m => !m.peer).length ?? 0) : sum, 0))
+export const rootLeft = (tasks: readonly DelegatedTask[], root: string): number => Math.max(0, TASK_TOKEN_BUDGET * rootShares(tasks, root) - rootSpent(tasks, root))
 const within = (tasks: readonly DelegatedTask[], task: DelegatedTask): readonly DelegatedTask[] => tasks.some(one => one.id === task.id) ? tasks.map(one => one.id === task.id ? task : one) : [...tasks, task]
 export const jobSpent = (task: DelegatedTask, tasks: readonly DelegatedTask[]): boolean => rootLeft(within(tasks, task), rootOf(task)) <= 0 || task.turns >= TASK_MAX_TURNS
 const AT_WORK: readonly MemberState[] = ['hired', 'working', 'waiting', 'reviewing']
@@ -166,7 +167,7 @@ export function hireRefusal(task: DelegatedTask, parentId: string | null, parts:
   if (parts > left) return `Hire budget: ${team.hires} of ${cap} used, ${left} left. Hire at most ${left} or do the work yourself.`
   if (own && selfOpen + own > SELF_MAX_PARTS) return `Own part limit: ${selfOpen} of ${SELF_MAX_PARTS} of your own parts are working. Wait for one to finish or do this part now.`
   if (open.length + parts > TEAM_MAX_RUNNING) return `Running limit: ${open.length} of ${TEAM_MAX_RUNNING} parts are working across the app. Hire at most ${Math.max(0, TEAM_MAX_RUNNING - open.length)} or do the work yourself.`
-  if (jobSpent(task, tasks)) return `Job limit: this job used its ${TASK_TOKEN_BUDGET} tokens or ${TASK_MAX_TURNS} steps. Finish with what exists.`
+  if (jobSpent(task, tasks)) return `Job limit: this job used its tokens or its ${TASK_MAX_TURNS} steps. Finish with what exists.`
   return undefined
 }
 const LOG_LINES = 60

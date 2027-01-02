@@ -670,7 +670,7 @@ describe('a part that is asking the person is never closed out as delivered', ()
     it(`the task limit reached ${limit}, after the hand-off answer: the job closes failed with the fixed line`, async () => {
       const s: World = await setup(async (_request, turn) => {
         if (turn === 1) { await seedTeam(member('m1', { state: 'waiting', result: '어느 은행 기준으로 볼까요?' }))(s); return done('민수한테 맡겼어요.') }
-        return { ...done('국민은행으로 볼게요.'), tokensUsed: TASK_TOKEN_BUDGET, ...(limit === 'inside the turn' ? { budgetExhausted: true } : {}) }
+        return { ...done('국민은행으로 볼게요.'), tokensUsed: 2 * TASK_TOKEN_BUDGET, ...(limit === 'inside the turn' ? { budgetExhausted: true } : {}) }
       })
       await s.chat('적금 금리 비교, 민수한테 좀 넘겨줘')
       expect(await job(s)).toMatchObject({ state: 'waiting', answered: true })
@@ -687,7 +687,7 @@ describe('a part that is asking the person is never closed out as delivered', ()
     const s = await scripted(['answers'], seedTeam(member('m1'), member('m2'))).s
     await s.chat('화분 분갈이 흙은 민수가, 물 주는 간격은 가을이 알아보게 해줘')
     const id = (await job(s)).id
-    await updateTask(s.paths, id, t => { t.tokensUsed = TASK_TOKEN_BUDGET })
+    await updateTask(s.paths, id, t => { t.tokensUsed = 3 * TASK_TOKEN_BUDGET })
     await endParts(s, ENDINGS['hands back done']!.end)
     await s.runner.report(id, CHANNEL)
     const task = await ended(s)

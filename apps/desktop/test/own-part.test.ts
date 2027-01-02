@@ -355,7 +355,7 @@ it('O11: when the job has no tokens left for a result step, the files its own pa
   const first = await open()
   await jobs[0]!.onObservation('file_create_copy', saved('dues.csv', REVISIONS[0]!))
   first.quit()
-  await updateTask(first.paths, (await first.jobs('누리'))[0]!.id, task => { task.tokensUsed = TASK_TOKEN_BUDGET })
+  await updateTask(first.paths, (await first.jobs('누리'))[0]!.id, task => { task.tokensUsed = 2 * TASK_TOKEN_BUDGET })
   const second = await open(first.paths)
   await second.idle()
   expect(jobs).toHaveLength(1)

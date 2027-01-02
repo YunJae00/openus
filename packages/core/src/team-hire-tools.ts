@@ -44,12 +44,14 @@ export function skipWalls(tool: AgentTool): AgentTool {
 export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
 type Item = HandBack['items'][number]
 const titled = (item: Item, titles?: ReadonlyMap<string, string>): Item => { const own = item.sources.flatMap(source => { const title = titles?.get(lettersOf(source)); return title ? [[source, title] as const] : [] }); return own.length ? { ...item, titles: Object.fromEntries(own) } : item }
+const addressKey = (source: string): string => { try { const at = new URL(source); return `${at.host.replace(/^www\./, '')}${at.pathname.replace(/\/+$/, '')}${at.search}`.toLowerCase() } catch { return source } }
+export const TAKEN_SOURCE = { accepted: false, reason: 'A part asked for the same as you has handed back a pick with a source these items give. A pick it has is not handed back twice: put a different one in its place, looked up now, and hand back again. An item that is a different pick stays as it is. The next hand-back is taken.' } as const
 export const heldBack = (now: HandBack, before?: HandBack): HandBack => now.items.length || !before?.items.length ? now : { ...before, status: 'partial' }
 export const wordsBack = (words: string, sources: Iterable<string>, titles?: ReadonlyMap<string, string>): HandBack | undefined => words.trim() ? { items: [titled({ text: words.trim(), sources: [...sources].filter(source => !isSearchPage(source)) }, titles)], status: 'partial' } : undefined
-export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void; found?(): number; returned?(): void; dry?(): void; changed?(): string | undefined }): AgentTool {
+export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void; found?(): number; returned?(): void; dry?(): void; changed?(): string | undefined; taken?(): string[] }): AgentTool {
   const unseen = (): boolean => !told() && part?.looked() === false
   const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
-  let heldLate = false, heldAt = -1, returned = false, toldOwn = false
+  let heldLate = false, heldAt = -1, returned = false, toldOwn = false, twice = false
   return {
     name: 'hand_back', effect: 'read',
     facts: true,
@@ -94,6 +96,8 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (back.status === 'partial' && !told() && !returned) { returned = true; receive(kept(back), false); part?.returned?.(); return JSON.stringify(PARTIAL_ONCE) }
       const brief = back.items.length && !told() ? part?.changed?.() : undefined
       if (brief) { receive(kept(back), false); part?.returned?.(); return JSON.stringify({ ...BRIEF_CHANGED, brief }) }
+      const taken = new Set(twice || told() ? [] : (part?.taken?.() ?? []).map(addressKey)), again = back.items.filter(item => item.sources.some(source => taken.has(addressKey(source))))
+      if (again.length) { twice = true; receive(kept(back), false); part?.returned?.(); return JSON.stringify({ ...TAKEN_SOURCE, items: again.map(item => Array.from(item.text.trim()).slice(0, 60).join('')) }) }
       const landed = !back.items.length || heldLate ? [] : part?.landed() ?? []
       if (landed.some(line => line.endsWith(SAME_ASK))) { heldLate = told(); receive(kept(back), false); part?.returned?.(); return JSON.stringify({ accepted: false, landed, reason: 'This landed before yours. Send yours again if it is a different one.' }) }
       receive(kept({ ...back, status: word() }), true)

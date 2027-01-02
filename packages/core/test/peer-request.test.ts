@@ -46,7 +46,7 @@ test('a request between bots is refused for each limit, in the fixed order, and 
     [undefined, thread(), 'b-dokyung', { log: Array.from({ length: LINK_PER_DAY }, (_, i) => ({ ...delivered('b-haram', 'b-dokyung', i + 1), split: true as const })) }],
     ['pair-limit', thread(), 'b-dokyung', { log: Array.from({ length: LINK_PER_HOUR * 2 }, (_, i) => ({ ...delivered('b-haram', 'b-dokyung', i + 1), ...(i % 2 ? { split: true as const } : {}) })) }],
     ['open-limit', thread(), 'b-dokyung', { items: six, split: true }],
-    ['budget', thread(), 'b-dokyung', { tasks: [job('j-1', 'b-haram', { tokensUsed: 200_000 }), job('t-2', 'b-eunsol', { tokensUsed: TASK_TOKEN_BUDGET - 200_000, from: { botId: 'b-haram', job: 'j-1', part: 'm9', hop: 1, root: 'j-1', path: ['b-haram'] } })] }],
+    ['budget', thread(), 'b-dokyung', { tasks: [job('j-1', 'b-haram', { tokensUsed: 200_000 }), job('t-2', 'b-eunsol', { tokensUsed: 2 * TASK_TOKEN_BUDGET - 200_000, from: { botId: 'b-haram', job: 'j-1', part: 'm9', hop: 1, root: 'j-1', path: ['b-haram'] } })] }],
     ['target-gone', thread(), 'b-archived', {}],
     ['inbox-full', thread(), 'b-dokyung', { items: Array.from({ length: INBOX_OPEN_MAX }, (_, i) => ({ ...request(`s${i}`, 'b-dokyung', thread()), kind: 'scheduled' as const, thread: undefined })) as InboxItem[] }],
     ...(['done', 'failed', 'stopped'] as const).map((state): [PeerRefusal, PeerThread, string, Partial<PeerFacts>] => ['target-gone', thread(), 'b-dokyung', { tasks: [job('j-1', 'b-haram', { state })], note: true }]),
@@ -58,11 +58,15 @@ test('a request between bots is refused for each limit, in the fixed order, and 
   for (const [reason, given, to, more] of cases) expect(peerRefusal(given, to, facts(more), NOW), `${reason} → ${to}`).toBe(reason)
 })
 
-test('tokens are counted per root: three jobs of one root share one budget and another root is untouched', () => {
+test('tokens are counted per root, with one share for the root and one for each part of it, and another root is untouched', () => {
   const from = (jobId: string) => ({ botId: 'b-haram', job: jobId, part: 'm1', hop: 1, root: 'j-1', path: ['b-haram'] })
   const tasks = [job('j-1', 'b-haram', { tokensUsed: 120_000 }), job('t-2', 'b-dokyung', { tokensUsed: 90_000, from: from('j-1') }), job('t-3', 'b-eunsol', { tokensUsed: 40_000, from: { ...from('t-2'), hop: 2 } }), job('j-9', 'b-haram', { tokensUsed: 7 })]
   expect(rootSpent(tasks, 'j-1')).toBe(250_000)
-  expect(rootLeft(tasks, 'j-1')).toBe(TASK_TOKEN_BUDGET - 250_000)
+  expect(rootLeft(tasks, 'j-1')).toBe(3 * TASK_TOKEN_BUDGET - 250_000)
+  expect(rootLeft(tasks, 'j-9')).toBe(TASK_TOKEN_BUDGET - 7)
+  const deep = [job('j-1', 'b-haram', { tokensUsed: 80_000 }), ...['t-2', 't-3', 't-4', 't-5'].map(id => job(id, 'b-dokyung', { tokensUsed: 75_000, from: from('j-1') }))]
+  expect(rootSpent(deep, 'j-1')).toBeGreaterThan(TASK_TOKEN_BUDGET)
+  expect(peerRefusal(thread(), 'b-eunsol', facts({ tasks: deep }), NOW)).toBeUndefined()
   expect(rootSpent(tasks, 'j-9')).toBe(7)
 })
 
