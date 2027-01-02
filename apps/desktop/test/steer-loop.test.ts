@@ -271,7 +271,7 @@ async function steeredAfterKeepLooking(shape: 'claude' | 'codex', how: 'replace'
   const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
     calls++
     if (calls === 1) {
-      told.push(String(await job.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text: 'The harbour kite festival is on Saturday.', sources: ['https://kites.example/harbour'] }], status: 'partial' }, { task: '' })))
+      told.push(String(await job.tools.find(tool => tool.name === 'hand_back')!.run({ gap: '', items: [{ option: 'Harbour kite festival', text: 'The harbour kite festival is on Saturday.', sources: ['https://kites.example/harbour'] }], status: 'partial' }, { task: '' })))
       return { answer: '' }
     }
     if (calls === 2) {

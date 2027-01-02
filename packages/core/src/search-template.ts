@@ -72,7 +72,7 @@ export function calendarDates(text: string, now = new Date(), words = true, kore
     return (korean ?? /[가-힣]/.test(whole)) ? `${sameYear ? '' : `${at.getFullYear()}년 `}${at.getMonth() + 1}월 ${at.getDate()}일` : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })
   })
 }
-export function searchResults(links: { text: string; url: string }[], text: string, query: string, from?: string, cap = 8, now = new Date()): SearchResult[] {
+export function searchResults(links: { text: string; url: string }[], text: string, query: string, from?: string, cap = 8, now = new Date(), listings = false): SearchResult[] {
   let page: URL | null = null
   try { page = from ? new URL(from) : null } catch { page = null }
   const korean = /[가-힣]/.test(query) || undefined
@@ -104,10 +104,10 @@ export function searchResults(links: { text: string; url: string }[], text: stri
     return [{ result: { title: title.slice(0, 120), url, snippet: calendarDates(snippet, now, false, korean), date: calendarDates(date, now, true, korean) }, hits, score: hits * 100 + Math.min(title.length, 60) - order / 100 }]
   })
   const echoing = scored.filter(one => one.hits > 0)
-  const seen = new Set<string>(), lead: typeof scored = []
-  for (const one of (echoing.length >= 3 ? echoing : scored).sort((a, b) => b.score - a.score)) { const site = siteKey(one.result.url); if (!seen.has(site)) lead.push(one); seen.add(site) }
+  const seen = new Set<string>(), lead: typeof scored = [], more: typeof scored = []
+  for (const one of (echoing.length >= 3 ? echoing : scored).sort((a, b) => b.score - a.score)) { const site = siteKey(one.result.url); if (!seen.has(site)) lead.push(one); else if (listings && one.hits) more.push(one); seen.add(site) }
   const sinks = (one: typeof scored[number]): number => Number(communityPost(one.result.url) || VIDEO_POST.test(one.result.url))
-  return lead.sort((a, b) => sinks(a) - sinks(b)).slice(0, cap).map(one => one.result)
+  return lead.sort((a, b) => sinks(a) - sinks(b)).concat(more).slice(0, cap).map(one => one.result)
 }
 const siteKey = (url: string): string => new URL(url).hostname.replace(/^(www|m)\./, '')
 const COMMUNITY = /(^|\.)(blog\.naver\.com|cafe\.naver\.com|post\.naver\.com|tistory\.com|brunch\.co\.kr|dcinside\.com|clien\.net|fmkorea\.com|ppomppu\.co\.kr|velog\.io|medium\.com)$/

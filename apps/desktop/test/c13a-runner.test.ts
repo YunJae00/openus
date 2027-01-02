@@ -226,16 +226,16 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
   for (const name of ['엔그램', '하람']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const created = await createTask(paths, '이번 토요일 스키장 리프트 시간이랑 렌탈 요금 알아봐줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
-  const items: Record<string, { text: string; sources: string[]; date?: string }[]> = {
+  const items: Record<string, { option?: string; text: string; sources: string[]; date?: string }[]> = {
     하람: [{ text: '  리프트는 토요일 8시 30분에 열어요 ', sources: ['https://ski.example/lift?day=sat'], date: '2026-12-05' }],
-    helper: [{ text: '스키 렌탈은 하루 4만 원이에요', sources: ['https://ski.example/rental'] }, { text: '헬멧 대여는 5천 원이에요', sources: ['https://ski.example/rental'] }],
+    helper: [{ option: '스키', text: '스키 렌탈은 하루 4만 원이에요', sources: ['https://ski.example/rental'] }, { option: '헬멧', text: '헬멧 대여는 5천 원이에요', sources: ['https://ski.example/rental'] }],
   }
   let finished = 0
   const run: Run = async (deps, _prompt, options = {}) => {
     options.onStart?.()
     const who = (options.persona?.who ?? '').includes('You are 하람') ? '하람' : 'helper'
     await wait(3 * S)
-    const out = JSON.parse(await deps.tools.find(t => t.name === 'hand_back')!.run({ items: items[who], status: 'done' }, { task: '' }))
+    const out = JSON.parse(await deps.tools.find(t => t.name === 'hand_back')!.run({ ...(who === 'helper' ? { gap: '' } : {}), items: items[who], status: 'done' }, { task: '' }))
     expect(out.accepted).toBe(true)
     finished++
     return { answer: 'unused prose', steps: [], fellBack: false }

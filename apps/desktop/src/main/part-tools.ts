@@ -4,12 +4,12 @@ import { roleMenu } from './tool-kit.js'
 
 export interface PartClock { read(): void }
 
-export function partTools(menu: readonly AgentTool[], brief: () => string, clock: PartClock, sources: Set<string>, titles: Map<string, string>, lookup = true, wider: () => string = () => ''): AgentTool[] {
+export function partTools(menu: readonly AgentTool[], brief: () => string, clock: PartClock, sources: Set<string>, titles: Map<string, string>, lookup = true, wider: () => string = () => '', want?: number): AgentTool[] {
   const open = menu.find(tool => tool.name === 'open_page')
   const opener = open && keepSources(skipWalls(open), sources, titles)
   const opened: string[] = []
   const judged = (tool: AgentTool): AgentTool => tool.name === 'search_web' ? checkedSearch(tool, {
-    ask: brief, wider,
+    ask: brief, wider, want,
     ...(opener ? { pages: { read: (url: string, signal?: AbortSignal) => opener.run({ url }, { task: brief(), reading: brief(), wider: wider(), ...(signal ? { signal } : {}) }), got: lines => { opened.push(...lines) } } } : {}),
   }) : tool
   const timed = async <T>(work: Promise<T>): Promise<T> => { try { return await work } finally { clock.read() } }
@@ -59,7 +59,7 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
   const arm = (ms: number): void => { clearTimeout(ceiling); ceiling = setTimeout(overdue, ms) }
   arm(LATE_CEILING_MS * scale)
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
-  const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => partAsk(peer.part), { read: finish.read }, sources, titles, !!peer.part.lookup, () => peer.ask ?? peer.goal)
+  const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => partAsk(peer.part), { read: finish.read }, sources, titles, !!peer.part.lookup, () => peer.ask ?? peer.goal, peer.part.want)
   const handBack = handBackTool(peer.part, (back, done, wrote) => { const now = back && heldBack(back, given); if (now) given = now; if (done) { ready = now; words = wrote || words; round.abort(); if (now) picked(peer.at, now) } }, names, () => finish.now.aborted, titles, { looked: () => worked || !peer.part.lookup || !!peer.part.givenBy, landed: () => notes(peer.at), refused: text => { words = text || words }, found: () => sources.size + (peer.part.givenBy ? 1 : 0), returned: () => { returned = true }, dry: finish.read, changed: () => changed(peer.at), taken: () => taken(peer.at) })
   const tried = (tool: AgentTool): AgentTool => ({ ...tool, run: (args, context) => { worked = true; return tool.run(args, context) }, ...(tool.runRich ? { runRich: (args, context) => { worked = true; return tool.runRich!(args, context) } } : {}) })
   const asks = asking.map((tool): AgentTool => ({ ...tool, run: async (args, context) => { const out = await tool.run(args, context); passedOn ||= whatStarted(out).started; return out } }))

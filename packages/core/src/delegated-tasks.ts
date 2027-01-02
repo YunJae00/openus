@@ -32,9 +32,10 @@ export type MemberState = 'hired' | 'working' | 'waiting' | 'reviewing' | 'done'
 interface MemberFact { text: string; url: string; site: string; date?: string; listing?: true; rest?: true; name?: string; instead?: string[] }
 export interface MemberData { facts: MemberFact[]; nothing?: { latest?: MemberFact }; items?: string[]; note?: string }
 type Titles = Readonly<Record<string, string>>
-interface HandBackItem { text: string; sources: string[]; date?: string; titles?: Titles }
-export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
-export const handedText = (item: HandBackItem): string => item.date ? `${item.text} (${item.date})` : item.text
+interface HandBackItem { option?: string; text: string; sources: string[]; date?: string; titles?: Titles }
+export interface HandBack { gap?: string; items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
+export const itemCount = (items: HandBackItem[]): number => new Set(items.map(item => (item.option ?? item.text).trim()).filter(Boolean)).size
+export const handedText = (item: HandBackItem): string => `${item.option && !item.text.includes(item.option) ? item.option + ' — ' : ''}${item.text}${item.date ? ` (${item.date})` : ''}`
 const SOURCE_LINK = /^\[[^\]]*\]\((https?:\/\/\S+)\)$/
 const LINK_TITLE_CHARS = 60
 export const sourceAddress = (source: string): string | undefined => SOURCE_LINK.exec(source)?.[1] ?? (/^https?:\/\/\S+$/.test(source) ? source : undefined)
@@ -105,7 +106,7 @@ function validTeam(team: Partial<TaskTeam> | null): boolean {
     && (m.ended === undefined || PART_REASONS.includes(m.ended)) && (m.cause === undefined || PART_CAUSES.includes(m.cause)) && (m.failing === undefined || typeof m.failing === 'string') && (m.told === undefined || m.told === true)
     && (m.attempts === undefined || Array.isArray(m.attempts) && m.attempts.every(one => typeof one?.by === 'string' && PART_REASONS.includes(one.ended))) && (m.helper === undefined || m.helper === true) && (m.own === undefined || m.own === true) && (m.made === undefined || m.made === true) && (m.self === undefined || typeof m.self === 'string')
     && (m.period === undefined || (m.period.more === undefined || Array.isArray(m.period.more)) && windows(m.period).every(one => /^\d{4}-\d{2}-\d{2}$/.test(one?.from) && /^\d{4}-\d{2}-\d{2}$/.test(one.to) && one.from <= one.to))
-    && (m.handBack === undefined || Array.isArray(m.handBack.items) && ['done', 'partial', 'nothing'].includes(m.handBack.status) && m.handBack.items.every(item => typeof item.text === 'string' && Array.isArray(item.sources) && item.sources.every(source => typeof source === 'string') && (item.date === undefined || typeof item.date === 'string')))
+    && (m.handBack === undefined || (m.handBack.gap === undefined || typeof m.handBack.gap === 'string') && Array.isArray(m.handBack.items) && ['done', 'partial', 'nothing'].includes(m.handBack.status) && m.handBack.items.every(item => (item.option === undefined || typeof item.option === 'string') && typeof item.text === 'string' && Array.isArray(item.sources) && item.sources.every(source => typeof source === 'string') && (item.date === undefined || typeof item.date === 'string')))
     && Number.isFinite(Date.parse(m.hiredAt)))
 }
 
@@ -358,7 +359,7 @@ export const HANDED_ON = ', who worked from it: that result is the result of bot
 function partLine(task: DelegatedTask, m: TeamMember, cite: (sources: readonly string[], titles?: Titles) => string, helper?: HelperName): string {
   const ended = endedTag(m), name = resultLabel(task, m, helper)
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
-  const back = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources, item.titles)}`).join('\n') : m.result ? `${m.own && m.cards?.length ? m.result.replace(/\[([^\]\n]*)\]\(engram-artifact:[^)\s]+\)/g, '$1') : m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
+  const back = atWork(m) && !m.friend ? '' : m.handBack ? [...m.handBack.items.map(item => `${handedText(item)}${cite(item.sources, item.titles)}`), m.handBack.gap && `Not found: ${m.handBack.gap}`].filter(Boolean).join('\n') : m.result ? `${m.own && m.cards?.length ? m.result.replace(/\[([^\]\n]*)\]\(engram-artifact:[^)\s]+\)/g, '$1') : m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const said = ended && m.failing ? [back, `What failed: ${m.failing}`].filter(Boolean).join('\n') : back
   const next = handedOn(task, m)
   return `- ${name} [${state}]${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${next ? `, handed on to ${resultLabel(task, next, helper)}${HANDED_ON}` : ''}${said ? `:\n${outside(said, m.own ? OWN_WORK : partName(m))}` : ''}`

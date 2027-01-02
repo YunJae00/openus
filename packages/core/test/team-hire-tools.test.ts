@@ -516,7 +516,7 @@ describe('team hire tools', () => {
 
   it('a short pottery part is kept looking once; sent again with nothing new read its partial is kept with the missing count', async () => {
     const tool = handBackTool(part('m1', 'Studio', { lookup: true, want: 3 }), () => undefined)
-    const items = [{ text: 'Sat 10:00 wheel class', sources: ['https://studio.example/classes'] }]
+    const items = [{ option: 'Wheel', text: 'Sat 10:00 wheel class', sources: ['https://studio.example/classes'] }]
     expect(JSON.parse(await tool.run({ items, status: 'done' }, { task: '' }))).toMatchObject({ accepted: false, keepLooking: true, missing: 2 })
     expect(JSON.parse(await tool.run({ items, status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'partial', missing: 2 })
   })
@@ -955,4 +955,31 @@ describe('what a part read and wrote is what it hands back when its time is up',
     expect(JSON.parse(await tool.run({ items: [{ text: 'Kiln market, March 13.', sources: ['https://pottery.example/market'], date: '2027-03-13' }, { text: '봄 그릇 장터는 둘째 주말에 열려요.', sources: ['https://pottery.example/spring'] }, { text: '가을 장터', sources: ['https://pottery.example/fall'], date: '2027-10-02' }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', dropped: 1 })
     expect(received).toEqual([[['Kiln market, March 13.', '봄 그릇 장터는 둘째 주말에 열려요.'], true]])
   })
+})
+
+it('counts distinct sourced matches and carries exclusions separately through a counted lookup', async () => {
+  const member = part('m1', 'Find two pottery courses', { lookup: true, want: 2 })
+  let received: HandBack | undefined, closed = false
+  const tool = handBackTool(member, back => { received = back }, new Set(), () => closed, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => 2, dry: () => undefined })
+  const course = { option: 'Wheel', text: 'Wheel throwing costs $60.', sources: ['https://arts.example/wheel'] }
+  const gap = 'The other class was cancelled.'
+  const call = (items: unknown[]) => tool.run({ items, gap, status: 'done' }, { task: '' }).then(JSON.parse)
+  expect(await call([course, { ...course, text: 'Wheel throwing starts at noon.' }, { option: '', text: gap, sources: course.sources }])).toMatchObject({ keepLooking: true, missing: 1 })
+  closed = true
+  expect(await call([course, { option: 'Glaze', text: 'Glazing costs $45.', sources: [] }])).toMatchObject({ status: 'partial', missing: 1 })
+  expect(received).toMatchObject({ items: [course], gap })
+  settleMember(member, { answer: '', handBack: received }, '')
+  expect(member.result).toContain(gap)
+})
+
+it('keeps sourced matches across incremental reads, replacing a changed quote without counting it twice', async () => {
+  const member = part('m1', 'Compare two workshops', { lookup: true, want: 2 })
+  let received: HandBack | undefined
+  const tool = handBackTool(member, back => { received = back }, new Set(), () => false, undefined, { looked: () => true, landed: () => [], refused: () => undefined, dry: () => undefined })
+  const send = (option: string, text: string) => tool.run({ items: [{ option, text, sources: ['https://studio.example/list'] }], status: 'done', gap: '' }, { task: '' }).then(JSON.parse)
+  expect(await send('Clay', 'A session costs $40.')).toMatchObject({ missing: 1 })
+  expect(await send('Clay', 'A session costs $45.')).toMatchObject({ missing: 1 })
+  expect(await send('Glass', 'A session costs $45.')).toMatchObject({ accepted: true, missing: 0 })
+  expect(received?.items.map(item => item.option)).toEqual(['Clay', 'Glass'])
+  expect(received?.items.map(item => item.text)).toEqual(['A session costs $45.', 'A session costs $45.'])
 })

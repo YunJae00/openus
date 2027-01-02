@@ -4,6 +4,7 @@ import { isSearchPage, rowsOf } from './team-hire-tools.js'
 import { READING_CAP } from './page-report.js'
 
 interface CheckedSearchOptions {
+  want?: number
   ask(): string
   wider?(): string
   pages?: { read(url: string, signal?: AbortSignal): Promise<string>; got(lines: string[]): void }
@@ -12,7 +13,8 @@ const PAGE_CHARS = READING_CAP + 500, OPEN_AT_ONCE = 2, PAGE_MS = 5000
 const inPeriod = (out: string, rows: number): number => { const first = /^The first (\d+) are from the last /m.exec(out); return first ? Number(first[1]) : /^None is from the last /m.test(out) ? 0 : rows }
 const COUNTED_LINE = /^They asked for \d+: /
 export function checkedSearch(tool: AgentTool, by: CheckedSearchOptions): AgentTool {
-    let openedFor: string | undefined
+  let openedFor: string | undefined
+  const opened = new Set<string>()
   return {
     ...tool,
     async run(args, context) {
@@ -26,11 +28,17 @@ export function checkedSearch(tool: AgentTool, by: CheckedSearchOptions): AgentT
         let timer: ReturnType<typeof setTimeout> | undefined
         const late = new Promise<string>(resolve => { timer = setTimeout(() => resolve(''), PAGE_MS) })
         const text = await Promise.race([by.pages!.read(url, signal).catch(() => ''), stopped.then(() => ''), late]).finally(() => clearTimeout(timer))
-        return /^open_page needs|^that did not work|^\S+ needs the person /.test(text) ? '' : text.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, PAGE_CHARS)
+        return !/^page "/m.test(text) ? '' : text.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, PAGE_CHARS)
       }
-      const toOpen = by.pages && openedFor !== ask ? rankLinks(first.filter(row => !isSearchPage(row.url)).map(row => ({ text: row.title ?? row.text, url: row.url })), ask, OPEN_AT_ONCE, undefined, by.wider?.()).map(one => one.url) : []
-      openedFor = ask
-      for (const url of toOpen) void readPage(url).then(text => { if (text) by.pages!.got([`The page at ${url}, opened and read:`, text, '']) })
+      if (openedFor !== ask) { opened.clear(); openedFor = ask }
+      const room = Math.max(OPEN_AT_ONCE, by.want ?? 0) - opened.size
+      if (by.pages && room > 0) {
+        const candidates = first.filter(row => !isSearchPage(row.url) && !opened.has(row.url)).map(row => ({ text: row.title ?? row.text, url: row.url }))
+        for (const { url } of rankLinks(candidates, ask, Math.min(OPEN_AT_ONCE, room), undefined, by.wider?.())) {
+          opened.add(url)
+          void readPage(url).then(text => { if (text) by.pages!.got([`The page at ${url}, opened and read:`, text, '']) })
+        }
+      }
       const count = ask.split('\n').map(line => askedCount(line)).filter(Boolean).at(-1)
       const words = ask.split('\n').at(-1)!.trim().slice(0, 80)
       if (count && recent.length < count && words && words !== String(args['query'] ?? '') && !signal?.aborted) {

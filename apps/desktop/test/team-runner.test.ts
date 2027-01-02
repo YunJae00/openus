@@ -78,9 +78,9 @@ describe('team runner', () => {
     const w = await world(2, async turn => {
       rounds++
       const items = rounds === 1
-        ? [{ text: 'Opens at 10:00', sources: ['https://museum.example/calendar'] }, { text: 'Opens at 10:00', sources: ['https://arts.example/notice'] }]
-        : [{ text: 'Opens at 10:00', sources: ['https://museum.example/calendar'] }, { text: 'Opens at 13:00', sources: ['https://museum.example/calendar'] }]
-      expect(JSON.parse(await use(turn.tools, 'hand_back', { items, status: 'done' })).accepted).toBe(rounds === 2)
+        ? [{ option: 'Opens at 10:00', text: 'Opens at 10:00', sources: ['https://museum.example/calendar'] }, { option: 'Opens at 10:00', text: 'Opens at 10:00', sources: ['https://arts.example/notice'] }]
+        : [{ option: 'Opens at 10:00', text: 'Opens at 10:00', sources: ['https://museum.example/calendar'] }, { option: 'Opens at 13:00', text: 'Opens at 13:00', sources: ['https://museum.example/calendar'] }]
+      expect(JSON.parse(await use(turn.tools, 'hand_back', { gap: '', items, status: 'done' })).accepted).toBe(rounds === 2)
       return ''
     })
     await w.job([{ brief: 'Find two museum opening slots', want: 2 }])
@@ -90,12 +90,12 @@ describe('team runner', () => {
     expect(handed(await w.task())[0]).toMatchObject({ state: 'done', result: 'Opens at 10:00\nOpens at 13:00' })
   })
   it('asks a ferry teammate to search again until the counted sourced hand-back is full', async () => {
-    const item = (text: string) => ({ text, sources: ['https://ferry.example/timetable?route=U'], date: '2026-11-12' })
+    const item = (text: string) => ({ option: text, text, sources: ['https://ferry.example/timetable?route=U'], date: '2026-11-12' })
     let rounds = 0
     const w = await world(2, async turn => {
       rounds++
       const items = rounds === 1 ? [item('09:00 departure')] : [item('09:00 departure'), item('14:30 departure')]
-      const out = JSON.parse(await use(turn.tools, 'hand_back', { items, status: 'done' }))
+      const out = JSON.parse(await use(turn.tools, 'hand_back', { gap: '', items, status: 'done' }))
       expect(out.accepted).toBe(rounds === 2)
       return ''
     })
@@ -111,8 +111,8 @@ describe('team runner', () => {
     const prompts: string[] = []
     const w = await world(2, async turn => {
       prompts.push(turn.prompt)
-      if (prompts.length === 1) await use(turn.tools, 'hand_back', { items: [{ text: 'First crossing', sources: ['https://harbor.example/first'], date: '2026-11-12' }], status: 'partial' })
-      else await use(turn.tools, 'hand_back', { items: [{ text: 'First crossing', sources: ['https://harbor.example/first'], date: '2026-11-12' }, { text: 'Evening crossing', sources: ['https://harbor.example/evening'], date: '2026-11-13' }], status: 'done' })
+      if (prompts.length === 1) await use(turn.tools, 'hand_back', { gap: '', items: [{ option: 'First crossing', text: 'First crossing', sources: ['https://harbor.example/first'], date: '2026-11-12' }], status: 'partial' })
+      else await use(turn.tools, 'hand_back', { gap: '', items: [{ option: 'First crossing', text: 'First crossing', sources: ['https://harbor.example/first'], date: '2026-11-12' }, { option: 'Evening crossing', text: 'Evening crossing', sources: ['https://harbor.example/evening'], date: '2026-11-13' }], status: 'done' })
       return ''
     })
     await w.job([{ brief: 'Find two island crossings', want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }])
@@ -154,14 +154,14 @@ describe('team runner', () => {
     let rounds = 0
     const w = await world(2, async turn => {
       rounds++
-      if (rounds === 1) await use(turn.tools, 'hand_back', { items: [{ text: '07:40 departure', sources: ['https://ferry.example/first'] }], status: 'partial' })
+      if (rounds === 1) await use(turn.tools, 'hand_back', { gap: '', items: [{ option: '07:40 departure', text: '07:40 departure', sources: ['https://ferry.example/first'] }], status: 'partial' })
       else await new Promise(resolve => setTimeout(resolve, 90))
       return ''
     }, { answerMs: 100 })
     await w.job([{ brief: 'Find three ferry departures', want: 3 }])
     const [one] = await w.settled()
     expect(rounds).toBe(1 + PART_ROUNDS)
-    expect(one).toMatchObject({ state: 'done', result: '07:40 departure', handBack: { status: 'partial', items: [{ text: '07:40 departure', sources: ['https://ferry.example/first'] }] } })
+    expect(one).toMatchObject({ state: 'done', result: '07:40 departure', handBack: { status: 'partial', items: [{ option: '07:40 departure', text: '07:40 departure', sources: ['https://ferry.example/first'] }] } })
   })
   it('runs the reading parts of one job side by side in one slot even when the pool target is 1', async () => {
     fakeClock()

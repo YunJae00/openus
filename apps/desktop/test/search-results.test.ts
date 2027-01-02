@@ -308,3 +308,10 @@ it('c7 R2: in one result list a publication or an official site comes before a b
   expect(urls.slice(0, 2).sort()).toEqual(['news.samsung.com', 'www.etnews.com'])
   expect(urls.slice(2).sort()).toEqual(['blog.naver.com', 'cafe.naver.com', 'www.youtube.com'])
 })
+
+it('a research part can read several listings from one catalogue without losing other publishers', async () => {
+  const links = ['catalog.example/a', 'catalog.example/b', 'catalog.example/c', 'guild.example/d'].map(path => ({ text: 'Ceramics class ' + path, url: 'https://' + path }))
+  const tool = botTools({ paths: {} as never, retrieve: async () => [], courier: { fetchPage: async (url: string) => ({ url, links, text: 'Ceramics class' }) } as never }).find(one => one.name === 'search_web')!
+  const out = await tool.run({ query: 'Ceramics class' }, { task: '', reading: 'Compare workshops' })
+  for (const link of links) expect(out).toContain(' — ' + link.url)
+})

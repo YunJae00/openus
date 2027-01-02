@@ -185,7 +185,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             const at = page.url || from, now = new Date()
             deps.onMetric?.({ kind: 'tool', operation: 'search', at: hostOf(at), query: query.slice(0, 80) })
             const cap = news ? together ? NEWS_COUNTED_CAP : NEWS_CAP : RESULTS_CAP
-            const list = (from: typeof page, where: string) => searchResults((from.links ?? []).map(link => ({ ...link, url: namedTarget(link.url) ?? link.url })), from.text, query, where, cap, now)
+            const list = (from: typeof page, where: string) => searchResults((from.links ?? []).map(link => ({ ...link, url: namedTarget(link.url) ?? link.url })), from.text, query, where, cap, now, !!context.reading && !news)
             const listed = list(page, at), counted = news && count !== undefined
             const fresh = period ? listed.filter(one => inPeriod(one.date, period, now)) : counted && !/(?:19|20)\d\d/.test(asked) ? listed.filter(one => inPeriod(one.date, 'year', now)) : listed
             const every = news ? withoutRepeats(fresh, query) : fresh

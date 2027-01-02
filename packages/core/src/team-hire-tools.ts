@@ -1,7 +1,7 @@
 import type { AgentTool, AgentToolContext, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, datesOf, handedFrom, handedText, hireCap, jobPart, memberOpen, partName, releaseMember, releaseMembers, sourceAddress, startMember, windows, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, datesOf, handedFrom, handedText, hireCap, itemCount, jobPart, memberOpen, partName, releaseMember, releaseMembers, sourceAddress, startMember, windows, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { lettersOf } from './tool-args.js'
@@ -50,6 +50,8 @@ export const TAKEN_SOURCE = { accepted: false, reason: 'A part asked for the sam
 export const heldBack = (now: HandBack, before?: HandBack): HandBack => now.items.length || !before?.items.length ? now : { ...before, status: 'partial' }
 export const wordsBack = (words: string, sources: Iterable<string>, titles?: ReadonlyMap<string, string>): HandBack | undefined => words.trim() ? { items: [titled({ text: words.trim(), sources: [...sources].filter(source => !isSearchPage(source)) }, titles)], status: 'partial' } : undefined
 export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>, part?: { looked(): boolean; landed(): string[]; refused(words: string): void; found?(): number; returned?(): void; dry?(): void; changed?(): string | undefined; taken?(): string[] }): AgentTool {
+  const listed = member.lookup && (member.want ?? 0) > 1
+  const matches = new Map<string, Item>()
   const unseen = (): boolean => !told() && part?.looked() === false
   const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
   let heldLate = false, heldAt = -1, returned = false, toldOwn = false, twice = false, over = false
@@ -58,10 +60,14 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
     facts: true,
     finishes: true,
     description: 'Hands your part back as items, each with text, its sources (addresses, or names of notes, chats, or files read) and date, plus a status: done, partial or nothing. A short part may come back for another look.',
-    argsSchema: { type: 'object', additionalProperties: false, required: ['items', 'status'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'sources'], properties: { text: { type: 'string' }, sources: { type: 'array', minItems: 1, items: { type: 'string' } }, date: { type: 'string' } } } }, status: { type: 'string', enum: ['done', 'partial', 'nothing'] } } },
+    argsSchema: { type: 'object', additionalProperties: false, required: listed ? ['items', 'status', 'gap'] : ['items', 'status'], properties: {
+      ...(listed ? { gap: { type: 'string', description: 'What could not be found and why, including exclusions. Empty when complete.' } } : {}),
+      items: { type: 'array', items: { type: 'object', additionalProperties: false, required: listed ? ['option', 'text', 'sources'] : ['text', 'sources'], properties: {
+        ...(listed ? { option: { type: 'string', description: 'Name of one distinct match meeting the request. Only matches belong in items.' } } : {}),
+        text: { type: 'string', ...(listed ? { description: 'The named match with its facts, including quoted price and unit when comparing costs.' } : {}) }, sources: { type: 'array', minItems: 1, items: { type: 'string' } }, date: { type: 'string' } } } }, status: { type: 'string', enum: ['done', 'partial', 'nothing'] } } },
     async run(args, context) {
       const given = args as unknown as HandBack
-      if (!Array.isArray(given.items) || !['done', 'partial', 'nothing'].includes(given.status)) { if (told()) receive(undefined, true, context.wrote); return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' }) }
+      if (!Array.isArray(given.items) || given.items.some(item => item?.option !== undefined && typeof item.option !== 'string') || (given.gap !== undefined && typeof given.gap !== 'string') || !['done', 'partial', 'nothing'].includes(given.status)) { if (told()) receive(undefined, true, context.wrote); return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' }) }
       const language = scriptLanguage(member.brief)
       const found = part?.found?.() ?? 0, fresh = heldAt !== found
       heldAt = found
@@ -71,6 +77,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const sound = (item: HandBack['items'][number]): boolean => !!item && typeof item.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && (!!item.sources.length || !!found || own) && item.sources.every(source => typeof source === 'string')
       const cited = (sources: string[]): string[] => { const mine = sources.filter(read); return mine.length || found || own ? mine : sources }
       const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: cited(item.sources.map(source => sourceAddress(source) ?? /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source)) } : item) }
+      if (listed) back.items = back.items.filter(item => sound(item) && item.option?.trim() && item.sources.some(source => read(source) && !isSearchPage(source)))
       const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && windows(member.period).some(one => item.date! >= one.from && item.date! <= one.to))
       const outside = (item: HandBack['items'][number]): boolean => !!member.period && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && !dated(item)
       const word = (): HandBack['status'] => back.status === 'partial' && !told() ? 'done' : back.status
@@ -89,7 +96,14 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (unread !== undefined) return refused({ accepted: false, reason: `Not an address and not a note, chat or file you read in this part: ${JSON.stringify(unread)}. ${names.size ? 'Give the address, or the name as your tool returned it; what you made from what you read takes the pages it rests on.' : 'No note, chat or file was read here, so only a web address can be a source.'}${found ? '' : ` With nothing found, hand back status nothing with no items${written ? '; a text the brief has you write yourself is handed back again as it is' : ''}.`}` })
       if (back.items.some(item => !writtenIn(item.text, language))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
-      const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
+      if (listed) {
+        const incoming = new Map(back.items.map(item => [item.option!.trim().normalize('NFC').toLowerCase(), item]))
+        if (incoming.size >= member.want!) matches.clear()
+        for (const [key, item] of incoming) matches.set(key, item)
+        back.items = [...matches.values()].slice(0, member.want)
+        if (back.items.length && back.status === 'nothing') back.status = 'partial'
+      }
+      const missing = Math.max(0, (member.want ?? 0) - itemCount(back.items))
       const short = back.status === 'nothing' || missing > 0
       if (short && !told()) part?.dry?.()
       if (back.status === 'nothing' && unseen() && !fresh) return JSON.stringify(NOT_LOOKED)
@@ -97,11 +111,11 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if ((member.want ?? 0) > 1 && back.items.length > member.want! && !told() && !over) { over = true; receive(kept(back), false); part?.returned?.(); return JSON.stringify({ accepted: false, reason: `The count is ${member.want} and this holds ${back.items.length} items. ${ONE_EACH.reason} Hand back the ${member.want} that fit the ask best.` }) }
       if (back.status === 'partial' && !told() && !returned) { returned = true; receive(kept(back), false); part?.returned?.(); return JSON.stringify(PARTIAL_ONCE) }
       const brief = back.items.length && !told() ? part?.changed?.() : undefined
-      if (brief) { receive(kept(back), false); part?.returned?.(); return JSON.stringify({ ...BRIEF_CHANGED, brief }) }
+      if (brief) { matches.clear(); receive(kept(back), false); part?.returned?.(); return JSON.stringify({ ...BRIEF_CHANGED, brief }) }
       const taken = new Set(twice || told() ? [] : (part?.taken?.() ?? []).map(addressKey)), again = back.items.filter(item => item.sources.some(source => taken.has(addressKey(source))))
-      if (again.length) { twice = true; receive(kept(back), false); part?.returned?.(); return JSON.stringify({ ...TAKEN_SOURCE, items: again.map(item => Array.from(item.text.trim()).slice(0, 60).join('')) }) }
+      if (again.length) { matches.clear(); twice = true; receive(kept(back), false); part?.returned?.(); return JSON.stringify({ ...TAKEN_SOURCE, items: again.map(item => Array.from(item.text.trim()).slice(0, 60).join('')) }) }
       const landed = !back.items.length || heldLate ? [] : part?.landed() ?? []
-      if (landed.some(line => line.endsWith(SAME_ASK))) { heldLate = told(); receive(kept(back), false); part?.returned?.(); return JSON.stringify({ accepted: false, landed, reason: 'This landed before yours. Send yours again if it is a different one.' }) }
+      if (landed.some(line => line.endsWith(SAME_ASK))) { matches.clear(); heldLate = told(); receive(kept(back), false); part?.returned?.(); return JSON.stringify({ accepted: false, landed, reason: 'This landed before yours. Send yours again if it is a different one.' }) }
       receive(kept({ ...back, status: word() }), true)
       return JSON.stringify({ accepted: true, status: missing ? 'partial' : word(), missing })
     },
@@ -170,8 +184,8 @@ export function settleMember(member: TeamMember, outcome: MemberOutcome, at: str
   member.finishedAt = at
   if (outcome.files?.length) member.cards = structuredClone(outcome.files)
   if (outcome.handBack) {
-    member.handBack = { ...structuredClone(outcome.handBack), status: new Set(outcome.handBack.items.map(item => item.text.trim())).size < (member.want ?? 0) ? 'partial' : outcome.handBack.status }
-    member.result = outcome.handBack.items.map(handedText).join('\n')
+    member.handBack = { ...structuredClone(outcome.handBack), status: itemCount(outcome.handBack.items) < (member.want ?? 0) ? 'partial' : outcome.handBack.status }
+    member.result = [...outcome.handBack.items.map(handedText), outcome.handBack.gap].filter(Boolean).join('\n')
     member.sources = outcome.handBack.items.flatMap(item => item.sources)
     member.state = 'done'
     member.review = { ok: true, note: AUTO_REVIEW }

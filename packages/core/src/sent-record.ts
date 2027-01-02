@@ -31,7 +31,7 @@ export function sentState(states: readonly PartViewState[]): SentState {
 
 export function handBackText(m: TeamMember): string {
   if ((m.state !== 'done' && m.state !== 'released') || m.ended) return ''
-  return m.handBack?.items.length ? m.handBack.items.map(shownItem).join('\n\n') : (m.result ?? '').replace(CUT_SHORT, '').trim()
+  return m.handBack?.items.length ? [...m.handBack.items.map(shownItem), m.handBack.gap].filter(Boolean).join('\n\n') : (m.result ?? '').replace(CUT_SHORT, '').trim()
 }
 
 export const shownBrief = (brief: string): string => handedFrom(brief)?.brief || brief

@@ -79,3 +79,18 @@ describe('K1 round 3: the item check file is gone and the teammate search keeps 
     expect(readFileSync(new URL('teammate-search.ts', dir), 'utf8')).not.toMatch(/judge|write\?:|JSON\.parse/)
   })
 })
+
+it('uses the assigned count to read fresh candidates across searches and never reports an unavailable page as read', async () => {
+  const listing = (id: string) => row('Ceramics workshop ' + id, 'https://arts.example/' + id, 'Class details')
+  const search = searching({ first: page('first', [listing('a')]), second: page('second', [listing('a'), listing('b'), listing('c')]) })
+  const read: string[] = [], got: string[] = []
+  const tool = checkedSearch(search, { ask: () => 'Ceramics workshops', want: 3, pages: {
+    read: async url => { read.push(url); return url.endsWith('/a') ? url + ' did not open: unavailable' : 'page "Details" at ' + url + '\n$35 per person' },
+    got: lines => { got.push(...lines) },
+  } })
+  for (const query of ['first', 'second']) await tool.run({ query }, { task: '' })
+  await new Promise(turn => setImmediate(turn))
+  expect(read).toEqual(['https://arts.example/a', 'https://arts.example/b', 'https://arts.example/c'])
+  expect(got.join('\n')).not.toContain('did not open')
+  expect(got.join('\n')).toContain('$35 per person')
+})

@@ -1,4 +1,4 @@
-import { backgroundOpen, delivered, jobPart, logTask, partName, sourceLink, UNNAMED, type DelegatedTask, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { backgroundOpen, delivered, itemCount, jobPart, logTask, partName, sourceLink, UNNAMED, type DelegatedTask, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF } from './team-hire-tools.js'
 import { withoutSecrets } from './secrets.js'
 import type { FileCard } from './agent-loop.js'
@@ -111,7 +111,7 @@ export type PartViewState = 'queued' | 'running' | 'done' | 'partial' | 'failed'
 export interface PartFact { as: PartFate['as']; reason?: PartReason; count: number; missing: number; partial: boolean; by: string }
 
 export function partFact(m: TeamMember): PartFact {
-  const count = new Set((m.handBack?.items ?? []).map(item => item.text.trim()).filter(Boolean)).size
+  const count = itemCount(m.handBack?.items ?? [])
   const missing = m.handBack && m.want ? Math.max(0, m.want - count) : 0
   const fact = (as: PartFate['as'], reason?: PartReason): PartFact => ({ as, ...(reason ? { reason } : {}), count, missing, partial: as === 'found' && (m.handBack?.status === 'partial' || missing > 0), by: m.helper ? 'a helper' : partName(m) })
   if (atWork(m) || m.state === 'reviewing') return fact('running')
