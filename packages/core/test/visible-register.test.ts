@@ -20,7 +20,7 @@ describe('every text that writes what the person sees sets one register, and the
   })
 
   it('a row of the result holds what its part made, a plan with its days and prices, and never only says that the part made one', () => {
-    expect(RESULT_TABLE).toMatch(/A cell holds what they made itself, each price, pick and day of a plan, never a remark that they made it\.$/)
+    expect(RESULT_TABLE).toMatch(/A cell holds what they made itself, each pick with the price or figure they gave for it and each day of a plan, never a remark that they made it\.$/)
     expect(RESULT_TABLE).not.toContain('what they found')
   })
 

@@ -704,6 +704,25 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect((await w.members())[0]).toMatchObject({ role: '서연', state: 'done', result: '열람실은 토요일 6시에 닫는다 (2026-12-02)', sources: ['https://library.example/hours'] })
   })
 
+  it('a teammate on a request that asks a mate holding a part of the same job waits for that part and gets what it handed back; nothing new is asked of the mate', async () => {
+    const w = await asking({}, answers)
+    const root = await createTask(w.paths, '동네 수영장 세 곳 강습 요금 비교', 'b1')
+    await updateTask(w.paths, root.id, t => { t.state = 'running'; t.team = teamOf(member('m1', 'working', { role: '서연', botId: w.park.id, background: true, title: '구립 수영장 강습 요금', brief: '구립 수영장 강습 요금', peer: { inbox: '' }, sessionKey: '' })) })
+    await updateTask(w.paths, w.id, t => { t.from = { botId: 'b1', job: root.id, part: 'm2', hop: 1, root: root.id, path: ['b1'] } })
+    let out: Record<string, unknown> | undefined
+    const asked = w.ask('구립 수영장 강습 요금 찾은 거 넘겨줘').then(got => { out = got })
+    await new Promise(go => setTimeout(go, 1_200))
+    expect(out).toBeUndefined()
+    const pool = { items: [{ text: '구립 수영장 주 3회 강습은 월 6만 원', sources: ['https://pool.example/fee'], date: '2026-11-20' }], status: 'done' as const }
+    await updateTask(w.paths, root.id, t => { Object.assign(t.team!.members[0]!, { state: 'done', handBack: pool, result: pool.items[0]!.text }) })
+    await asked
+    expect(out).toMatchObject({ delivered: false, reason: 'on-the-job', theirs: [{ part: '서연 (구립 수영장 강습 요금)', state: 'done', items: [{ text: '구립 수영장 주 3회 강습은 월 6만 원', sources: ['https://pool.example/fee'], date: '2026-11-20' }] }] })
+    expect(JSON.stringify({ ...out, theirs: undefined })).not.toMatch(/[가-힣]/)
+    expect(await w.asked()).toHaveLength(0)
+    expect(w.seen).toHaveLength(0)
+    expect((await w.log()).map(one => [one.to, one.outcome, one.reason])).toEqual([[w.park.id, 'blocked', 'on-the-job']])
+  })
+
   it('every refused ask is logged with its reason and delivers nothing', async () => {
     const w = await asking({ perHour: 1 }, answers)
     const outs = [await w.ask('택배 몇 시에 와?', '우체부'), await w.ask('택배 몇 시에 와?'), await w.ask('택배 몇 시에 와?')]

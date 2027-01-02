@@ -1070,7 +1070,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-ledger.ts": {
-      "prose": 932,
+      "prose": 972,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/job-record.ts": {

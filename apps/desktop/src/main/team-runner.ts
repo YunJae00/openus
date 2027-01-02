@@ -4,12 +4,13 @@ import { withAttached } from 'core/src/attached-names'
 import type { Ask } from './page-actions.js'
 import { asBackground, asPersonJob, inCallerSlot, workerPool } from './worker-pool.js'
 import { flog } from './flog.js'
+import { setTimeout as delay } from 'node:timers/promises'
 import { askedIn } from './task-closing.js'
 import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
 import { laneWaits, laneWorks } from './work-pulse.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, leaveNote, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
 import { OWN_WATCH_MS, PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
-import { assignTool, buildTool, ownShare, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, dueOwed, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, buildTool, ownShare, isGroupRoom, roomView, steerTool, stopTool, takeOff, withTheirs, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, dueOwed, partFact, partLabel, fateTag, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
 import { finishClock, NOT_BACK, partClosing, partHome, partTools, PART_ROUNDS } from './part-tools.js'
 
@@ -17,6 +18,8 @@ const RETRIED: readonly (string | undefined)[] = ['never-started', 'stalled', 'e
 const ASK_CARD_MS = 12_000
 const DUE_WAIT_MS = 8_000
 const DUE_LOOK_MS = 250
+const MATE_LOOK_MS = 500
+const MATE_NOTE = 'They hold a part of this same job, so nothing new was asked of them: theirs is what that part has handed back. Work from it.'
 const FAILING_CHARS = 160
 export const emptyRetryNote = (words: readonly string[], others: readonly string[]): string => [
   'Your part came back with nothing. What the person said for this work, a line each:', ...words.map(line => `- ${line.slice(0, 400)}`),
@@ -351,6 +354,15 @@ export function teamRunner(deps: {
 
   const chained = (task: DelegatedTask, m: TeamMember): string | undefined => partFact(m).as === 'found' && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === task.id && one.givenBy.part === m.id) ? chainPart(task, { ...m, then: m.then }, now()) : ownShare(task, m, now())?.id
   const partWaits = new Map<string, { channel: string; go(next?: string): void }>()
+  const mateWaits = new Set<string>()
+  async function mateBack(root: string, to: string, self: string, signal?: AbortSignal): Promise<{ part: string; state: string; items?: { text: string; sources: string[]; date?: string }[] }[] | undefined> {
+    const parts = async (): Promise<{ job: DelegatedTask; held: TeamMember[] } | undefined> => { const job = await find(root), held = job && !TERMINAL.includes(job.state) ? jobParts(job).filter(m => m.botId === to && !m.friend) : []; return job && held.length ? { job, held } : undefined }
+    const me = `${root}/${self}`
+    let now = await parts()
+    mateWaits.add(me)
+    try { while (now?.held.some(memberOpen) && !signal?.aborted && !mateWaits.has(`${root}/${to}`)) { await delay(MATE_LOOK_MS * scale, undefined, { signal }).catch(() => undefined); now = await parts() } } finally { mateWaits.delete(me) }
+    return now?.held.map(m => ({ part: partLabel(now!.job, m), state: fateTag(m), ...(m.handBack?.items.length ? { items: m.handBack.items.map(({ text, sources, date }) => ({ text, sources, ...(date ? { date } : {}) })) } : {}) }))
+  }
   const named = async (botId: string): Promise<SentWho> => ({ id: botId, name: (await loadBots(paths)).find(one => one.id === botId)?.name.trim() ?? botId })
   async function sendPart(taskId: string, id: string, options: { from?: SentWho; perHour?: number } = {}): Promise<EnqueueResult> {
     const task = await find(taskId), m = task?.team?.members.find(one => one.id === id)
@@ -607,12 +619,14 @@ export function teamRunner(deps: {
       const links = await readLinks(paths).catch(() => ({ rules: [], log: [] }))
       const names = addressable(links.rules, await linkRoster(paths), links.log, { id: self, hop: 0, path: [self] }).filter(mate => mate.id !== self).map(mate => mate.name)
       if (!names.length) return []
-      const ask = async (who: string, question: string): Promise<string> => {
+      const ask = async (who: string, question: string, signal?: AbortSignal): Promise<string> => {
         const { task, owner } = await jobIn(leadChannel), mates = await linkRoster(paths), target = mates.find(mate => mate.name === who && mate.id !== self), to = target?.id ?? who
         const line = (outcome: 'delivered' | 'blocked', reason?: string) => ({ at: now(), from: self, to, outcome, ...(reason ? { reason } : {}) })
-        const refuse = async (reason: string): Promise<string> => { await changeLinks(paths, links => { links.log.push(line('blocked', reason)) }); return JSON.stringify({ delivered: false, reason }) }
+        const refuse = async (reason: string, more: Record<string, unknown> = {}): Promise<string> => { await changeLinks(paths, links => { links.log.push(line('blocked', reason)) }); return JSON.stringify({ delivered: false, reason, ...more }) }
         if (owner) return JSON.stringify({ delivered: false, reason: ROOM_JOB_OPEN, owner })
         if (!task) return refuse('no running work')
+        const theirs = task.from && target && !task.from.path.includes(target.id) ? await mateBack(task.from.root, target.id, self, signal) : undefined
+        if (theirs) return refuse('on-the-job', { theirs, note: MATE_NOTE })
         const stored = await readLinks(paths), decided = linkDecision(stored.rules, mates, stored.log, { id: self, hop: task.from?.hop ?? 0, path: [...(task.from?.path ?? []), self] }, to)
         if (!decided.ok || !target) return refuse(decided.ok ? 'target-gone' : decided.reason)
         if (decided.rule.approve) {

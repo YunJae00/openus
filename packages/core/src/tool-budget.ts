@@ -1,4 +1,4 @@
-import { OWN_CEILING_MS } from './team-hire-tools.js'
+import { LATE_CEILING_MS, OWN_CEILING_MS } from './team-hire-tools.js'
 
 const DEFAULT_MS = 45_000
 const INPUT_MS = 7 * 60_000
@@ -10,6 +10,7 @@ const BUDGETS: Record<string, number | null> = {
   desktop_action: INPUT_MS, desktop_sequence: INPUT_MS, upload_file: INPUT_MS, run_procedure: INPUT_MS,
   Bash: OWN_CEILING_MS, PowerShell: OWN_CEILING_MS, Shell: OWN_CEILING_MS,
   use_web: INPUT_MS,
+  ask_teammate: LATE_CEILING_MS,
   ask_person: null,
 }
 
