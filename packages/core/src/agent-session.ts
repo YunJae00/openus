@@ -469,23 +469,22 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         response.turned.delete(turnLater)
         if (call.finishes && early && signal.aborted) return reply(await early)
         if (gateClosed || signal.aborted) return drop()
-        if (call.finishes) return reply(withFinished(await (early ?? runCall(call, args))))
-        if (!waiting && (gateStopped || estimate() >= line.stop)) await turnWaiting()
+        if (!waiting && !call.finishes && (gateStopped || estimate() >= line.stop)) await turnWaiting()
         let ran: Outcome | undefined
         if (!waiting) {
           ran = await (early ?? runCall(call, args))
           if (call.finishes && signal.aborted) return reply(ran)
           if (gateClosed || signal.aborted) return drop()
-          if (estimate() + sized(response, ran) <= line.stop) return reply(withFinished(cross(response, ran, line.stop - estimate()).outcome))
+          if (call.finishes || estimate() + sized(response, ran) <= line.stop) return reply(withFinished(cross(response, ran, call.finishes ? RESULT_BYTES : line.stop - estimate()).outcome))
           await turnWaiting()
         } else await settle(response, at)
         if (gateClosed || signal.aborted) return drop()
         const lowered = response.own !== undefined
         const value = lowered ? Math.min(estimate(), response.own! + crossed - response.from) : estimate()
-        if (value >= line.stop || !lowered && gateStopped) return reply(refuse() ? give('waiting', OUT_OF_CALLS, true) ?? '' : '')
+        if (!call.finishes && (value >= line.stop || !lowered && gateStopped)) return reply(refuse() ? give('waiting', OUT_OF_CALLS, true) ?? '' : '')
         const outcome = ran ?? await runCall(call, args)
         if (gateClosed || signal.aborted) return drop()
-        const result = cross(response, outcome, line.stop - value)
+        const result = cross(response, outcome, call.finishes ? RESULT_BYTES : line.stop - value)
         if (result.cut) gateStopped = true
         reply(result.outcome)
       } catch (err) {
