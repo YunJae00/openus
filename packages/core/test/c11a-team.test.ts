@@ -223,7 +223,7 @@ const sentReport = (ask: string, members: TeamMember[]): string => {
 }
 const handing = (id: string, role: string, items: { text: string; sources: string[]; date?: string }[], over: Partial<TeamMember> = {}): TeamMember => ({ ...member({ id, role, brief: role, state: 'released', result: items.map(handedText).join('\n'), handBack: { items, status: 'done' } }), ...over })
 
-const BASE_REPORT_LEAD = 903
+const BASE_REPORT_LEAD = 1006
 const baseReport = (goal: string, parts: { role: string; topic?: string; result: string }[]): number => [BASE_REPORT_LEAD, parts.length > 1 ? `\nRows, each one's first cell as written here: ${parts.map(p => `${p.role} (${p.topic})`).join('; ')}.` : '', '\n\nTheir reports:', ...parts.flatMap(p => [`\n- ${p.role} [done]: ${p.result}`, outside('', p.role).length]), '\n\nThe delegated task, verbatim:\n', goal].reduce<number>((n, piece) => n + (typeof piece === 'number' ? piece : piece.length), 0)
 
 const urlOf = (head: string, size: number): string => `${head}?q=${'w'.repeat(size - head.length - 3)}`

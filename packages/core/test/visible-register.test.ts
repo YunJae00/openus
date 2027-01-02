@@ -19,9 +19,10 @@ describe('every text that writes what the person sees sets one register, and the
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
-  it('a row of the result holds each pick with its price, and what a part wrote out at length stands under the table, every day or line of it', () => {
-    expect(RESULT_TABLE).toContain('A cell holds the pick with the price or figure they gave for it, never a remark that they made it.')
-    expect(RESULT_TABLE).toMatch(/What a part wrote out at length \(a plan by day, a draft, steps\) is no cell: it stands under the table, under that part's name, every day or line of it as they wrote it\. Nothing after that\.$/)
+  it('a row of the result holds each pick with its price in a few words, only a text the ask has a part write stands under the table, and what was found is not told again there', () => {
+    expect(RESULT_TABLE).toContain('A cell holds the pick with the price or figure they gave for it, in a few words, never a remark that they made it.')
+    expect(RESULT_TABLE).toContain('Only a text the ask card asks a part to write (a plan by day, a draft, steps) is no cell: it stands under the table, under that part\'s name, every day or line of it as they wrote it.')
+    expect(RESULT_TABLE).toMatch(/ What a part found stands in its row alone and not again under the table\. Nothing after that\.$/)
     expect(RESULT_TABLE).not.toContain('what they found')
   })
 
