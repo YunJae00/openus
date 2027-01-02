@@ -12,7 +12,7 @@ import type { Ask } from './page-actions.js'
 import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
 import { chatMenu, fullMenu, reachable } from './tool-kit.js'
-import { latinOpening, readsIn, readsKorean, strayIn } from '../shared/reads-korean.js'
+import { latinOpening, quoteOpened, readsIn, readsKorean, strayIn } from '../shared/reads-korean.js'
 import { spokenIn } from './task-closing.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import type { MakeJob, teamRunner } from './team-runner.js'
@@ -200,7 +200,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let memory: string | undefined, teamNames = ''
   const given = (): string => [message, ...history.filter(row => row.role === 'user').map(row => row.text), ...heard, memory ?? '', teamNames].join('\n')
   let returned = history.filter(row => row.role === 'assistant').map(row => row.text).join('\n')
-  const reads = (text: string): boolean => !headed(text) && readsIn(text, language, given(), returned)
+  const reads = (text: string, opens = false): boolean => !headed(text) && readsIn(opens ? quoteOpened(text) : text, language, given(), returned)
   const amiss = (text: string): string => { const stray = readsKorean(text) ? strayIn(text, given(), returned) : undefined; return stray ? `has ${JSON.stringify(stray)} in it, which is not ${language}` : `is not written in ${language}` }
   const foreignOpening = (text: string): string | undefined => { const opener = language === 'Korean' ? latinOpening(text) : '', under = text.slice(opener.length); return opener.trim() && under.trim() && reads(under) ? opener.trim() : undefined }
   const letOut = (text: string): void => { seenAt ??= ms(); onToken?.(text) }
@@ -215,7 +215,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       } else {
         const paragraph = end ? rest.slice(0, end.index) : rest
         if (!end && !pastOpening(paragraph.trim())) return
-        if (reads(paragraph)) flowing = true
+        if (reads(paragraph, !sent)) flowing = true
         else if (end) stuck = true
         else return
       }
@@ -284,7 +284,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let rewrites = 0, rewriting = false, rewrote = false, head = '', goesOn = false
   const owed = (): string | undefined => {
     const text = streamed.slice(sent).trim()
-    rewriting = !handOver.owes() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && !groupSay() && rewrites < REWRITES && !!text && !reads(text)
+    rewriting = !handOver.owes() && !teammate && (!loop.role || loop.role === 'lead') && !handedOff() && !groupSay() && rewrites < REWRITES && !!text && !reads(text, !sent)
     if (rewriting) {
       rewrites++
       rewrote = true

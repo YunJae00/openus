@@ -178,10 +178,10 @@ it('a helper whose hand-back ended its work is taken off by a later steer and th
   expect(codex).toEqual(claude)
 })
 
-it('a part steered while its question to the person is finishing reads the new brief in the same process and lands one result from it, helpers and own parts, on both engine shapes', async () => {
+it('a part steered while its question to the person is finishing reads the new brief in the same process and lands one result from it, a helper after its first hand-back came back once with the brief, helpers and own parts, on both engine shapes', async () => {
   for (const kind of ['helper', 'own'] as const) {
     const claude = await lateSteer('claude', kind, 'asking'), codex = await lateSteer('codex', kind, 'asking')
-    expect(claude).toEqual({ steer: { started: [], changedInPlace: [expect.any(String)], runs: expect.any(String) }, told: [expect.stringContaining(AFTER)], heard: 0, processes: 1, parts: [{ id: 'm1', state: 'done', brief: AFTER, said: NEW_ANSWER }] })
+    expect(claude).toEqual({ steer: { started: [], changedInPlace: [expect.any(String)], runs: expect.any(String) }, told: [expect.stringContaining(AFTER)], heard: kind === 'helper' ? 1 : 0, processes: 1, parts: [{ id: 'm1', state: 'done', brief: AFTER, said: NEW_ANSWER }] })
     expect(codex).toEqual(claude)
   }
 })
@@ -199,7 +199,7 @@ async function steeredLookup(shape: 'claude' | 'codex') {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = await mkdtemp(join(temporary, 'steer-lookup-'))
-  const queries: string[] = [], opened: { url: string; task: string }[] = [], rounds: { queries: string[]; opened: { url: string; task: string }[] }[] = []
+  const queries: string[] = [], opened: { url: string; task: string }[] = [], rounds: { queries: string[]; opened: { url: string; task: string }[] }[] = [], returnedWith: string[] = []
   let waiting = (): void => {}
   const reached = new Promise<void>(go => { waiting = go })
   const rows = ['- Pottery fair opens — https://clay.example/fair — stalls this weekend', '- Pottery kiln notices — https://clay.example/kiln — firing times', '- Sailing regatta entries — https://sea.example/regatta — open now', '- Harbour sailing club news — https://sea.example/club — new moorings']
@@ -220,7 +220,9 @@ async function steeredLookup(shape: 'claude' | 'codex') {
     job.onSteerable?.(null)
     await round(job, 'sailing news')
     const items = ['Regatta entries are open this week.', 'The harbour club added moorings.', 'Sailing lessons start Saturday.'].map(text => ({ text, sources: ['https://sea.example/regatta'] }))
-    await job.tools.find(tool => tool.name === 'hand_back')!.run({ items, status: 'done' })
+    const handBack = job.tools.find(tool => tool.name === 'hand_back')!, first = JSON.parse(String(await handBack.run({ items, status: 'done' }))) as { accepted: boolean; brief?: string }
+    returnedWith.push(first.brief ?? '')
+    if (!first.accepted) await handBack.run({ items, status: 'done' })
     return { answer: items.map(item => item.text).join('\n') }
   }
   const engine = { id: shape, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools } as unknown as Engine
@@ -238,17 +240,18 @@ async function steeredLookup(shape: 'claude' | 'codex') {
     await use('steer', { ask: SAILING, job: 'm1', replace: [{ brief: SAILING }] })
     await vi.waitFor(() => expect(reported).toEqual([task.id]))
     const [m] = (await listTasks(world.paths)).find(one => one.id === task.id)!.team!.members
-    return { rounds, part: { id: m!.id, brief: m!.brief, items: m!.handBack?.items.length } }
+    return { rounds, returnedWith, part: { id: m!.id, brief: m!.brief, items: m!.handBack?.items.length } }
   } finally { await rm(root, { recursive: true, force: true }) }
 }
 
-it('a working lookup helper steered to a new topic ranks pages, checks the count and searches again by the new brief, on both engine shapes', async () => {
+it('a working lookup helper steered to a new topic ranks pages, checks the count and searches again by the new brief, and its first hand-back comes back once with that brief, on both engine shapes', async () => {
   const claude = await steeredLookup('claude'), codex = await steeredLookup('codex')
   expect(claude).toEqual({
     rounds: [
       { queries: ['pottery news', 'pottery fair notices'], opened: [{ url: 'https://clay.example/fair', task: POTTERY }, { url: 'https://clay.example/kiln', task: POTTERY }] },
       { queries: ['sailing news', 'harbour regatta notices'], opened: [{ url: 'https://sea.example/club', task: SAILING }, { url: 'https://sea.example/regatta', task: SAILING }] },
     ],
+    returnedWith: [SAILING],
     part: { id: 'm1', brief: SAILING, items: 3 },
   })
   expect(codex).toEqual(claude)

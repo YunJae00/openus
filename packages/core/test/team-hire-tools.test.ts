@@ -81,6 +81,20 @@ describe('team hire tools', () => {
     expect(await call([open, fee])).toMatchObject({ accepted: true })
     expect(received.at(-1)).toEqual({ back: { items: [open, fee], status: 'done' }, ready: true })
   })
+  it('a hand-back of a part whose brief changed while it worked comes back once with the brief as it stands, and the next one is taken', async () => {
+    const taken: HandBack[] = [], kept: HandBack[] = []
+    let owed: string | undefined = '서점 영업시간\n만화방 영업시간', sentOn = 0, now = false
+    const tool = handBackTool({ brief: '서점 영업시간' }, (back, ready) => { if (back) (ready ? taken : kept).push(back) }, new Set(), () => now, undefined, { looked: () => true, landed: () => [], refused: () => undefined, found: () => 1, returned: () => { sentOn++ }, changed: () => { const brief = owed; owed = undefined; return brief } })
+    const shop = { text: '서점은 밤 9시까지 열어요.', sources: ['https://books.example/hours'] }, comics = { text: '만화방은 자정까지 열어요.', sources: ['https://comics.example/hours'] }
+    const first = JSON.parse(await tool.run({ items: [shop], status: 'done' }, { task: '' })) as { accepted: boolean; brief: string; reason: string }
+    expect(first).toMatchObject({ accepted: false, brief: '서점 영업시간\n만화방 영업시간' })
+    expect(first.reason).toContain('Your brief changed while you worked')
+    expect([taken.length, kept.length, sentOn]).toEqual([0, 1, 1])
+    expect(JSON.parse(await tool.run({ items: [shop, comics], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
+    expect(taken.at(-1)!.items.map(item => item.text)).toEqual([shop.text, comics.text])
+    owed = '찻집 영업시간'; now = true
+    expect(JSON.parse(await tool.run({ items: [shop], status: 'done' }, { task: '' })).accepted).toBe(true)
+  })
   it('what a part that has read pages wrote itself is taken with no source and never sent back for one; from a part that has looked and read nothing it comes back once, and is taken as its own writing when it is handed back again', async () => {
     const taken: HandBack[] = []
     let read = 2

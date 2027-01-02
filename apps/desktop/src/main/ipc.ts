@@ -1539,7 +1539,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       if (request.scheduled) everyTool.splice(0, everyTool.length, ...routineMenu(everyTool))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const rewriting = !!reporting && !!await keptTurn(paths, view?.id ?? bot.id, resultKey(reporting.id))
-      const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, at => [...takeNotes(channel), ...team.owed(at)], (at, back) => void team.picked(at, back))
+      const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, at => [...takeNotes(channel), ...team.owed(at)], (at, back) => void team.picked(at, back), at => team.changed(at))
       peer?.handed.addEventListener('abort', () => closeFollowUps(channel), { once: true })
       const appFirst = request.pill?.opens && turn && !turn.answers && !awaitsReply(savedHistory.at(-1)) && !recovery && !peer ? everyTool.find(tool => tool.name === USE_APP) : undefined
       if (appFirst) audit('step', { tool: USE_APP })

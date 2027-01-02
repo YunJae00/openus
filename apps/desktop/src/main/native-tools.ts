@@ -186,14 +186,14 @@ async function recordOwnCopies(cwd: string, steps: TurnStep[], names: HandInName
   }
 }
 
-export async function mentionedOutputs(cwd: string, answer: string, since: number, oversized: string[] = [], artifacts?: string, names: HandInNames = {}, made = new Set<string>()): Promise<string[]> {
+export async function mentionedOutputs(cwd: string, answer: string, since: number, oversized: string[] = [], artifacts?: string, names: HandInNames = {}, made = new Set<string>(), written: ReadonlySet<string> = new Set()): Promise<string[]> {
   const entries = await readdir(cwd, { recursive: true }).catch(() => [] as string[])
   const found: string[] = []
   const depth = (path: string) => path.split(/[\\/]/).length
   const taken = new Set(Object.values(names).map(name => name.toLowerCase())), linked = new Set(linkNames(answer))
   for (const entry of entries.sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1))) {
     const path = join(cwd, entry), base = basename(entry), key = sourceKey(cwd, path)
-    if (base.startsWith('.') || !OUTPUT_EXTENSIONS.has(extname(base).toLowerCase()) || !answer.includes(base)) continue
+    if (base.startsWith('.') || !OUTPUT_EXTENSIONS.has(extname(base).toLowerCase()) || !answer.includes(base) && !written.has(path)) continue
     const info = await lstat(path).catch(() => null)
     if (!info?.isFile() || !within(await realpath(cwd), await realpath(path)) || info.mtimeMs < since) continue
     let name = names[key]
@@ -256,7 +256,8 @@ export async function deliverOutputs(paths: VaultPaths, cwd: string, result: { a
   const oversized: string[] = []
   await recordOwnCopies(cwd, result.steps, names, shown())
   const hashes = new Set((await readFile(twinsFile(paths, await realpath(cwd).catch(() => cwd)), 'utf8').catch(() => '')).split('\n').filter(Boolean).map(line => line.split('\0', 2).join('\0')))
-  const named = await mentionedOutputs(cwd, shown(), since, oversized, artifactDirectory(paths), names, hashes)
+  const written = new Set(result.steps.flatMap(step => step.tool === 'Write' && typeof step.args['file_path'] === 'string' ? step.args['file_path'].split(', ').map(path => resolve(cwd, path)) : []))
+  const named = await mentionedOutputs(cwd, shown(), since, oversized, artifactDirectory(paths), names, hashes, written)
   if (JSON.stringify(names) !== before) await writeJsonFile(file, names).catch(error => flog('native-tools', `hand-in names not saved: ${error instanceof Error ? error.message : String(error)}`))
   for (const path of named) {
     try {

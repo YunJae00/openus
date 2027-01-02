@@ -412,6 +412,8 @@ describe('outputs left in the task folder', () => {
     const found = (await mentionedOutputs(cwd, answer, since)).map(path => path.slice(cwd.length + 1).replace(/\\/g, '/')).sort()
     expect(found).toEqual(['out/summary.md', 'parse.py', 'report(2026.10.11.).xlsx'])
     expect(await mentionedOutputs(join(root, 'missing'), answer, since)).toEqual([])
+    const wrote = (await mentionedOutputs(cwd, 'Totals are in the table above.', since, [], undefined, {}, new Set(), new Set([join(cwd, 'notes.md'), join(cwd, 'old.csv')]))).map(path => path.slice(cwd.length + 1))
+    expect(wrote).toEqual(['notes.md'])
   })
 
   it('hands in a separately created file whose bytes match a linked receipt of the same name', async () => {

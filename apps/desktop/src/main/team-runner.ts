@@ -212,7 +212,7 @@ export function teamRunner(deps: {
         } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup), laneNotes = (): string[] => [...takeNotes(lane), ...takeOwed(key)]
-          const handBack = handBackTool(me, (back, ready, wrote) => { const now = back && heldBack(back, candidate); if (now) candidate = now; if (ready) { handed = now; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup || !!me.givenBy, landed: laneNotes, refused: text => { words = text || words }, found: () => sources.size + (me.givenBy ? 1 : 0), dry: finish.read })
+          const handBack = handBackTool(me, (back, ready, wrote) => { const now = back && heldBack(back, candidate); if (now) candidate = now; if (ready) { handed = now; over = true; words = wrote || words } }, names, () => finish.now.aborted, titles, { looked: () => read || !me.lookup || !!me.givenBy, landed: laneNotes, refused: text => { words = text || words }, found: () => sources.size + (me.givenBy ? 1 : 0), dry: finish.read, changed: () => takeBrief(key) })
           const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
             if (tool.effect !== 'read') acted = true
             inTools++
@@ -313,6 +313,7 @@ export function teamRunner(deps: {
 
   function say(taskId: string, leadChannel: string, parts: readonly TeamMember[], line: (part: TeamMember) => string, rebriefed: boolean): void {
     for (const part of parts) {
+      if (rebriefed && (part.botId ? deps.peers?.reads(taskId, part.id) : live.has(`${taskId}/${part.id}`))) briefOwed.set(`${taskId}/${part.id}`, partAsk(part))
       if (part.botId) { void deps.peers?.brief(taskId, part, line(part)).catch(error => flog('team', error)); continue }
       const entry = live.get(`${taskId}/${part.id}`), me = entry?.me
       if (entry && rebriefed) entry.rebriefed = true
@@ -320,11 +321,12 @@ export function teamRunner(deps: {
       void followUp(memberLane(leadChannel, taskId, part.id), line(part))
     }
   }
-  const landedTold = new Set<string>(), landedOwed = new Map<string, Map<string, string>>()
+  const landedTold = new Set<string>(), landedOwed = new Map<string, Map<string, string>>(), briefOwed = new Map<string, string>()
+  const takeBrief = (at: string): string | undefined => { const brief = briefOwed.get(at); briefOwed.delete(at); return brief }
   const takeOwed = (at: string): string[] => { const lines = [...landedOwed.get(at)?.values() ?? []]; landedOwed.delete(at); return lines }
   async function spread(taskId: string, id: string, back?: NonNullable<MemberOutcome['handBack']>): Promise<void> {
     const task = await find(taskId), m = task?.team?.members.find(one => one.id === id)
-    if (!back) landedOwed.delete(`${taskId}/${id}`)
+    if (!back) { landedOwed.delete(`${taskId}/${id}`); briefOwed.delete(`${taskId}/${id}`) }
     if (!task || !m || (back ? !back.items.length : partFact(m).as !== 'found')) return
     const channel = channelOf(task), landed = back ? { ...m, handBack: back } : m, mates = jobParts(task).filter(mate => mate.id !== id && !mate.friend && !mate.own && memberOpen(mate))
     for (const mate of mates) {
@@ -659,6 +661,7 @@ export function teamRunner(deps: {
     reportTo(tell: (channel: string, taskId: string) => void | Promise<void>): void { report = tell },
     peerBack,
     owed: takeOwed,
+    changed: takeBrief,
     picked: (at: string, back: NonNullable<MemberOutcome['handBack']>): Promise<void> => { const cut = at.lastIndexOf('/'); return spread(at.slice(0, cut), at.slice(cut + 1), back).catch(error => flog('team', error)) },
     retry,
     async peerState(taskId: string, part: string, state: 'working' | 'waiting'): Promise<void> {

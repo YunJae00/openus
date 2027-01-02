@@ -8,6 +8,7 @@ const SENTENCE_HEAD = /(?<=^|\n|[.!?] )[\s*_(]*([A-Z][a-z]+ +[a-z]{4,})(?![A-Za-
 const HEAD_WORD = /(?<=^|\n|[.!?] )[\s*_(]*([A-Z][a-z]+),? +(?=[가-힣])/g
 const LINKED_OR_QUOTED = /`[^`]*`|\[[^\]]*\]\([^)]*\)|"[^"]*"|“[^”]*”|「[^」]*」|『[^』]*』/g
 const OTHER_SCRIPT = /(?<=[가-힣])[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]{2,}|[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]{2,}(?=[가-힣])/gu
+const OPENING_QUOTE = /^(?:[ \t]*>.*(?:\n|$)|[ \t]*\n)+/
 const LONE_WORD = /(?<![^\s(,])(?<![A-Za-z][.,]? +)[a-z]{4,}(?= +[^\sA-Za-z]|[),]|[.!?]?(?:\n|$))/g
 
 function mostlyLatin(piece: string): boolean {
@@ -19,6 +20,8 @@ export function readsKorean(text: string): boolean {
   const prose = text.replace(NOT_PROSE, ' ')
   return /[가-힣]/.test(text) && ![prose, ...prose.split(PIECE_END)].some(mostlyLatin)
 }
+
+export const quoteOpened = (text: string): string => text.replace(OPENING_QUOTE, lines => lines.replace(/^[ \t]*>[ \t]?/gm, ''))
 
 export function latinOpening(text: string): string {
   let at = 0
