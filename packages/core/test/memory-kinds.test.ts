@@ -1,7 +1,7 @@
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { KIND_BUDGET, loadBotMemory, memoryBlock, PERSON_MEMORY, recallFacts, recordFacts, type BotFact } from '../src/bot-memory.js'
+import { correctedLine, forgetFactText, keptFacts, KIND_BUDGET, loadBotMemory, memoryBlock, PERSON_MEMORY, recallFacts, recordFacts, type BotFact } from '../src/bot-memory.js'
 import { botTools } from '../src/bot-tools.js'
 import { createBot } from '../src/bots.js'
 import { employeeWriteBack, TEAM_MEMORY, teamDone } from '../src/company-tools.js'
@@ -145,6 +145,20 @@ describe('one function builds the remembered block by kind', () => {
   it('facts with no kind sit under the profile label and an empty store gives no block at all', () => {
     expect(under(memoryBlock(file([{ id: 'a', text: '꽃집은 망원동에 있다', ...at(3) }]), none, '', NOW), 'Who they are and who they work with:')).toEqual(['- (2026-12-03) 꽃집은 망원동에 있다'])
     expect(memoryBlock(none, none, '꽃 주문', NOW)).toBe('')
+  })
+
+  it('a corrected fact says what it took the place of, since the chat still holds the old one, and only while that line is not kept again', async () => {
+    const paths = await vault()
+    await recordFacts(paths, PERSON_MEMORY, [{ text: '땅콩 알레르기가 있음', kind: 'profile' }], NOW)
+    const { kept, outdated } = keptFacts(JSON.stringify({ facts: [{ kind: 'profile', text: '복숭아 알레르기가 있음', replaces: 1 }] }), ['땅콩 알레르기가 있음'])
+    expect(outdated).toEqual(['땅콩 알레르기가 있음'])
+    await forgetFactText(paths, PERSON_MEMORY, outdated![0]!)
+    await recordFacts(paths, PERSON_MEMORY, kept, NOW)
+    const shown = async () => correctedLine(await loadBotMemory(paths, PERSON_MEMORY), none)
+    expect(await shown()).toContain('not "땅콩 알레르기가 있음" but "복숭아 알레르기가 있음"')
+    expect(memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), none, '간식 뭐 사지?', NOW)).not.toContain('땅콩')
+    await recordFacts(paths, PERSON_MEMORY, [{ text: '땅콩 알레르기가 있음', kind: 'profile' }], NOW)
+    expect(await shown()).toBe('')
   })
 
   it('never grows past its ceiling, whatever the stores hold', () => {

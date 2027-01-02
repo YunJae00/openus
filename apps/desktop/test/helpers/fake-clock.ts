@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, vi } from 'vitest'
 
 type Sleep = typeof import('node:timers/promises').setTimeout
-const asleep = vi.hoisted(() => ({ count: 0 }))
+const asleep = vi.hoisted(() => ({ count: 0, woken: 0 }))
 vi.mock('node:timers/promises', async original => {
   const real = await original<typeof import('node:timers/promises')>()
-  return { ...real, setTimeout: ((...args: Parameters<Sleep>) => { if (args[2]?.signal) return real.setTimeout(...args); asleep.count++; return real.setTimeout(...args).finally(() => { asleep.count-- }) }) as Sleep }
+  return { ...real, setTimeout: ((...args: Parameters<Sleep>) => { if (args[2]?.signal) return real.setTimeout(...args).finally(() => { asleep.woken++ }); asleep.count++; return real.setTimeout(...args).finally(() => { asleep.count--; asleep.woken++ }) }) as Sleep }
 })
 
 const immediate = setImmediate
@@ -29,6 +29,10 @@ export async function ripe(done: () => boolean | Promise<boolean>, step = 1_000,
 
 export async function idle(busy = /req|process/i): Promise<void> {
   for (let quiet = 0; quiet < 10;) { await turn(); quiet = asleep.count || process.getActiveResourcesInfo().some(name => busy.test(name)) ? 0 : quiet + 1 }
+}
+
+export async function wokenTimes(times: number): Promise<void> {
+  for (const from = asleep.woken; asleep.woken - from < times && wall() < until;) await turn()
 }
 
 let until = Infinity

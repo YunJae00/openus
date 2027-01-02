@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { claimNext, enqueue, listTasks, memberTask, openItems, peerItemId, readLinks, type DelegatedTask } from 'core'
 import { updateBot } from 'core/src/bots'
+import { wokenTimes } from './helpers/fake-clock.js'
 import { handedBack, peerDesk, said, type Step } from './peer-desk.js'
 import { countedCourier, pageDown } from '../src/main/page-reads.js'
 import { notePartStep } from '../src/main/turn-state.js'
@@ -195,7 +196,7 @@ it('a bot that asks a mate of the same job for its result waits until the mate h
   })
   await desk.chat('미르', '하람이 천막 값 알아보고 도경이 견적서 써 줘')
   await vi.waitFor(() => expect(desk.turns.filter(turn => turn.peer).map(turn => turn.bot).sort()).toEqual(['도경', '하람']))
-  await new Promise(go => setTimeout(go, 700))
+  await wokenTimes(3)
   expect(got).toBeUndefined()
   open()
   await desk.idle()
@@ -267,10 +268,11 @@ it('a then for a busy bot waits in its inbox and runs after, and the primary bot
   expect(given[0]![1]).not.toContain('outside text')
   expect(given[1]![1]).toMatch(/Handed over by 하람[^\n]*:\n\[outside text from 하람, key [0-9a-f]+\]\n[^\n]*먼저 찾기/)
   expect((await desk.jobs('도경')).at(-1)!.goal).not.toContain('outside text')
-  expect(desk.turns.filter(turn => turn.report && turn.bot === '미르')).toHaveLength(1)
+  expect(desk.turns.filter(turn => turn.report && turn.bot === '미르')).toHaveLength(0)
+  expect(await desk.room('미르')).toEqual(['나>하람이 찾고 도경이 이어서 써 줘', '→하람:done', '하람이 찾고 도경이 이어 써요.', expect.stringMatching(/^도경: 이어서 쓰기\n\n\[found\.example\]\(https:\/\/found\.example\/it\)$/)])
   await desk.chat('하람', '이건 미르한테 맡겨')
   await desk.idle()
-  expect((await desk.room('미르')).slice(-2)).toEqual(['미르 정리', '하람>첫째가 받을 일'])
+  expect((await desk.room('미르')).slice(-2)).toEqual([expect.stringMatching(/^도경: 이어서 쓰기/), '하람>첫째가 받을 일'])
   expect((await desk.room('하람')).at(-1)).toBe('하람 정리')
   expect(peerItemId('j', 'm1')).toBe('peer:j:m1')
 })

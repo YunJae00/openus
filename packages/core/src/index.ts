@@ -111,6 +111,7 @@ export {
   factScore,
   forgetFactText,
   memoryBlock,
+  correctedLine,
   mergeMemory,
   PERSON_MEMORY,
   loadBotMemory,

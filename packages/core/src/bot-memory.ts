@@ -21,9 +21,10 @@ export interface BotFact {
   touchedAt: string
   kind?: FactKind
   told?: true
+  corrects?: string
 }
 
-export interface KeptLine { text: string; kind?: FactKind; told?: true }
+export interface KeptLine { text: string; kind?: FactKind; told?: true; corrects?: string }
 
 export interface BotMemoryFile {
   facts: BotFact[]
@@ -249,7 +250,7 @@ export function recordFacts(paths: VaultPaths, botId: string, lines: readonly (s
     let added = 0
     let touched = 0
     for (const line of lines) {
-      const { text: said, kind, told } = typeof line === 'string' ? { text: line, told: undefined } : line
+      const { text: said, kind, told, corrects } = typeof line === 'string' ? { text: line } as KeptLine : line
       const text = normalizeFact(said)
       if (!text) continue
       const same = file.facts.find((f) => normalizeFact(f.text).toLowerCase() === text.toLowerCase())
@@ -257,9 +258,10 @@ export function recordFacts(paths: VaultPaths, botId: string, lines: readonly (s
         same.touchedAt = stamp
         if (kind) same.kind = kind
         if (told) same.told = true
+        if (corrects) same.corrects = corrects
         touched++
       } else {
-        file.facts.push({ id: `f-${now.getTime().toString(36)}-${randomBytes(3).toString('hex')}`, text, at: stamp, touchedAt: stamp, ...(kind ? { kind } : {}), ...(told ? { told } : {}) })
+        file.facts.push({ id: `f-${now.getTime().toString(36)}-${randomBytes(3).toString('hex')}`, text, at: stamp, touchedAt: stamp, ...(kind ? { kind } : {}), ...(told ? { told } : {}), ...(corrects ? { corrects } : {}) })
         added++
       }
     }
@@ -346,8 +348,8 @@ export function keptFacts(raw: string, known: readonly string[]): { kept: KeptLi
   if (!reply) return { kept: [] }
   const shown = shownKept(known), taken = [...known], outdated = new Set<string>()
   const kept = reply.facts.flatMap((fact) => {
-    const lines = parseFactLines(fact.text, taken).map((text) => { taken.push(text); return { text, kind: fact.kind } })
     const old = shown[fact.replaces - 1]
+    const lines = parseFactLines(fact.text, taken).map((text) => { taken.push(text); return { text, kind: fact.kind, ...(old !== undefined ? { corrects: normalizeFact(old) } : {}) } })
     if (lines.length && old !== undefined) outdated.add(normalizeFact(old))
     return lines
   })
@@ -401,6 +403,13 @@ export function memoryBlock(person: BotMemoryFile, own: BotMemoryFile, ask: stri
     return chosen.length ? [KIND_LABEL[kind], ...chosen.sort((a, b) => a.at.localeCompare(b.at)).map(memoryLine)] : []
   })
   return sections.length ? [MEMORY_LEAD, ...sections].join('\n') : ''
+}
+
+const CORRECTED_SHOWN = 3
+export function correctedLine(person: BotMemoryFile, own: BotMemoryFile): string {
+  const facts = [person, ownKept(own)].flatMap(file => file.facts), kept = new Set(facts.map(fact => factKey(fact.text)))
+  const put = [...new Map(facts.filter(fact => fact.corrects && !kept.has(factKey(fact.corrects))).map(fact => [factKey(fact.corrects!), fact])).values()].sort((a, b) => b.at.localeCompare(a.at)).slice(0, CORRECTED_SHOWN)
+  return put.length ? `They corrected what the chat above still says, so only the later one holds, never both: ${put.map(fact => `not ${JSON.stringify(fact.corrects)} but ${JSON.stringify(fact.text)}`).join('; ')}.` : ''
 }
 
 export async function shownFacts(paths: VaultPaths, botId: string, most: number): Promise<string[]> {

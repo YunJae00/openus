@@ -38,7 +38,7 @@ it('a bot turn in a vault past the small-vault size with no search hit makes onl
   await host.handlers.get('chat:send')!({}, { message: '베란다 화분 마지막으로 물 준 날 언제야?', botId: world.bot.id, channel: world.channel, history: [], attachments: [] })
   await vi.waitFor(() => expect(calls).toContain('lead'))
   expect(calls.slice(0, calls.indexOf('lead') + 1)).toEqual(['run', 'lead'])
-  expect(decisions[0]).toMatchObject({ tier: MODEL_TIER.lead, jsonSchema: { required: ['start', 'line'] } })
+  expect(decisions[0]).toMatchObject({ tier: MODEL_TIER.lead, jsonSchema: { required: ['start', 'line', 'corrects', 'putsRight'] } })
   expect(decisions[0]!.prompt).toContain('베란다 화분 마지막으로 물 준 날 언제야?')
   expect(decisions[0]!.prompt).not.toContain('화분 물 주기 기록')
 })

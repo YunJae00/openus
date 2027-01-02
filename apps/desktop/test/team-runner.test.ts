@@ -12,7 +12,7 @@ import { lively } from './helpers/fake-clock.js'
 import { stopper } from '../src/main/turn-stop.js'
 import { asBackground, withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { link, readCard } from '../../../packages/core/test/result-card.js'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, wokenTimes } from './helpers/fake-clock.js'
 import { PART_ROUNDS } from '../src/main/part-tools.js'
 import { runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
 import { CodexEngine } from '../src/main/engine-codex.js'
@@ -711,7 +711,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await updateTask(w.paths, w.id, t => { t.from = { botId: 'b1', job: root.id, part: 'm2', hop: 1, root: root.id, path: ['b1'] } })
     let out: Record<string, unknown> | undefined
     const asked = w.ask('구립 수영장 강습 요금 찾은 거 넘겨줘').then(got => { out = got })
-    await new Promise(go => setTimeout(go, 1_200))
+    await wokenTimes(3)
     expect(out).toBeUndefined()
     const pool = { items: [{ text: '구립 수영장 주 3회 강습은 월 6만 원', sources: ['https://pool.example/fee'], date: '2026-11-20' }], status: 'done' as const }
     await updateTask(w.paths, root.id, t => { Object.assign(t.team!.members[0]!, { state: 'done', handBack: pool, result: pool.items[0]!.text }) })

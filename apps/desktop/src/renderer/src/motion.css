@@ -4,6 +4,8 @@
 @keyframes exit-up { to { opacity: 0; transform: translateY(-4px); } }
 @keyframes enter-side { from { opacity: 0; transform: translateX(12px); } }
 @keyframes exit-side { to { opacity: 0; transform: translateX(12px); } }
+@keyframes cover-side { from { transform: translateX(100%); } }
+@keyframes uncover-side { to { transform: translateX(100%); } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }

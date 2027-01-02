@@ -818,6 +818,8 @@
       "against": [
         "language",
         "packages/core/src/delegated-tasks.ts#appTurn(goal)",
+        "packages/core/src/job-ledger.ts#wholeResult(task.goal)",
+        "packages/core/src/job-ledger.ts#wholeResult(text)",
         "packages/core/src/list-rows.ts#row(asked)",
         "packages/core/src/team-hire-tools.ts#handBackTool(member.brief)",
         "text"
@@ -979,7 +981,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/request-work.ts": {
-      "prose": 649,
+      "prose": 865,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/routine-chat.ts": {

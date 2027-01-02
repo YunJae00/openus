@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HANDED_BACK, promptFor } from '../src/prompt.js'
-import { ITEM_TABLE, LIST_TABLE, RESULT_TABLE } from '../src/job-ledger.js'
+import { ITEM_TABLE, LIST_TABLE, RESULT_TABLE, wholeResult } from '../src/job-ledger.js'
 import { ANSWER_NOW } from '../src/agent-session.js'
 import { appTurn, continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { assignTool, steerTool } from '../src/company-tools.js'
@@ -93,6 +93,23 @@ describe('the merge turn and the team tools: one result text in both merge turns
     const open = continuationPrompt(chain({ state: 'working' }), 'report')
     expect(open.split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
     expect(open.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하람 (빵집 신메뉴) [done]:', '- 이든 (시식 모임 안내문) [still working]'])
+  })
+
+  it('a text one bot wrote from another\'s findings is the job\'s result as it was written, every line and link of it; a list, a cut part, a later condition, a second result or another language goes to the result step', () => {
+    const page = 'https://bakery.example/new', notice = '시식 모임 안내\n\n- 토요일 3시, 마을회관\n- 밤 크림 식빵 네 조각씩\n- 신청은 금요일까지'
+    const wrote = (item: Partial<NonNullable<TeamMember['handBack']>['items'][number]> = {}, status: 'done' | 'partial' = 'done'): Partial<TeamMember> => ({ handBack: { status, items: [{ text: notice, sources: [page], titles: { [page]: '새로 나온 빵' }, ...item }] }, result: notice })
+    const chain = (second: Partial<TeamMember>, more: TeamMember[] = [], told?: string[]): DelegatedTask => ({ ...task, goal: '하람이 동네 빵집 신메뉴 알아보고, 그걸로 이든이 시식 모임 안내문 써줘', team: { ...task.team!, ...(told ? { told } : {}), members: [
+      part('m1', '하람', { title: '빵집 신메뉴', result: '밤 크림 식빵이 새로 나왔어요.' }),
+      part('m2', '이든', { title: '시식 모임 안내문', givenBy: { task: 't1', part: 'm1' }, ...second }), ...more,
+    ] } })
+    expect(wholeResult(chain(wrote()))).toBe(`${notice}\n\n[새로 나온 빵](${page})`)
+    expect(wholeResult(chain(wrote({ option: '밤 크림 식빵' })))).toBeUndefined()
+    expect(wholeResult(chain(wrote({}, 'partial')))).toBeUndefined()
+    expect(wholeResult(chain({ ...wrote(), state: 'working' }))).toBeUndefined()
+    expect(wholeResult(chain(wrote({ text: 'Tasting on Saturday at three', sources: [] })))).toBeUndefined()
+    expect(wholeResult(chain(wrote(), [], ['견과류는 빼고']))).toBeUndefined()
+    expect(wholeResult(chain(wrote(), [part('m3', '소율', { title: '떡집 신메뉴', result: '인절미가 새로 나왔어요.' })]))).toBeUndefined()
+    expect(wholeResult({ ...chain(wrote()), team: { ...task.team!, members: [part('m2', '이든', { title: '시식 모임 안내문', ...wrote() })] } })).toBeUndefined()
   })
 
   it('the merge turn opens with the one constant, and its result card says each part\'s state plainly', () => {

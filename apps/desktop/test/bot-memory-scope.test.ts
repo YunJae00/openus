@@ -121,6 +121,7 @@ it('qa146 r2: keep_in_mind with "replaces" takes the old line out of memory and 
   const keep = learningTools(paths, 'bot-atlas', () => '').find((tool) => tool.name === 'keep_in_mind')!
   await keep.run({ kind: 'how', facts: ['은하호 프로젝트의 새 출시 목표는 12월 2일이다', '은하호 프로젝트의 킥오프 일정은 12월 2일이다'] }, { task: '' })
   await keep.run({ kind: 'how', facts: ['은하호 프로젝트의 출시일은 12월 5일이다'], replaces: ['은하호 프로젝트의 새 출시 목표는 12월 2일이다'] }, { task: '' })
+  expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.find(fact => fact.text.includes('12월 5일'))?.corrects).toBe('은하호 프로젝트의 새 출시 목표는 12월 2일이다')
   const left = ['은하호 프로젝트의 킥오프 일정은 12월 2일이다', '은하호 프로젝트의 출시일은 12월 5일이다']
   expect(await texts(paths, PERSON_MEMORY)).toEqual(left)
   expect(await noteLines(paths)).toEqual(left)

@@ -207,10 +207,11 @@ button.room-chip:hover { background: var(--fill-control); }
 .chat-write .chat-file-actions { opacity: 0; transition: opacity var(--motion) var(--ease); }
 .chat-write .chat-file-card:hover .chat-file-actions, .chat-write .chat-file-actions:focus-within { opacity: 1; }
 
-.work-panel { position: relative; z-index: 4; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding: var(--space-3) var(--space-4) var(--space-4); border-radius: var(--radius-sheet); background: var(--bg-raised); animation: enter-side var(--motion-slow) var(--ease); }
+.work-panel { position: relative; z-index: 4; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding: var(--space-3) var(--space-4) var(--space-4); border-radius: var(--radius-sheet); background: var(--bg-raised); animation: cover-side var(--motion-slow) var(--ease); }
 .work-panel[data-mode='docked'] { flex: none; width: min(var(--panel-width), 100% - var(--chat-least)); }
 .work-panel[data-mode='sheet'] { position: absolute; inset: 0 0 0 auto; border-radius: 0; width: min(var(--panel-width), 100%); box-shadow: var(--shadow-float); }
-.work-panel[data-motion='exit'] { position: absolute; inset: 0 0 0 auto; animation: exit-side var(--motion-slow) var(--ease-exit) forwards; }
+.pair-thread[data-mode='sheet'] { width: 100%; }
+.work-panel[data-motion='exit'] { position: absolute; inset: 0 0 0 auto; animation: uncover-side var(--motion-slow) var(--ease-exit) forwards; }
 .work-panel-head { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control); }
 .work-panel-title { flex: 1; min-width: 0; padding-left: var(--space-half); overflow: hidden; font: var(--t-name); text-overflow: ellipsis; white-space: nowrap; }
 .work-seats { display: flex; gap: var(--space-1); padding: var(--space-1) var(--space-2) 0; overflow-x: auto; }

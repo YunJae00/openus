@@ -15,8 +15,9 @@ export function learningTools(paths: VaultPaths, channel: string, said: () => st
         const unkept = unkeptLine([...shared, ...mine], replaces)
         if (unkept !== undefined) throw new Error(`replaces names a line that is not kept: ${JSON.stringify(unkept)}. Copy the kept line it changes whole, or leave replaces out.`)
         const gone = replacedLines(shared, clean, replaces)
-        for (const line of replacedLines(mine, clean, replaces)) await forgetFactText(paths, botId, line)
-        const told = clean.map(text => ({ text, kind })), everyone = !own || gone.length > 0
+        const mineGone = replacedLines(mine, clean, replaces), corrects = [...gone, ...mineGone][0]
+        for (const line of mineGone) await forgetFactText(paths, botId, line)
+        const told = clean.map(text => ({ text, kind, ...(corrects ? { corrects } : {}) })), everyone = !own || gone.length > 0
         if (own && told.length) await recordFacts(paths, botId, told.map(line => ({ ...line, told: true as const })))
         if (everyone && told.length) await recordFacts(paths, PERSON_MEMORY, told)
         if (everyone) await syncPersonNote(paths, new Date(), gone)

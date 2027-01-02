@@ -1,5 +1,6 @@
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { appendBotTurn, loadBots, type Bot } from 'core'
+import { settleAnimations } from './navigation.js'
 import { assign, handBack, NO_ERROR, openPair, peerWorld, room, say, visibleRows } from './peer-world.js'
 import { listWindow, shownRoom } from './room-window.mjs'
 
@@ -52,6 +53,32 @@ test('a finished handoff leaves no item in the asking room, and the log line sho
   expect(list.url()).toBe(there)
   await expect(theirs.locator(`[data-room="${receiver!.id}"]`)).toBeAttached()
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)
+})
+
+test('the thread of two bots covers the room under it from its first frame: nothing of the room shows through it and the message box never lies over it, docked or in a narrow window', async () => {
+  const world = await peerWorld('e2e-pair-cover', ['하람', '도경'], {
+    하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: '망원동 열쇠집 여는 시간 찾기' })], [{ say: '도경이 찾아왔어요. 열쇠집은 아홉 시에 열어요.' }]],
+    도경: [[handBack('망원 열쇠집은 아홉 시에 열어요.', 'https://keys.example/hours')]],
+  })
+  app = await world.launch()
+  const list = await listWindow(app), mine = await ask(list, world.bots['하람']!, '망원동 열쇠집 언제 여는지 도경한테 알아봐 줘')
+  await expect(mine.getByText('도경이 찾아왔어요. 열쇠집은 아홉 시에 열어요.')).toBeVisible({ timeout: 30_000 })
+  for (const width of [1280, 700]) {
+    await list.setViewportSize({ width, height: 760 })
+    await openPair(mine)
+    const pane = mine.getByTestId('pair-thread')
+    await expect(pane).toHaveAttribute('data-mode', width === 700 ? 'sheet' : 'docked')
+    const faded = await pane.evaluate(node => node.getAnimations().flatMap(one => (one.effect as KeyframeEffect).getKeyframes()).some(frame => 'opacity' in frame))
+    expect(faded).toBe(false)
+    await settleAnimations(pane)
+    expect(await pane.evaluate(node => {
+      const box = node.getBoundingClientRect(), look = getComputedStyle(node), corner = parseFloat(look.borderRadius) + 2, within: boolean[] = []
+      for (let x = box.left + corner; x < box.right - corner; x += box.width / 12) for (let y = box.top + corner; y < box.bottom - corner; y += box.height / 24) within.push(node.contains(document.elementFromPoint(x, y)))
+      return { covered: within.every(Boolean), opacity: look.opacity, solid: !/rgba\(.*, 0(?:\.\d+)?\)|transparent/.test(look.backgroundColor) }
+    })).toEqual({ covered: true, opacity: '1', solid: true })
+    await pane.getByTestId('pair-close').click()
+    await pane.waitFor({ state: 'detached' })
+  }
 })
 
 test('work handed to a name not on the team makes that bot, whose room opens with one log line for the request and no unread count', async () => {

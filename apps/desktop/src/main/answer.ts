@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { addressed, afterTask, contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, listsHandedOver, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, rewriteKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { addressed, afterTask, contextExcerpt, renameWithRetry, priorOutputLines, KEEPS_FACT, listsHandedOver, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, collectResult, endsWords, ENDS_WORDS, extractJson, jobChangeCalls, jobChangePrompt, jobChangeSchema, MODEL_TIER, openJobOf, readJobChange, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, rewriteKept, preferences, calendarLine, timetableLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, correctedLine, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type DelegatedTask, type Engine, type JobChange, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -363,7 +363,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
     })
   }
   try {
-    memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
+    const told = await loadBotMemory(paths, PERSON_MEMORY), own = await loadBotMemory(paths, botId)
+    memory = [memoryBlock(told, own, message), loop.memory].filter(Boolean).join('\n\n') || undefined
     const jobs = await listTasks(paths), changesJob = everyTool.find(tool => tool.name === 'steer')
     steerNow = changesJob
     readChange([message])
@@ -385,6 +386,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
     const timetable = everyTool.some(tool => tool.name === 'schedule') ? timetableLine(bots.flatMap(bot => (bot.tasks ?? []).map(task => bot.id === botId ? task : { ...task, owner: bot.name })), world.clock?.() ?? new Date()) : ''
     const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), roster: [roster, handedOut, timetable].filter(Boolean).join('\n\n'), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), language }
+    const corrected = internal ? '' : correctedLine(told, own)
+    if (corrected) notes.turn = [notes.turn, corrected].filter(Boolean).join('\n')
     const chat = chatMenu(everyTool)
     const handed = new AbortController()
     const passing: AgentTool = { ...PASS_TOOL, effect: 'act', facts: true, run: async () => { nothingToAdd = true; handed.abort(); return 'Passed.' } }
@@ -392,10 +395,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const lead = [...chat.filter(tool => tool.name !== BUILD_TOOL.name), ...making, ...pass ? [passing] : []]
     if (!internal && !scheduled && !resultRow && !teammate && !pass && !notes.plan && !openJobOf(jobs, room?.id ?? botId) && engine.runTools) {
       const work = await requestWork(engine, engineCwd(paths), channel, lead.map(tool => tool.name), history, message, signal).catch(error => { signal?.throwIfAborted(); flog('request-work', error); return undefined })
-      if (work) {
-        notes.turn = [notes.turn, work].filter(Boolean).join('\n')
-        loop.noToolMessage = tIn(language === 'Korean' ? 'ko' : 'en', 'sent.notStarted')
-      }
+      if (work?.right || work?.start) notes.turn = [notes.turn, work.right, work.start].filter(Boolean).join('\n')
+      if (work?.start) loop.noToolMessage = tIn(language === 'Korean' ? 'ko' : 'en', 'sent.notStarted')
     }
     try {
       if (loop.role && loop.role !== 'lead') result = await step(loop.role, teammate ? { language } : notes, everyTool, native)

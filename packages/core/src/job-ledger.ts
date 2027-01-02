@@ -1,4 +1,5 @@
-import { backgroundOpen, delivered, itemCount, jobPart, logTask, partName, sourceLink, UNNAMED, type DelegatedTask, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { backgroundOpen, delivered, shownItem, itemCount, jobPart, logTask, partName, sourceLink, UNNAMED, type DelegatedTask, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { scriptLanguage } from './task-proposal.js'
 import { TAKEN_OFF } from './team-hire-tools.js'
 import { withoutSecrets } from './secrets.js'
 import type { FileCard } from './agent-loop.js'
@@ -96,11 +97,18 @@ export const tagText = (tag: PartTag, helper: HelperName = HELPER): string => { 
 export const partLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => tagText(partTag(task, m), helper)
 export const OWN_WORK = 'your own work'
 export const ownResult = (handedFile: boolean): string => `The part named ${OWN_WORK} is what you made yourself; that name is a label of this note and is never written or put as a heading: give it as yours, the text it wrote whole (a draft, a list, a plan) and never only a remark that it is written, ${handedFile ? 'and the file it handed over is already attached under your message as a card, so the file is named once and no link or path is written for it' : 'and it handed over no file, so a file it worked on is named and no link or path is written for it'}; it is no row of a table and nobody is credited for it.`
-export const wholeResult = (task: DelegatedTask): string | undefined => { const [own, ...others] = jobParts(task); return own?.own && !others.length && !own.unfinished && partFact(own).as === 'found' ? delivered(own) || undefined : undefined }
 const byCovers = (task: Parts, m: TeamMember): boolean => { const tag = partTag(task, m); return !tag.name && !!tag.covers && cardParts(task).filter(one => fold(one.title ?? '') === fold(tag.covers)).length === 1 }
 export const resultLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => m.own ? OWN_WORK : byCovers(task, m) ? m.title! : partLabel(task, m, helper)
 const workedFrom = (task: DelegatedTask, m: TeamMember): TeamMember | undefined => jobParts(task).find(one => one.givenBy?.task === task.id && one.givenBy.part === m.id && !!delivered(one))
 export const handedOn = (task: DelegatedTask, m: TeamMember): TeamMember | undefined => jobParts(task).filter(one => !one.own && !workedFrom(task, one)).length === 1 ? workedFrom(task, m) : undefined
+export function wholeResult(task: DelegatedTask): string | undefined {
+  const parts = jobParts(task), [only, ...others] = parts.filter(m => !handedOn(task, m))
+  if (!only || others.length || only.unfinished || partFact(only).as !== 'found') return undefined
+  if (only.own) return delivered(only) || undefined
+  if (parts.length < 2 || partFact(only).partial || !only.handBack || only.handBack.items.some(item => item.option) || task.team?.told?.length) return undefined
+  const text = [...only.handBack.items.map(shownItem), only.handBack.gap].filter(Boolean).join('\n\n')
+  return scriptLanguage(text) === scriptLanguage(task.goal) ? text : undefined
+}
 export const tabledParts = (task: DelegatedTask): TeamMember[] => jobParts(task).filter(m => !m.own && !handedOn(task, m))
 export const oneOfEach = (cards: readonly FileCard[]): FileCard[] => [...new Map(cards.map(card => [card.href, card])).values()]
 export const requestFiles = (tasks: readonly DelegatedTask[], job: string, part: string): FileCard[] => oneOfEach(tasks.filter(t => t.from?.job === job && t.from.part === part).flatMap(t => [...(t.team?.members ?? []).flatMap(m => m.review?.note === TAKEN_OFF ? [] : m.cards ?? []), ...t.saved ?? []]))

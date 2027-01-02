@@ -1520,6 +1520,26 @@ describe.each(['claude', 'codex'] as const)('%s starts work before publishing a 
     expect(result).toMatchObject({ asked: true, answer: question })
   })
 
+  it.each([['their own line', 1, true], ['a line of the bot', 2, false], ['no line', 0, false]] as const)('a message that puts right %s reaches the lead with what now holds, and starts no tool', async (_case, corrects, told) => {
+    const prompts: string[] = []
+    const engine: Engine = { ...fake(async job => { prompts.push(job.prompt); return '네, 목요일 수업으로 볼게요.' }), id, run: async function* () {
+      yield { type: 'result', text: JSON.stringify({ start: 'reply', line: 0, corrects, putsRight: corrects ? '매주 목요일에 도예 수업이 있어' : '' }) }
+    } }
+    const world = await openWorld(await temp(), engine)
+    world.history.push({ role: 'user', text: '매주 화요일에 도예 수업이 있어' }, { role: 'assistant', text: '화요일 저녁은 비워 둘게요.' })
+    expect((await answer(world, '화요일이 아니라 목요일', { tools: [shelf] })).result?.answer).toBe('네, 목요일 수업으로 볼게요.')
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]!.includes(JSON.stringify({ before: '매주 화요일에 도예 수업이 있어', now: '매주 목요일에 도예 수업이 있어' }))).toBe(told)
+  })
+
+  it('a corrected fact is told beside the task for as long as the chat can hold the old one', async () => {
+    const prompts: string[] = []
+    const world = await openWorld(await temp(), fake(async job => { prompts.push(job.prompt); return '금요일이 좋아요.' }))
+    await recordFacts(world.paths, PERSON_MEMORY, [{ text: '목요일에 도예 수업이 있음', kind: 'profile', corrects: '화요일에 도예 수업이 있음' }])
+    await answer(world, '저녁 약속 언제가 좋을까', { tools: [shelf] })
+    expect(prompts[0]).toContain('not "화요일에 도예 수업이 있음" but "목요일에 도예 수업이 있음"')
+  })
+
   it('lets a direct reply stand without a tool', async () => {
     const world = await prepare('reply', async () => '네, 맞아요.')
     expect((await answer(world, '재고장이었지?', { tools: [shelf] })).result?.answer).toBe('네, 맞아요.')
