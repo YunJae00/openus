@@ -77,27 +77,35 @@ describe('a bot the person names with @ in a 1:1 room is handed the work by the 
     expect(reads).toEqual(['둘째 검색', '첫 검색', '둘째 검색'])
   })
 
-  it('a search the room\'s bot says is for a list of several things is not run and comes back as one part to hand over with that count; a search for one answer runs, and so does the list once a hand-over of the turn has started nothing', async () => {
-    const reads: string[] = [], back: string[] = []
-    let required: unknown
+  it('a search the room\'s bot says is for a list of several things starts one counted part with the person\'s message as its ask and is not run; a search for one answer runs, a search after the part is out is refused, and a list whose hand-over starts nothing is searched by the bot itself', async () => {
+    const reads: string[] = [], back: string[] = [], handed: unknown[] = []
+    let required: unknown, room = true
     const web: AgentTool = { ...tool('search_web'), argsSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] }, run: async args => { reads.push(JSON.stringify(args)); return 'rows' } }
-    const full: AgentTool = { ...tool('assign'), run: async () => JSON.stringify({ started: [], refused: [{ reason: 'open-limit' }] }) }
-    const menu = MENU.map(one => one.name === 'search_web' ? web : one.name === 'assign' ? full : one)
+    const assign: AgentTool = { ...tool('assign'), run: async args => { handed.push(args); return JSON.stringify(room ? { started: [{ who: 'helper', covers: '난방기' }] } : { started: [], refused: [{ reason: 'open-limit' }] }) } }
+    const menu = MENU.map(one => one.name === 'search_web' ? web : one.name === 'assign' ? assign : one)
     const engine = fake(async job => {
-      const search = job.tools.find(one => one.name === 'search_web')!, assign = job.tools.find(one => one.name === 'assign')!
+      const search = job.tools.find(one => one.name === 'search_web')!
       required = (search.argsSchema as { required: string[] }).required
-      back.push(await search.run({ query: '온실 난방기 네 가지', listOf: 4 }, { task: '' }))
       back.push(await search.run({ query: '오늘 튤립 경매가', listOf: 1 }, { task: '' }))
-      await assign.run({ say: '난방기 네 가지를 찾아보게 할게요.', ask: '온실 난방기 네 가지', parts: [{ covers: '온실 난방기', want: 4 }] }, { task: '' })
       back.push(await search.run({ query: '온실 난방기 네 가지', listOf: 4 }, { task: '' }))
+      back.push(await search.run({ query: '온실 난방기 후기', listOf: 1 }, { task: '' }))
       return '찾아봤어요.'
     })
     const { world } = await florist(engine)
     await answer(world, '온실 난방기 네 가지만 골라줘', { tools: menu })
     expect(required).toEqual(['query', 'listOf'])
-    expect(back[0]).toContain('"reason":"a-list-is-handed-over","count":4')
-    for (const ran of back.slice(1, 3)) { expect(ran).toContain('rows'); expect(ran).not.toContain('refused') }
-    expect(reads.slice(0, 2)).toEqual(['{"query":"오늘 튤립 경매가"}', '{"query":"온실 난방기 네 가지"}'])
+    expect(back[0]).toContain('rows')
+    expect(back[1]).toContain('"started":[{')
+    expect(back[1]).not.toContain('rows')
+    expect(back[2]).toContain('"reason":"parts-out"')
+    expect(handed).toEqual([{ ask: '온실 난방기 네 가지만 골라줘', newBots: 'none', parts: [{ covers: '온실 난방기 네 가지', want: 4 }] }])
+    expect(reads).toEqual(['{"query":"오늘 튤립 경매가"}'])
+    room = false
+    back.length = 0
+    await answer(world, '화분 받침 여섯 개만 찾아줘', { tools: menu })
+    expect(back[1]).toContain('rows')
+    expect(back[1]).not.toContain('started')
+    expect(reads.at(-2)).toBe('{"query":"온실 난방기 네 가지"}')
   })
 
   it('a friend\'s bot named with @ is a fact with its owner for the room\'s bot to ask, only when asking a friend\'s bot is on its menu, and is never one of my bots', async () => {

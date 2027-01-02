@@ -87,6 +87,7 @@ const PAST_LINE = /\n\s*\S/
 const PARAGRAPH_END = /\n[ \t]*\n\s*/
 const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || PAST_LINE.test(text)
 const theirs = (name: string): string => JSON.stringify({ refused: { reason: 'opens-with-a-teammate', teammate: name, work: `nothing was read: their message opens with ${name}'s name, and work it asks of ${name} is handed over with assign. Only when it asks it of you, call this again` } })
+const LIST_SEARCH = 'search_web'
 const PARTS_OUT = JSON.stringify({ refused: { reason: 'parts-out', work: 'the parts of this job are with the teammates and helpers now; their one result comes here by itself' } })
 const PASS_TOOL = { name: 'pass', description: 'Another member here is plainly the one this message is for: end your turn, and nothing of yours is shown.', argsSchema: { type: 'object', properties: {} } }
 
@@ -258,9 +259,10 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const joins = args['separate'] !== true || !!read && !!(read.off.length || read.swap.length || read.add.length)
     const fact = tool.run(joins && args['separate'] === true ? { ...args, separate: false } : args, ctx)
     void fact.then(text => { returned += `\n${text}` }, () => undefined)
-    if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (!endsWords(tool.name, said)) { unstarted = true; return } delegations++; secondJob ||= !joins; if (inGroup && !internal) handedSay ??= sayOf(args['say']); workStarts() }, () => undefined))
+    const hands = ENDS_WORDS.has(tool.name) || tool.name === 'team'
+    if (hands || tool.name === LIST_SEARCH) handing.push(fact.then(said => { if (!endsWords(tool.name, said)) { unstarted ||= hands; return } delegations++; secondJob ||= !joins; if (inGroup && !internal) handedSay ??= sayOf(args['say']); workStarts() }, () => undefined))
     return fact
-  }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; if (withOthers(tool) && await partsOut()) return { text: PARTS_OUT }; const back = saidTo(tool); if (back) return { text: back }; const rich = await tool.runRich!(args, ctx); returned += `\n${rich.text}`; return rich } } : {}) })
+  }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; if (withOthers(tool) && await partsOut()) return { text: PARTS_OUT }; const back = saidTo(tool); if (back) return { text: back }; const rich = tool.runRich!(args, ctx); if (tool.name === LIST_SEARCH) handing.push(rich.then(({ text }) => { if (!endsWords(tool.name, text)) return; delegations++; workStarts() }, () => undefined)); const { text } = await rich; returned += `\n${text}`; return rich } } : {}) })
   type Reading = { first: DelegatedTask; last: DelegatedTask; change: JobChange }
   const heardOn: { said: readonly string[]; job: Promise<DelegatedTask | undefined> }[] = [], changes: Promise<Reading | undefined>[] = []
   let secondJob = false, steerNow: AgentTool | undefined
@@ -327,7 +329,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
     const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
     const picked = shortlist()
-    return runBot({ engine, workdir: engineCwd(paths), tools: (unheard || scheduled ? menu : listsHandedOver(menu, () => unstarted)).map(handOver).map(kept) }, message, {
+    return runBot({ engine, workdir: engineCwd(paths), tools: (unheard || scheduled ? menu : listsHandedOver(menu, () => unstarted, () => message)).map(handOver).map(kept) }, message, {
       guided: false,
       history,
       ...loop,

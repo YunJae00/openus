@@ -115,18 +115,24 @@ export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[]
 }
 
 const LIST_OF = { type: 'integer', description: 'How many separate things their message asks you to find: 3 for three places, 1 for one answer.' }
-const listIsPart = (count: number): string => JSON.stringify({ refused: { reason: 'a-list-is-handed-over', count, work: `nothing was searched: a list of ${count} is handed over with assign, want ${count}; whoever gets it keeps looking until it has ${count}, and the result comes here by itself` } })
-export function listsHandedOver(tools: AgentTool[], free: () => boolean): AgentTool[] {
-  if (!tools.some(tool => tool.name === 'assign')) return tools
+export function listsHandedOver(tools: AgentTool[], free: () => boolean, ask: () => string): AgentTool[] {
+  const assign = tools.find(tool => tool.name === 'assign')
+  if (!assign) return tools
   return tools.map(tool => {
     if (tool.name !== 'search_web') return tool
     const schema = tool.argsSchema as { properties?: Record<string, unknown>; required?: readonly string[] }
-    const asked = (args: Record<string, unknown>): { list: number; plain: Record<string, unknown> } => ({ list: !free() && Number(args['listOf']) >= 2 ? Number(args['listOf']) : 0, plain: Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'listOf')) })
+    const plain = (args: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'listOf'))
+    const handed = async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]): Promise<string | undefined> => {
+      const count = Number(args['listOf']), covers = said(args['query'], 400)
+      if (free() || !Number.isInteger(count) || count < 2 || !covers) return undefined
+      const fact = await assign.run({ ask: ask(), newBots: 'none', parts: [{ covers, want: count }] }, context)
+      return whatStarted(fact).started ? fact : undefined
+    }
     return {
       ...tool,
       argsSchema: { ...schema, required: [...schema.required ?? [], 'listOf'], properties: { ...schema.properties, listOf: LIST_OF } },
-      run: async (args, context) => { const { list, plain } = asked(args); return list ? listIsPart(list) : tool.run(plain, context) },
-      ...(tool.runRich ? { runRich: async (args, context) => { const { list, plain } = asked(args); return list ? { text: listIsPart(list) } : tool.runRich!(plain, context) } } : {}),
+      run: async (args, context) => await handed(args, context) ?? tool.run(plain(args), context),
+      ...(tool.runRich ? { runRich: async (args, context) => { const fact = await handed(args, context); return fact ? { text: fact } : tool.runRich!(plain(args), context) } } : {}),
     }
   })
 }

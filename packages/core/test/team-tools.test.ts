@@ -302,18 +302,23 @@ test('the call that makes bots and starts their work opens with what the bot doe
   expect(saidFirst('team', `${opening},"firstTask":""}]}`)).toBeUndefined()
 })
 
-test('a search for a list is a part only where work can be handed over: with no hand-off tool on the menu the search tool is untouched, and beside one it asks how many things are looked for and never passes that count on', async () => {
-  const seen: Record<string, unknown>[] = []
+test('a search for a list is a part only where work can be handed over: with no hand-off tool on the menu the search tool is untouched, and beside one a search for several things starts one counted part and is run only when that started nothing', async () => {
+  const seen: Record<string, unknown>[] = [], handed: Record<string, unknown>[] = []
+  let starts = true
   const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] }, run: async args => { seen.push(args); return 'rows' } }
-  const assign: AgentTool = { name: 'assign', effect: 'act', description: '', argsSchema: { type: 'object' }, run: async () => '' }
-  expect(listsHandedOver([search], () => false)[0]).toBe(search)
+  const assign: AgentTool = { name: 'assign', effect: 'act', description: '', argsSchema: { type: 'object' }, run: async args => { handed.push(args); return JSON.stringify({ started: starts ? [{ who: 'helper' }] : [] }) } }
+  expect(listsHandedOver([search], () => false, () => '')[0]).toBe(search)
   let free = false
-  const [counted] = listsHandedOver([search, assign], () => free)
+  const [counted] = listsHandedOver([search, assign], () => free, () => '동네 자전거 수리점 다섯 곳만')
   expect((counted!.argsSchema as { required: string[] }).required).toEqual(['query', 'listOf'])
-  expect(JSON.parse(await counted!.run({ query: '자전거 수리점 다섯 곳', listOf: 5 }, { task: '' }) as string)).toMatchObject({ refused: { reason: 'a-list-is-handed-over', count: 5 } })
+  expect(JSON.parse(await counted!.run({ query: '자전거 수리점 다섯 곳', listOf: 5 }, { task: '' }) as string)).toEqual({ started: [{ who: 'helper' }] })
+  expect(handed).toEqual([{ ask: '동네 자전거 수리점 다섯 곳만', newBots: 'none', parts: [{ covers: '자전거 수리점 다섯 곳', want: 5 }] }])
   expect(await counted!.run({ query: '자전거 바퀴 규격', listOf: 1 }, { task: '' })).toBe('rows')
   expect(await counted!.run({ query: '자전거 바퀴 규격' }, { task: '' })).toBe('rows')
+  starts = false
+  expect(await counted!.run({ query: '자전거 수리점 다섯 곳', listOf: 5 }, { task: '' })).toBe('rows')
   free = true
   expect(await counted!.run({ query: '자전거 수리점 다섯 곳', listOf: 5 }, { task: '' })).toBe('rows')
-  expect(seen).toEqual([{ query: '자전거 바퀴 규격' }, { query: '자전거 바퀴 규격' }, { query: '자전거 수리점 다섯 곳' }])
+  expect(handed).toHaveLength(2)
+  expect(seen).toEqual([{ query: '자전거 바퀴 규격' }, { query: '자전거 바퀴 규격' }, { query: '자전거 수리점 다섯 곳' }, { query: '자전거 수리점 다섯 곳' }])
 })

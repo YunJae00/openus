@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HANDED_BACK, promptFor } from '../src/prompt.js'
-import { ITEM_TABLE, RESULT_TABLE } from '../src/job-ledger.js'
+import { ITEM_TABLE, LIST_TABLE, RESULT_TABLE } from '../src/job-ledger.js'
 import { ANSWER_NOW } from '../src/agent-session.js'
 import { appTurn, continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { assignTool, steerTool } from '../src/company-tools.js'
@@ -53,6 +53,16 @@ describe('the merge turn and the team tools: one result text in both merge turns
   it('parts each asked for one item are a row per part: a count of one on every part asks for no list of items', () => {
     const single: DelegatedTask = { ...task, goal: '작업실 가마를 빌리는 쪽과 사는 쪽 중 어디가 덜 드는지', team: { ...task.team!, ask: '가마 대여와 구입 비용', members: [part('m1', '대여 담당', { title: '가마 대여 비용', want: 1, result: '월 12만 원' }), part('m2', '구입 담당', { title: '가마 구입 비용', want: 1, result: '본체 180만 원' })] } }
     expect(continuationPrompt(single, 'report').split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
+  })
+
+  it('one part asked for a count of items is a table with a row per item and no column for who found it; one part with no count has no table', () => {
+    const alone = (want?: number): DelegatedTask => ({ ...task, goal: '주말에 갈 만한 온실 카페 네 곳', team: { ...task.team!, ask: '온실 카페 네 곳, 이름과 입장료', members: [part('m1', 'helper', { title: '온실 카페 네 곳', ...(want ? { want } : {}), result: '유리정원, 입장료 8천 원' })] } })
+    const first = continuationPrompt(alone(4), 'report').split('\n')[0]!
+    expect(first).toBe(`${HANDED_BACK} ${LIST_TABLE}`)
+    expect(first).toContain('a row per item they handed back, each item in a row of its own: first what the item itself is called')
+    expect(first).not.toContain('who found it')
+    expect(continuationPrompt(alone(), 'report').split('\n')[0]).toBe(HANDED_BACK)
+    expect(continuationPrompt(alone(1), 'report').split('\n')[0]).toBe(HANDED_BACK)
   })
 
   it('every item of a part holds the link of each page it cites, a page an earlier item of that part cited too', () => {
